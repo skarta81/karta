@@ -4214,5 +4214,37 @@
   };
 })();
 </script>
+
+<script>
+/* staleness guard: warn when the indicator file is older than the last trading day */
+(function(){
+  function lastTradingDay(d){
+    var x = new Date(d.getTime());
+    while (x.getDay() === 0 || x.getDay() === 6) x.setDate(x.getDate()-1);
+    return x;
+  }
+  function parseMDY(s){
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((s||"").trim());
+    return m ? new Date(+m[3], +m[1]-1, +m[2]) : null;
+  }
+  fetch("indicators.json", {cache:"no-store"}).then(function(r){return r.json()}).then(function(d){
+    var s = d.symbols || {}, latest = null, n = 0;
+    for (var k in s){ n++; var dt = parseMDY(s[k].asOf); if (dt && (!latest || dt > latest)) latest = dt; }
+    if (!latest) return;
+    var ref = lastTradingDay(new Date());
+    var lagDays = Math.round((ref - latest)/86400000);
+    if (lagDays <= 0) return;
+    var bar = document.createElement("div");
+    bar.id = "staleBar";
+    bar.style.cssText = "position:sticky;top:0;z-index:9999;background:#3a2c10;color:#f5d79a;"+
+      "border-bottom:1px solid #7a5f22;padding:9px 16px;font:500 13.5px/1.5 system-ui,sans-serif;"+
+      "text-align:right;direction:rtl";
+    bar.textContent = "⚠️ נתוני המסחר בתוך האתר הם ל- " + latest.toLocaleDateString("he-IL") +
+      " — המקור (Nasdaq) מפגר " + lagDays + " ימי מסחר. המגמות כאן אינן מצב נוכחי.";
+    document.body.insertBefore(bar, document.body.firstChild);
+    console.log("[scanner] data asOf", latest.toISOString().slice(0,10), "symbols", n, "lag", lagDays);
+  }).catch(function(e){ console.warn("staleness check failed", e); });
+})();
+</script>
 </body>
 </html>

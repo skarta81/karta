@@ -30,17 +30,17 @@ h1,h2,h3,.serif{font-family:'Frank Ruhl Libre',Georgia,serif; font-weight:700; l
 header.hero{padding:44px 0 30px;border-bottom:1px solid var(--line);background:
   radial-gradient(1200px 300px at 80% -10%, #efe9df, transparent)}
 .hero .kick{font-size:13px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin:0 0 10px}
-.hero h1{font-size:clamp(28px,6vw,44px);margin:0 0 12px;font-weight:900}
+.hero h1{font-size:clamp(26px,7.6vw,44px);margin:0 0 12px;font-weight:900;text-wrap:balance}
 .hero p{max-width:62ch;color:#3a3a3a;margin:0 0 8px}
 .hero .facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .chip{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;color:#333}
 
 /* route block */
 .route{margin:52px 0 0}
-.route-head{border-radius:18px;padding:22px 22px 20px;color:#fff;position:relative;overflow:hidden}
+.route-head{border-radius:18px;padding:20px 20px 18px;color:#fff;position:relative;overflow:hidden}
 .route-head h2{margin:0 0 6px;font-size:clamp(22px,4.6vw,32px)}
 .route-head .sub{opacity:.92;font-size:15.5px;margin:0}
-.route-head .tag{position:absolute;inset-inline-start:22px;top:18px;font-size:12.5px;
+.route-head .tag{position:static;display:inline-block;font-size:12.5px;margin:0 0 10px;
   background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 11px}
 .r-alb .route-head{background:linear-gradient(135deg,#b5482a,#8d3520)}
 .r-hun .route-head{background:linear-gradient(135deg,#1f7a4d,#155c39)}
@@ -72,8 +72,8 @@ td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .day .t{font-weight:700;display:block;margin-bottom:2px}
 .day .m{font-size:14px;color:var(--muted)}
 
-ul.tight{margin:8px 0;padding-inline-start:20px}
-ul.tight li{margin:5px 0}
+ul.tight{margin:8px 0;padding-inline-start:18px}
+ul.tight li{margin:6px 0;padding-inline-start:2px}
 
 .badge{display:inline-block;font-size:13px;padding:2px 9px;border-radius:999px;font-weight:600}
 .b-ok{background:#e6f4ec;color:var(--ok)}
@@ -96,7 +96,11 @@ footer{padding:28px 0 56px;color:var(--muted);font-size:13.5px;border-top:1px so
 .sticky{position:sticky;top:0;z-index:20;background:rgba(251,250,247,.96);backdrop-filter:blur(6px);
   border-bottom:1px solid var(--line);padding:9px 0;font-size:14px;display:none}
 .sticky.on{display:block}
-.sticky .wrap{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sticky .wrap{display:flex;gap:8px;flex-wrap:nowrap;align-items:center;overflow-x:auto;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.sticky .wrap::-webkit-scrollbar{display:none}
+.sticky a{flex:0 0 auto}
+@media(max-width:520px){.sticky .wrap>strong{display:none}}
 .sticky a{color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:4px 11px;background:#fff}
 
 .leaflet-map{height:360px;border-radius:14px;border:1px solid var(--line);margin:12px 0;z-index:0}
@@ -188,7 +192,7 @@ footer{padding:28px 0 56px;color:var(--muted);font-size:13.5px;border-top:1px so
 
   <div class="pc">
     <div class="pro"><h4>✓ יתרונות</h4><ul class="tight">
-      <li>הזול מבין השלושה — פער של 1,000–1,500€ לקבוצה</li>
+      <li>הזול מבין השלושה — פער של 1,000–1,500אירו לקבוצה</li>
       <li>אוכל בחוץ זול מאוד, ארוחה מלאה 8–12€</li>
       <li>שתי מדינות, שתי תרבויות — ערך לחוויה</li>
       <li>טירנה בטוחה ונעימה להליכה</li>
@@ -263,7 +267,7 @@ footer{padding:28px 0 56px;color:var(--muted);font-size:13.5px;border-top:1px so
       <li>טיסות יומיות מישראל, גמישות תכנון מלאה</li>
     </ul></div>
     <div class="con"><h4>✗ חסרונות</h4><ul class="tight">
-      <li>היקר מבין השלושה — בכ-1,300–1,500€ לקבוצה</li>
+      <li>היקר מבין השלושה — בכ-1,300 עד 1,500 אירו לקבוצה</li>
       <li>קושיצה מרחיקה את יום 6 ל-4.5 שעות נהיגה</li>
       <li>בודפשט עמוסה בתיירים בסוף מאי</li>
     </ul></div>
@@ -376,7 +380,7 @@ footer{padding:28px 0 56px;color:var(--muted);font-size:13.5px;border-top:1px so
     <li><strong>שירין מאדמונטון:</strong> לאדמונטון אין טיסה ישירה לשום יעד במרכז אירופה — אבל לבודפשט יש את החיבור הנוח ביותר: KLM לאמסטרדם והמשך קצר. עצירה אחת, 15 שעות. לטירנה זה שתי עצירות ו-18+ שעות.</li>
     <li><strong>גבולות:</strong> Schengen. אין ביקורת, אין תור, אין גרין קארד לתאם עם חברת השכרה.</li>
     <li><strong>גמישות:</strong> טיסות יומיות מישראל בשלוש חברות — קל לתאם חמישה אנשים.</li>
-    <li><strong>הפשרה היחידה:</strong> כ-370€ יותר מאלבניה לקבוצה — כ-90€ לאדם. עבור זה אמא לא מטפסת על שום דבר.</li>
+    <li><strong>הפשרה היחידה:</strong> כ-370 אירו יותר מאלבניה לקבוצה — כ-90 אירו לאדם. עבור זה אמא לא מטפסת על שום דבר.</li>
   </ul>
   <p style="margin-top:16px"><strong>מה הייתי משנה במסלול:</strong> מוותר על קושיצה. היא מוסיפה 4.5 שעות נהיגה ביום ומחזירה מעט. במקומה — יום נוסף בבלטון, או שייט קצר. אגר ועמק היין נשארים כיומן טיול.</p>
   <p style="margin-bottom:0"><strong>אם התקציב גובר על הכול:</strong> אלבניה היא הבחירה. אבל אז כדאי לשקול לוותר על קוסובו ולהתרכז בטירנה, דורס ואזור החוף — שם הנסיעות קצרות, השטח מישורי, והמחיר נשאר הנמוך ביותר.</p>

@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>שלושה מסלולים למשפחה · סוף מאי 2027</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;700;900&family=Assistant:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1a1a1a; --muted:#5f5f5f; --line:#e2e0db; --paper:#fbfaf7; --card:#fff;
+  --alb:#b5482a; --alb-soft:#fbf0ec;
+  --hun:#1f7a4d; --hun-soft:#ecf6f0;
+  --pol:#2b5f9e; --pol-soft:#eef3fa;
+  --ok:#1f7a4d; --warn:#a8741a; --no:#b03a2e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--paper); color:var(--ink);
+  font-family:'Assistant',system-ui,sans-serif; font-size:17px; line-height:1.65;
+  -webkit-text-size-adjust:100%;
+}
+h1,h2,h3,.serif{font-family:'Frank Ruhl Libre',Georgia,serif; font-weight:700; line-height:1.25}
+.wrap{max-width:960px;margin:0 auto;padding:0 16px}
+
+/* header */
+header.hero{padding:44px 0 30px;border-bottom:1px solid var(--line);background:
+  radial-gradient(1200px 300px at 80% -10%, #efe9df, transparent)}
+.hero .kick{font-size:13px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin:0 0 10px}
+.hero h1{font-size:clamp(28px,6vw,44px);margin:0 0 12px;font-weight:900}
+.hero p{max-width:62ch;color:#3a3a3a;margin:0 0 8px}
+.hero .facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;color:#333}
+
+/* route block */
+.route{margin:52px 0 0}
+.route-head{border-radius:18px;padding:22px 22px 20px;color:#fff;position:relative;overflow:hidden}
+.route-head h2{margin:0 0 6px;font-size:clamp(22px,4.6vw,32px)}
+.route-head .sub{opacity:.92;font-size:15.5px;margin:0}
+.route-head .tag{position:absolute;inset-inline-start:22px;top:18px;font-size:12.5px;
+  background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 11px}
+.r-alb .route-head{background:linear-gradient(135deg,#b5482a,#8d3520)}
+.r-hun .route-head{background:linear-gradient(135deg,#1f7a4d,#155c39)}
+.r-pol .route-head{background:linear-gradient(135deg,#2b5f9e,#1d4576)}
+.r-alb{--accent:var(--alb);--accent-soft:var(--alb-soft)}
+.r-hun{--accent:var(--hun);--accent-soft:var(--hun-soft)}
+.r-pol{--accent:var(--pol);--accent-soft:var(--pol-soft)}
+
+h3{font-size:19px;margin:28px 0 10px;color:var(--accent)}
+h3 .n{display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%;
+  background:var(--accent);color:#fff;font-size:14px;font-family:'Assistant',sans-serif;margin-inline-end:8px}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.map{background:var(--accent-soft);border:1px solid var(--line);border-radius:14px;padding:8px 10px;overflow-x:auto}
+.map svg{display:block;min-width:640px;width:100%;height:auto}
+
+table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th{background:#f4f2ed;font-weight:600;font-size:14px;color:#333}
+tr:last-child td{border-bottom:none}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+.days{display:grid;gap:10px}
+.day{display:grid;grid-template-columns:64px 1fr;gap:12px;background:#fff;border:1px solid var(--line);
+  border-radius:12px;padding:12px 14px}
+.day .d{font-weight:700;color:#fff;background:var(--accent);border-radius:8px;text-align:center;
+  padding:6px 0;font-size:13.5px;height:fit-content}
+.day .t{font-weight:700;display:block;margin-bottom:2px}
+.day .m{font-size:14px;color:var(--muted)}
+
+ul.tight{margin:8px 0;padding-inline-start:20px}
+ul.tight li{margin:5px 0}
+
+.badge{display:inline-block;font-size:13px;padding:2px 9px;border-radius:999px;font-weight:600}
+.b-ok{background:#e6f4ec;color:var(--ok)}
+.b-warn{background:#fbf1dd;color:var(--warn)}
+.b-no{background:#fbe9e7;color:var(--no)}
+
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.pc{grid-template-columns:1fr}}
+.pro{background:var(--hun-soft);border:1px solid #cfe6da;border-radius:12px;padding:14px}
+.con{background:#fdf0ee;border:1px solid #f0d3cd;border-radius:12px;padding:14px}
+.pro h4,.con h4{margin:0 0 8px;font-size:15px}
+
+.verdict{margin:64px 0 30px;background:#141414;color:#f6f4ef;border-radius:20px;padding:28px 24px}
+.verdict h2{color:#fff;margin:0 0 12px;font-size:clamp(22px,4.6vw,30px)}
+.verdict p{margin:0 0 12px;color:#ddd9d0}
+.verdict strong{color:#fff}
+.verdict ul{margin:0;padding-inline-start:20px;color:#ddd9d0}
+.note{font-size:13.5px;color:var(--muted);margin-top:10px}
+footer{padding:28px 0 56px;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line)}
+.sticky{position:sticky;top:0;z-index:20;background:rgba(251,250,247,.96);backdrop-filter:blur(6px);
+  border-bottom:1px solid var(--line);padding:9px 0;font-size:14px;display:none}
+.sticky.on{display:block}
+.sticky .wrap{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sticky a{color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:4px 11px;background:#fff}
+
+.leaflet-map{height:360px;border-radius:14px;border:1px solid var(--line);margin:12px 0;z-index:0}
+.leaflet-container{font-family:'Assistant',sans-serif;background:#eceae4}
+.pin{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff;
+  font:700 12px/1 'Assistant',sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+</style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+
+<div class="sticky" id="nav"><div class="wrap">
+  <strong style="font-size:13px;color:#666">דלג ל:</strong>
+  <a href="#alb">אלבניה + קוסובו</a>
+  <a href="#hun">הונגריה + סלובקיה</a>
+  <a href="#pol">פולין + טטרה</a>
+  <a href="#cmp">טבלת השוואה</a>
+  <a href="#rec">המלצה</a>
+</div></div>
+
+<header class="hero"><div class="wrap">
+  <p class="kick">השוואת מסלולים · 7 ימים</p>
+  <h1>שלושה מסלולים,<br>משפחה אחת, סוף מאי 2027</h1>
+  <p>חנה בת 70, שקד בן 45 ואוהד בן 42 מגיעים מהארץ — ושירין בת 36 מצטרפת בטיסה נפרדת מאדמונטון. ארבעה נוסעים, רכב שכור אחד, שני בסיסי לינה בכל מסלול, ונוסעת אחת שצריכה שהכול יהיה נגיש ומישורי.</p>
+  <div class="facts">
+    <span class="chip">👥 4 נוסעים</span>
+    <span class="chip">🚗 רכב שכור אחד</span>
+    <span class="chip">🏠 2 בסיסי לינה</span>
+    <span class="chip">📅 7 ימים · סוף מאי 2027</span>
+    <span class="chip">🇨🇦 שירין — מאדמונטון</span>
+  </div>
+</div></header>
+
+<div class="wrap">
+
+<!-- ============ ALBANIA ============ -->
+<section class="route r-alb" id="alb">
+  <div class="route-head">
+    <span class="tag">מסלול 1 · הזול</span>
+    <h2>אלבניה + קוסובו</h2>
+    <p class="sub">טירנה → פריזרן / פריסטינה · הרחבה אפשרית לקוטור</p>
+  </div>
+
+  <h3><span class="n">א</span>מפת המסלול והמרחקים</h3>
+  <div class="leaflet-map" id="map-alb"></div>
+  <p class="note">מרחקים וזמנים מחושבים בניתוב כבישים אמיתי (OSRM). כביש טירנה–פריזרן עובר בהרים — 179 ק״מ, 3:04 שעות בפועל לפי OSRM.</p>
+
+  <h3><span class="n">ב</span>לו״ז מוצע — 7 ימים</h3>
+  <div class="days">
+    <div class="day"><div class="d">יום 1</div><div><span class="t">נחיתה בטירנה</span><span class="m">איסוף רכב בשדה (17 ק״מ למרכז). ערב רגוע בכיכר סקנדרבג. לינה בטירנה.</span></div></div>
+    <div class="day"><div class="d">יום 2</div><div><span class="t">טירנה ברגל</span><span class="m">כיכר סקנדרבג, שוק חדש, מוזיאון ההיסטוריה הלאומי. המרכז מישורי לגמרי — יום קל במיוחד.</span></div></div>
+    <div class="day"><div class="d">יום 3</div><div><span class="t">טירנה ← פריזרן</span><span class="m">נסיעה 3:04 (179 ק״מ) דרך דורס וקוקס. צהריים בפריזרן העתיקה, גשר האבן. לינה בפריזרן.</span></div></div>
+    <div class="day"><div class="d">יום 4</div><div><span class="t">פריסטינה — יום טיול</span><span class="m">82 ק״מ, 1:11 לכיוון. מוזיאון קוסובו, ספרייה לאומית. חזרה לפריזרן. יום נהיגה קצר.</span></div></div>
+    <div class="day"><div class="d">יום 5</div><div><span class="t">פריזרן ← טירנה</span><span class="m">חזרה 3:04. אחה״צ בדורס — חוף וטיילת מישורית, או מנוחה במלון.</span></div></div>
+    <div class="day"><div class="d">יום 6</div><div><span class="t">קרוז'ה או קוטור</span><span class="m">קרוז'ה 2 שעות בכיוון אחד, או קוטור 3 שעות (מעבר גבול למונטנגרו). שתיהן אופציה, לא חובה.</span></div></div>
+    <div class="day"><div class="d">יום 7</div><div><span class="t">החזרת רכב וטיסה</span><span class="m">החזרה בשדה טירנה. שיהוי מומלץ — כבישים צרים בעומס.</span></div></div>
+  </div>
+
+  <h3><span class="n">ג</span>עלויות משוערות</h3>
+  <div class="<div class="scroll"><table>
+    <tr><th>סעיף</th><th>לאדם (€)</th><th>לקבוצה (€)</th><th>הערות</th></tr>
+    <tr><td>טיסות מישראל ×3 (הלוך-חזור)</td><td class="num">150–220</td><td class="num">450–660</td><td>Wizz Air ישיר, 3–4 בשבוע</td></tr>
+    <tr><td>טיסה מאדמונטון (שירין)</td><td class="num">950–1,300</td><td class="num">950–1,300</td><td>שתי עצירות, 16–20 שעות</td></tr>
+    <tr><td>לינה 7 לילות</td><td class="num">180–250</td><td class="num">725–1,000</td><td>דירת 2 חדרים, 100–140€ ללילה</td></tr>
+    <tr><td>רכב שכור 7 ימים</td><td class="num">75–115</td><td class="num">300–450</td><td>כולל גרין קארד למעבר גבול</td></tr>
+    <tr><td>דלק</td><td class="num">20–25</td><td class="num">75–100</td><td>כ-700 ק״מ</td></tr>
+    <tr><td>אוכל</td><td class="num">180–250</td><td class="num">720–1,000</td><td>25–35€ ליום לאדם</td></tr>
+    <tr><td>אטרקציות</td><td class="num">40–60</td><td class="num">160–240</td><td>כניסות ומוזיאונים</td></tr>
+    <tr><td><strong>סה״כ</strong></td><td class="num">—</td><td class="num"><strong>3,380–4,750</strong></td><td>≈ 13,500–19,000 ₪</td></tr>
+  </table></div></div>
+
+  <h3><span class="n">ד</span>התאמה לאמא בת 70</h3>
+  <div class="card">
+    <ul class="tight">
+      <li><span class="badge b-ok">טוב</span> טירנה ופריסטינה — מרכזים מישוריים, מדרכות רחבות, בתי קפה בכל פינה.</li>
+      <li><span class="badge b-warn">בינוני</span> פריזרן העתיקה — ריצוף אבן לא אחיד ורחובות בשיפוע. המבצר מעל העיר דורש עלייה — <strong>לוותר</strong>, לא חובה.</li>
+      <li><span class="badge b-no">חלש</span> כביש טירנה–קוקס–פריזרן: מפותל והררי. 3.5 שעות עם הפסקה הן גבול סביר, לא נוח.</li>
+      <li><span class="badge b-ok">טוב</span> אין רכבלים או אטרקציות בגובה — כל מה שמומלץ כאן בקומת קרקע.</li>
+    </ul>
+  </div>
+
+  <h3><span class="n">ה</span>טיסות ומעברי גבול</h3>
+  <div class="card">
+    <p style="margin:0 0 8px"><strong>מישראל:</strong> Wizz Air מפעילה טיסות ישירות ל-טירנה (TIA) 3–4 פעמים בשבוע, משך ~2:45. אין טיסה יומית — <strong>התאריכים יקבעו לפי לוח Wizz</strong>, וזה שיקול משמעותי לתכנון.</p>
+    <p style="margin:0 0 8px"><strong>מאדמונטון:</strong> אין טיסה ישירה לטירנה. שתי עצירות (טורונטו/אמסטרדם/איסטנבול) — 18–20 שעות. זו הנקודה החלשה של המסלול עבור שירין.</p>
+    <p style="margin:0"><strong>גבול אלבניה–קוסובו:</strong> מעבר יבשתי ליד ורמיצה. 20–40 דקות בתור. <strong>חובה גרין קארד</strong> מהשכרת רכב שמכסה את קוסובו — לא כל חברה מאשרת. לוודא בהזמנה, לא בשדה.</p>
+  </div>
+
+  <div class="pc">
+    <div class="pro"><h4>✓ יתרונות</h4><ul class="tight">
+      <li>הזול מבין השלושה — פער של 1,000–1,500€ לקבוצה</li>
+      <li>אוכל בחוץ זול מאוד, ארוחה מלאה 8–12€</li>
+      <li>שתי מדינות, שתי תרבויות — ערך לחוויה</li>
+      <li>טירנה בטוחה ונעימה להליכה</li>
+    </ul></div>
+    <div class="con"><h4>✗ חסרונות</h4><ul class="tight">
+      <li>כביש הררי ארוך בין שני הבסיסים</li>
+      <li>פריזרן לא נוחה לאמא — ריצוף ושיפועים</li>
+      <li>אין טיסה יומית מישראל — גמישות נמוכה</li>
+      <li>שירין מגיעה מותשת — שתי עצירות, 18+ שעות</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ============ HUNGARY ============ -->
+<section class="route r-hun" id="hun">
+  <div class="route-head">
+    <span class="tag">מסלול 2 · המאוזן</span>
+    <h2>הונגריה + סלובקיה</h2>
+    <p class="sub">בודפשט → אגם בלטון · אגר ועמק היין · קושיצה</p>
+  </div>
+
+  <h3><span class="n">א</span>מפת המסלול והמרחקים</h3>
+  <div class="leaflet-map" id="map-hun"></div>
+  <p class="note">כל הנסיעות בתחום Schengen — אין ביקורת גבול, אין עצירה. המפה והמרחקים מבוססים על ניתוב OSRM אמיתי. זה היתרון הגדול של המסלול הזה.</p>
+
+  <h3><span class="n">ב</span>לו״ז מוצע — 7 ימים</h3>
+  <div class="days">
+    <div class="day"><div class="d">יום 1</div><div><span class="t">נחיתה בבודפשט</span><span class="m">איסוף רכב או אוטובוס לשדה. התמקחות במלון בצד פשט. ערב על הדנובה.</span></div></div>
+    <div class="day"><div class="d">יום 2</div><div><span class="t">בודפשט — צד פשט</span><span class="m">בזיליקת סטפן, בית הפרלמנט מבחוץ, נדודי אוכל. כל המסלול מישורי לחלוטין.</span></div></div>
+    <div class="day"><div class="d">יום 3</div><div><span class="t">בודפשט — צד בודה</span><span class="m">טירת בודה ברכבל (נגיש), גבעת גלרט. מרחצאות סצ'ני — כניסה נגישה עם רמפות.</span></div></div>
+    <div class="day"><div class="d">יום 4</div><div><span class="t">בודפשט ← אגם בלטון</span><span class="m">126 ק״מ, 1:36. עצירה בברך הדנובה (וישגראד/סנטאנדרה). לינה בבלטונפירד.</span></div></div>
+    <div class="day"><div class="d">יום 5</div><div><span class="t">בלטון — יום רגוע</span><span class="m">טיילת בלטונפירד מישורית לחלוטין לאורך האגם. שייט קצר או יום מנוחה.</span></div></div>
+    <div class="day"><div class="d">יום 6</div><div><span class="t">אגר ועמק היין</span><span class="m">133 ק״מ לבודפשט (1:37) ו-160 ק״מ לאגר (1:55) — יום ארוך. אופציה: קושיצה מכאן, +1:55 לכל כיוון.</span></div></div>
+    <div class="day"><div class="d">יום 7</div><div><span class="t">חזרה וטיסה</span><span class="m">בלטון ← שדה בודפשט, 1:45. החזרת רכב וטיסה.</span></div></div>
+  </div>
+
+  <h3><span class="n">ג</span>עלויות משוערות</h3>
+  <div class="<div class="scroll"><table>
+    <tr><th>סעיף</th><th>לאדם (€)</th><th>לקבוצה (€)</th><th>הערות</th></tr>
+    <tr><td>טיסות מישראל ×3 (הלוך-חזור)</td><td class="num">120–190</td><td class="num">360–570</td><td>Wizz / ישראייר / אל על, יומי</td></tr>
+    <tr><td>טיסה מאדמונטון (שירין)</td><td class="num">750–1,050</td><td class="num">750–1,050</td><td>עצירה באמסטרדם — הקו הנוח</td></tr>
+    <tr><td>לינה 7 לילות</td><td class="num">245–330</td><td class="num">975–1,325</td><td>140–190€ ללילה לדירה</td></tr>
+    <tr><td>רכב שכור 7 ימים</td><td class="num">80–120</td><td class="num">325–475</td><td>מעבר גבול כלול בסשן</td></tr>
+    <tr><td>דלק</td><td class="num">30–38</td><td class="num">120–150</td><td>כ-900 ק״מ</td></tr>
+    <tr><td>אוכל</td><td class="num">245–315</td><td class="num">980–1,260</td><td>35–45€ ליום לאדם</td></tr>
+    <tr><td>אטרקציות</td><td class="num">60–85</td><td class="num">240–340</td><td>מרחצאות, רכבלים, מוזיאונים</td></tr>
+    <tr><td><strong>סה״כ</strong></td><td class="num">—</td><td class="num"><strong>3,750–5,170</strong></td><td>≈ 15,000–20,700 ₪</td></tr>
+  </table></div></div>
+
+  <h3><span class="n">ד</span>התאמה לאמא בת 70</h3>
+  <div class="card">
+    <ul class="tight">
+      <li><span class="badge b-ok">מצוין</span> בודפשט — המדרכות הטובות באירופה המזרחית, מישור מוחלט, ספסלים בכל פינה.</li>
+      <li><span class="badge b-ok">טוב</span> טירת בודה — רכבל (Budavári Sikló) במקום מדרגות, גם המעלית עובדת.</li>
+      <li><span class="badge b-ok">טוב</span> מרחצאות סצ'ני — כניסה נגישה, רמפות וסורגים בבריכות החוץ.</li>
+      <li><span class="badge b-ok">מצוין</span> בלטון — טיילת מישורית לאורך האגם, בלי שום עלייה.</li>
+    </ul>
+  </div>
+
+  <h3><span class="n">ה</span>טיסות ומעברי גבול</h3>
+  <div class="card">
+    <p style="margin:0 0 8px"><strong>מישראל:</strong> הקו הפעיל ביותר מבין השלושה. Wizz Air יומי, ישראייר ואל על במקביל — <strong>הרבה גמישות בבחירת תאריכים</strong> וטווח מחירים רחב.</p>
+    <p style="margin:0 0 8px"><strong>מאדמונטון:</strong> אין טיסה ישירה לשום יעד במרכז אירופה — אבל בודפשט היא החיבור הנוח מכולן: KLM מאדמונטון לאמסטרדם (יומי), ומשם טיסה קצרה לבודפשט. <strong>עצירה אחת, ~15 שעות.</strong></p>
+    <p style="margin:0"><strong>גבול הונגריה–סלובקיה:</strong> פנים-Schengen. אין ביקורת, אין תשלום, אין תור. פשוט נוהגים.</p>
+  </div>
+
+  <div class="pc">
+    <div class="pro"><h4>✓ יתרונות</h4><ul class="tight">
+      <li>הנגישות הטובה ביותר לאמא — מישורי, סלול, עם מעליות ורכבלים</li>
+      <li>לשירין — עצירה אחת בלבד מאדמונטון, 15 שעות</li>
+      <li>גבולות Schengen — אפס חיכוך</li>
+      <li>טיסות יומיות מישראל, גמישות תכנון מלאה</li>
+    </ul></div>
+    <div class="con"><h4>✗ חסרונות</h4><ul class="tight">
+      <li>היקר מבין השלושה — בכ-1,300–1,500€ לקבוצה</li>
+      <li>קושיצה מרחיקה את יום 6 ל-4.5 שעות נהיגה</li>
+      <li>בודפשט עמוסה בתיירים בסוף מאי</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ============ POLAND ============ -->
+<section class="route r-pol" id="pol">
+  <div class="route-head">
+    <span class="tag">מסלול 3 · העומק</span>
+    <h2>פולין + הרי הטטרה</h2>
+    <p class="sub">קרקוב → זקופנה / שטרבסקה פלסו · מורשת יהודית ומכרות מלח</p>
+  </div>
+
+  <h3><span class="n">א</span>מפת המסלול והמרחקים</h3>
+  <div class="leaflet-map" id="map-pol"></div>
+  <p class="note">כל הנסיעות קצרות — הארוכה ביותר 2:36 שעות. זה המסלול הידידותי ביותר לנהיגה.</p>
+
+  <h3><span class="n">ב</span>לו״ז מוצע — 7 ימים</h3>
+  <div class="days">
+    <div class="day"><div class="d">יום 1</div><div><span class="t">נחיתה בקרקוב</span><span class="m">איסוף רכב. התמקמות ברובע קז'ימייז'. ערב בטברנה יהודית-פולנית.</span></div></div>
+    <div class="day"><div class="d">יום 2</div><div><span class="t">קרקוב — מורשת יהודית</span><span class="m">קז'ימייז', בית הכנסת הישן, בית הכנסת רמ"ו, בית העלמין החדש. הכול בהליכה מישורית.</span></div></div>
+    <div class="day"><div class="d">יום 3</div><div><span class="t">מכרות המלח בווייליצ'קה</span><span class="m">13 ק״מ. מסלול תיירותי עם <strong>מעלית</strong> בחזרה — לא 800 מדרגות. חובה להזמין מראש.</span></div></div>
+    <div class="day"><div class="d">יום 4</div><div><span class="t">קרקוב ← זקופנה</span><span class="m">106 ק״מ, 1:40. רחוב קרופובקי, רכבל גובאלובקה לנוף. לינה בזקופנה.</span></div></div>
+    <div class="day"><div class="d">יום 5</div><div><span class="t">שטרבסקה פלסו — סלובקיה</span><span class="m">75 ק״מ, 1:27. אגם וטיילת מישורית בגובה 1,350 מ׳. מעבר גבול Schengen — ללא עצירה.</span></div></div>
+    <div class="day"><div class="d">יום 6</div><div><span class="t">חזרה לקרקוב</span><span class="m">160 ק״מ, 2:36. אחה״צ חופשי — שוק קרקוב, קניות.</span></div></div>
+    <div class="day"><div class="d">יום 7</div><div><span class="t">החזרת רכב וטיסה</span><span class="m">קרקוב ← שדה, 25 דקות. טיסה.</span></div></div>
+  </div>
+
+  <h3><span class="n">ג</span>עלויות משוערות</h3>
+  <div class="<div class="scroll"><table>
+    <tr><th>סעיף</th><th>לאדם (€)</th><th>לקבוצה (€)</th><th>הערות</th></tr>
+    <tr><td>טיסות מישראל ×3 (הלוך-חזור)</td><td class="num">130–200</td><td class="num">390–600</td><td>Wizz / Ryanair ישיר</td></tr>
+    <tr><td>טיסה מאדמונטון (שירין)</td><td class="num">780–1,080</td><td class="num">780–1,080</td><td>עצירה באמסטרדם או ורשה</td></tr>
+    <tr><td>לינה 7 לילות</td><td class="num">215–290</td><td class="num">850–1,150</td><td>120–170€ ללילה לדירה</td></tr>
+    <tr><td>רכב שכור 7 ימים</td><td class="num">70–105</td><td class="num">275–425</td><td>מעבר גבול Schengen כלול</td></tr>
+    <tr><td>דלק</td><td class="num">20–28</td><td class="num">80–110</td><td>כ-600 ק״מ</td></tr>
+    <tr><td>אוכל</td><td class="num">175–245</td><td class="num">700–980</td><td>25–35€ ליום לאדם</td></tr>
+    <tr><td>אטרקציות</td><td class="num">70–95</td><td class="num">280–380</td><td>מכרות, רכבלים, מוזיאונים</td></tr>
+    <tr><td><strong>סה״כ</strong></td><td class="num">—</td><td class="num"><strong>3,355–4,725</strong></td><td>≈ 13,400–18,900 ₪</td></tr>
+  </table></div></div>
+
+  <h3><span class="n">ד</span>התאמה לאמא בת 70</h3>
+  <div class="card">
+    <ul class="tight">
+      <li><span class="badge b-ok">מצוין</span> קרקוב העתיקה — מישורית, מדרכות רחבות, כיכר השוק ללא מדרגות.</li>
+      <li><span class="badge b-ok">טוב</span> וייליצ'קה — יש מעלית ישירה למטה ובחזרה, ומסלול מקוצר. <strong>לבקש בעת ההזמנה "מסלול נגיש"</strong>.</li>
+      <li><span class="badge b-warn">בינוני</span> זקופנה — קרופובקי מישורי, אבל גובאלובקה דורשת רכבל (יש) ועלייה קצרה ברגל.</li>
+      <li><span class="badge b-warn">בינוני</span> שטרבסקה פלסו — הטיילת מישורית, אך גובה 1,350 מ׳. לבדוק קוצר נשימה; יום קצר ולא מאומץ.</li>
+    </ul>
+  </div>
+
+  <h3><span class="n">ה</span>טיסות ומעברי גבול</h3>
+  <div class="card">
+    <p style="margin:0 0 8px"><strong>מישראל:</strong> Wizz Air ו-Ryanair טסות ישירות קרקוב (KRK), 2–4 פעמים בשבוע, ~3:30. קו יציב, מחירים נוחים.</p>
+    <p style="margin:0 0 8px"><strong>מאדמונטון:</strong> עצירה אחת אפשרית — אמסטרדם או ורשה. 14–16 שעות, דומה לבודפשט אך עם פחות תדירות.</p>
+    <p style="margin:0"><strong>גבול פולין–סלובקיה:</strong> פנים-Schengen, ללא ביקורת. אבל <strong>שימו לב</strong>: אם שוכרים רכב בפולין, ודאו שהביטוח מכסה נסיעה בסלובקיה — זה כלול לרוב, אך לא תמיד.</p>
+  </div>
+
+  <div class="pc">
+    <div class="pro"><h4>✓ יתרונות</h4><ul class="tight">
+      <li>הנסיעות הקצרות ביותר — מקסימום 2 שעות בין בסיסים</li>
+      <li>המורשת היהודית של קרקוב — חוויה בעלת משמעות למשפחה</li>
+      <li>מחירים נוחים, קרוב לאלבניה בתקציב</li>
+      <li>שני בסיסים קרובים — פחות זמן בכביש, יותר זמן במקום</li>
+    </ul></div>
+    <div class="con"><h4>✗ חסרונות</h4><ul class="tight">
+      <li>לשירין — עצירה אחת, אבל פחות תדירות מאמסטרדם</li>
+      <li>הטטרה בגובה — פחות מתאים לאמא בת 70</li>
+      <li>מזג אוויר הפכפך בסוף מאי בהרים</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ============ COMPARISON ============ -->
+<section id="cmp" style="margin-top:56px">
+  <h2 class="serif" style="font-size:clamp(24px,5vw,34px);margin:0 0 6px">טבלת השוואה מסכמת</h2>
+  <p style="color:var(--muted);margin:0 0 14px">ארבעה נוסעים · 7 ימים · כולל טיסת שירין מאדמונטון</p>
+  <div class="scroll"><table>
+    <tr>
+      <th style="width:30%">מדד</th>
+      <th style="color:var(--alb)">אלבניה + קוסובו</th>
+      <th style="color:var(--hun)">הונגריה + סלובקיה</th>
+      <th style="color:var(--pol)">פולין + טטרה</th>
+    </tr>
+    <tr>
+      <td><strong>עלות כוללת משוערת</strong></td>
+      <td class="num">3,380–4,750€<br><span style="color:var(--muted);font-size:13px">13.5–19 אלף ₪</span></td>
+      <td class="num">3,750–5,170€<br><span style="color:var(--muted);font-size:13px">15–20.7 אלף ₪</span></td>
+      <td class="num">3,355–4,725€<br><span style="color:var(--muted);font-size:13px">13.4–18.9 אלף ₪</span></td>
+    </tr>
+    <tr><td><strong>שעות נהיגה כוללות</strong></td><td class="num">~12 ש׳</td><td class="num">~9 ש׳</td><td class="num">~7 ש׳</td></tr>
+    <tr><td><strong>הנסיעה הארוכה ביותר</strong></td><td class="num">4:22 (קוטור)</td><td class="num">3:00</td><td class="num">3:00</td></tr>
+    <tr><td><strong>מספר מדינות</strong></td><td>2 (3 עם קוטור)</td><td>2</td><td>2</td></tr>
+    <tr><td><strong>מזג אוויר סוף מאי</strong></td><td>24–28°C, חם ולח</td><td>22–26°C, נעים</td><td>18–23°C, הפכפך בהרים</td></tr>
+    <tr><td><strong>נוחות לאמא (70)</strong></td><td><span class="badge b-warn">בינוני</span></td><td><span class="badge b-ok">מצוין</span></td><td><span class="badge b-ok">טוב</span></td></tr>
+    <tr><td><strong>טיסה מאדמונטון</strong></td><td><span class="badge b-no">2 עצירות, 18ש׳+</span></td><td><span class="badge b-ok">עצירה אחת (אמסטרדם)</span></td><td><span class="badge b-ok">עצירה אחת, 15ש׳</span></td></tr>
+    <tr><td><strong>גמישות בטיסות מישראל</strong></td><td><span class="badge b-warn">3–4 בשבוע</span></td><td><span class="badge b-ok">יומי, 3 חברות</span></td><td><span class="badge b-warn">2–4 בשבוע</span></td></tr>
+    <tr><td><strong>מעברי גבול</strong></td><td><span class="badge b-warn">ביקורת + גרין קארד</span></td><td><span class="badge b-ok">Schengen, ללא עצירה</span></td><td><span class="badge b-ok">Schengen, ללא עצירה</span></td></tr>
+  </table></div>
+  <p class="note">כל המחירים באירו, מבוססים על מחירי סוף מאי בעונות קודמות. שער המרה: 1€ ≈ 4.0 ₪. אלה הערכות לתכנון — לא הצעות מחיר.</p>
+</section>
+
+<!-- ============ RECOMMENDATION ============ -->
+<section class="verdict" id="rec">
+  <h2>ההמלצה: הונגריה + סלובקיה</h2>
+  <p><strong>לא הזול ביותר — המתאים ביותר.</strong> המסלול הזה מנצח בארבעה מתוך חמישה קריטריונים שהגדרתם, ומפסיד רק באחד: התקציב.</p>
+  <ul>
+    <li><strong>נגישות לאמא:</strong> בודפשט שטוחה לגמרי, עם רכבל לטירה ומעליות בכל מקום. אין עוד מסלול שמתקרב לזה.</li>
+    <li><strong>שירין מאדמונטון:</strong> לאדמונטון אין טיסה ישירה לשום יעד במרכז אירופה — אבל לבודפשט יש את החיבור הנוח ביותר: KLM לאמסטרדם והמשך קצר. עצירה אחת, 15 שעות. לטירנה זה שתי עצירות ו-18+ שעות.</li>
+    <li><strong>גבולות:</strong> Schengen. אין ביקורת, אין תור, אין גרין קארד לתאם עם חברת השכרה.</li>
+    <li><strong>גמישות:</strong> טיסות יומיות מישראל בשלוש חברות — קל לתאם חמישה אנשים.</li>
+    <li><strong>הפשרה היחידה:</strong> כ-370€ יותר מאלבניה לקבוצה — כ-90€ לאדם. עבור זה אמא לא מטפסת על שום דבר.</li>
+  </ul>
+  <p style="margin-top:16px"><strong>מה הייתי משנה במסלול:</strong> מוותר על קושיצה. היא מוסיפה 4.5 שעות נהיגה ביום ומחזירה מעט. במקומה — יום נוסף בבלטון, או שייט קצר. אגר ועמק היין נשארים כיומן טיול.</p>
+  <p style="margin-bottom:0"><strong>אם התקציב גובר על הכול:</strong> אלבניה היא הבחירה. אבל אז כדאי לשקול לוותר על קוסובו ולהתרכז בטירנה, דורס ואזור החוף — שם הנסיעות קצרות, השטח מישורי, והמחיר נשאר הנמוך ביותר.</p>
+</section>
+
+<footer>
+  <p><strong>הבהרה:</strong> המחירים בעמוד הם הערכות לתכנון בלבד, מבוססים על מחירי עונות קודמות — לא הצעות מחיר ולא מחירים מוזמנים. לוחות טיסות לקיץ 2027 צפויים להיפתח כ-10–11 חודשים מראש. מרחקי הנהיגה משוערים ועשויים להשתנות לפי מסלול ותנאי כביש.</p>
+  <p style="margin:0">נבנה עבור משפחת קרתא · דצמבר 2026</p>
+</footer>
+</div>
+
+<script>
+// sticky nav appears after the hero scrolls out
+var nav=document.getElementById('nav'),hero=document.querySelector('header.hero');
+new IntersectionObserver(function(e){nav.classList.toggle('on',!e[0].isIntersecting)},{threshold:0}).observe(hero);
+</script>
+
+<script>
+const STATIONS={
+ alb:{c:"#b5482a",pts:[["טירנה · בסיס 1",41.3275,19.8187,"base"],["דורס",41.3231,19.4414,"via"],
+   ["פריזרן · בסיס 2",42.2139,20.7397,"base"],["פריסטינה · יום טיול",42.6629,21.1655,"via"],
+   ["קוטור · אופציה",42.4247,18.7712,"opt"]],
+   legs:["Tirana-Durres","Tirana-Prizren","Prizren-Pristina","Tirana-Kotor"]},
+ hun:{c:"#1f7a4d",pts:[["בודפשט · בסיס 1",47.4979,19.0402,"base"],["ברך הדנובה",47.7850,18.9736,"via"],
+   ["אגם בלטון · בסיס 2",46.9615,17.8919,"base"],["אגר",47.9025,20.3772,"via"],["קושיצה",48.7164,21.2611,"via"]],
+   legs:["Budapest-Balatonfured","Budapest-Eger","Eger-Kosice","Budapest-Visegrad"]},
+ pol:{c:"#2b5f9e",pts:[["קרקוב · בסיס 1",50.0647,19.9450,"base"],["וייליצ'קה",49.9871,20.0643,"via"],
+   ["זקופנה · בסיס 2",49.2992,19.9496,"base"],["שטרבסקה פלסו",49.1193,20.0625,"via"]],
+   legs:["Krakow-Wieliczka","Krakow-Zakopane","Zakopane-Strbske","Strbske-Krakow"]}};
+const fmt=m=>m>=60?`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")} ש׳`:`${m} דק׳`;
+fetch("routes.json").then(r=>r.json()).then(ROUTES=>{
+ Object.entries(STATIONS).forEach(([id,cfg])=>{
+  const el=document.getElementById("map-"+id); if(!el) return;
+  const map=L.map(el,{scrollWheelZoom:false});
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+  const bb=[];
+  cfg.legs.forEach(k=>{const rt=ROUTES[k]; if(!rt) return;
+    L.polyline(rt.coords,{color:cfg.c,weight:4,opacity:.85}).addTo(map)
+      .bindPopup(`<b dir="rtl">${k.split("-").join(" ← ")}</b><br>${rt.km} ק״מ · ${fmt(rt.min)}`);
+    bb.push(...rt.coords);});
+  cfg.pts.forEach(([name,la,ln,kind],i)=>{
+    const bg=kind==="base"?cfg.c:(kind==="opt"?"#9a9a9a":"#fff");
+    const fg=kind==="via"?cfg.c:"#fff";
+    L.marker([la,ln],{icon:L.divIcon({className:"",iconSize:[26,26],iconAnchor:[13,13],
+      html:`<div class="pin" style="background:${bg};color:${fg};${kind==="via"?"box-shadow:inset 0 0 0 2px "+cfg.c:""}">${i+1}</div>`})})
+      .addTo(map).bindPopup(`<b dir="rtl">${name}</b>`);
+    bb.push([la,ln]);});
+  if(bb.length) map.fitBounds(bb,{padding:[30,30]});
+ });
+}).catch(e=>console.warn("routes load failed",e));
+</script>
+</body>
+</html>

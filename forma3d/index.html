@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>תלת-ממד · מודלים שנוצרו בפקודה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#0d0f12;color:#f2efe9;
+  font-family:'Assistant',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;inset:0;display:block;touch-action:none}
+.hud{position:fixed;z-index:10;pointer-events:none}
+.top{top:0;right:0;left:0;padding:16px 18px;display:flex;justify-content:space-between;
+  align-items:flex-start;gap:12px;
+  background:linear-gradient(180deg,rgba(13,15,18,.92),rgba(13,15,18,0))}
+h1{font-family:'Frank Ruhl Libre',serif;font-size:20px;font-weight:900;line-height:1.2}
+h1 span{display:block;font-family:'Assistant',sans-serif;font-size:12.5px;font-weight:400;
+  color:#8f96a3;margin-top:3px;letter-spacing:.02em}
+.pill{pointer-events:auto;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);
+  color:#f2efe9;border-radius:999px;padding:7px 14px;font-size:13px;font-family:inherit;cursor:pointer}
+.pill:active{background:rgba(255,255,255,.16)}
+.bottom{bottom:0;right:0;left:0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));
+  background:linear-gradient(0deg,rgba(13,15,18,.95),rgba(13,15,18,0))}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{pointer-events:auto;flex:0 0 auto;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.14);color:#cfd4dd;border-radius:14px;
+  padding:9px 15px;font:inherit;font-size:14px;cursor:pointer;transition:.15s}
+.chip[aria-pressed="true"]{background:#e8dfd0;border-color:#e8dfd0;color:#16181c;font-weight:600}
+.meta{margin-top:9px;font-size:12.5px;color:#7f8794;display:flex;gap:14px;flex-wrap:wrap}
+.meta b{color:#cfd4dd;font-weight:600}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#0d0f12;z-index:30;
+  color:#8f96a3;font-size:14px;transition:opacity .5s}
+#load.gone{opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load">טוען מודל…</div>
+
+<div class="hud top">
+  <h1>תלת-ממד מהפקודה<span>ארבעה מודלים שנבנו ב-13 אלפיות השנייה</span></h1>
+  <button class="pill" id="spin" aria-pressed="true">סיבוב ↻</button>
+</div>
+
+<div class="hud bottom">
+  <div class="chips" id="chips"></div>
+  <div class="meta" id="meta"></div>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const MODELS=[
+  {id:'vase',   name:'אגרטל',      file:'vase.glb',   note:'revolve + shell'},
+  {id:'gear',   name:'גלגל שיניים', file:'gear.glb',   note:'gear(18) + bevel'},
+  {id:'pawn',   name:'חייל שחמט',   file:'pawn.glb',   note:'union של 4 פרימיטיבים'},
+  {id:'stand',  name:'מעמד טלפון',  file:'stand.glb',  note:'box + cut'},
+];
+
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0d0f12);
+scene.fog=new THREE.Fog(0x0d0f12,45,110);
+
+const camera=new THREE.PerspectiveCamera(42,1,0.1,500);
+camera.position.set(34,26,42);
+
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true; controls.dampingFactor=.07;
+controls.minDistance=12; controls.maxDistance=95;
+controls.maxPolarAngle=Math.PI*0.52;
+controls.autoRotate=true; controls.autoRotateSpeed=.8;
+
+// lights
+scene.add(new THREE.HemisphereLight(0xdfe7f5,0x2a2620,0.55));
+const key=new THREE.DirectionalLight(0xfff3e2,2.4);
+key.position.set(26,38,20); key.castShadow=true;
+key.shadow.mapSize.set(1024,1024);
+key.shadow.camera.near=1; key.shadow.camera.far=140;
+const sc=32; Object.assign(key.shadow.camera,{left:-sc,right:sc,top:sc,bottom:-sc});
+scene.add(key);
+const rim=new THREE.DirectionalLight(0x7fa9ff,1.1); rim.position.set(-24,16,-26); scene.add(rim);
+const fill=new THREE.DirectionalLight(0xffd9b0,0.5); fill.position.set(-8,-6,18); scene.add(fill);
+
+// floor + grid
+const floor=new THREE.Mesh(
+  new THREE.CircleGeometry(60,64),
+  new THREE.MeshStandardMaterial({color:0x14171c,roughness:.95,metalness:0})
+);
+floor.rotation.x=-Math.PI/2; floor.position.y=-0.02; floor.receiveShadow=true; scene.add(floor);
+const grid=new THREE.GridHelper(120,60,0x2a3038,0x1b1f25);
+grid.position.y=0; scene.add(grid);
+
+const loader=new GLTFLoader();
+let current=null, box=null;
+
+function frame(obj){
+  box=new THREE.Box3().setFromObject(obj);
+  const size=box.getSize(new THREE.Vector3());
+  const center=box.getCenter(new THREE.Vector3());
+  obj.position.x-=center.x; obj.position.z-=center.z;
+  obj.position.y-=box.min.y;
+  const maxDim=Math.max(size.x,size.y,size.z);
+  const dist=maxDim/(2*Math.tan(Math.PI*42/360))*2.1;
+  camera.position.set(dist*.65, maxDim*1.15, dist*.85);
+  controls.target.set(0,maxDim*.42,0);
+  controls.update();
+}
+
+function load(m){
+  document.getElementById('load').classList.remove('gone');
+  loader.load(m.file,g=>{
+    if(current){scene.remove(current); dispose(current);}
+    current=g.scene;
+    current.traverse(o=>{
+      if(o.isMesh){
+        o.castShadow=true; o.receiveShadow=true;
+        if(!o.material || !o.material.type){o.material=new THREE.MeshStandardMaterial({color:0xd8d2c6});}
+        o.material.envMapIntensity=.9;
+        o.material.side=THREE.DoubleSide;
+      }
+    });
+    scene.add(current);
+    frame(current);
+    let v=0,f=0;
+    current.traverse(o=>{if(o.isMesh&&o.geometry){v+=o.geometry.attributes.position.count;
+      f+=(o.geometry.index?o.geometry.index.count:o.geometry.attributes.position.count)/3;}});
+    const s=new THREE.Box3().setFromObject(current).getSize(new THREE.Vector3());
+    document.getElementById('meta').innerHTML=
+      `<span><b>${v.toLocaleString('he-IL')}</b> נקודות</span>
+       <span><b>${Math.round(f).toLocaleString('he-IL')}</b> פאות</span>
+       <span><b>${s.x.toFixed(0)}×${s.z.toFixed(0)}×${s.y.toFixed(0)}</b> מ״מ</span>
+       <span>${m.note}</span>`;
+    document.getElementById('load').classList.add('gone');
+    document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed', String(c.dataset.id===m.id)));
+  },undefined,e=>{
+    document.getElementById('load').textContent='שגיאה בטעינת המודל';
+    console.error(e);
+  });
+}
+
+function dispose(root){
+  root.traverse(o=>{ if(o.isMesh){ o.geometry?.dispose(); const m=o.material;
+    (Array.isArray(m)?m:[m]).forEach(x=>{ if(x){ for(const k in x){ const v=x[k]; if(v&&v.isTexture) v.dispose(); } x.dispose(); } }); }});
+}
+
+// chips
+const chips=document.getElementById('chips');
+MODELS.forEach((m,i)=>{
+  const b=document.createElement('button');
+  b.className='chip'; b.textContent=m.name; b.dataset.id=m.id; b.type='button';
+  b.onclick=()=>load(m);
+  chips.appendChild(b);
+  if(i===0){ b.setAttribute('aria-pressed','true'); }
+});
+load(MODELS[0]);
+
+// spin toggle
+const spin=document.getElementById('spin');
+spin.onclick=()=>{
+  controls.autoRotate=!controls.autoRotate;
+  spin.setAttribute('aria-pressed',String(controls.autoRotate));
+};
+
+function resize(){
+  const w=innerWidth,h=innerHeight;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+addEventListener('resize',resize); resize();
+
+renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});
+</script>
+</body>
+</html>

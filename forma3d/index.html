@@ -76,8 +76,8 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x0d0f12);
-scene.fog=new THREE.Fog(0x0d0f12,45,110);
+scene.background=new THREE.Color(0x11141a);
+scene.fog=new THREE.Fog(0x11141a,70,150);
 
 const camera=new THREE.PerspectiveCamera(42,1,0.1,500);
 camera.position.set(34,26,42);
@@ -89,23 +89,23 @@ controls.maxPolarAngle=Math.PI*0.52;
 controls.autoRotate=true; controls.autoRotateSpeed=.8;
 
 // lights
-scene.add(new THREE.HemisphereLight(0xdfe7f5,0x2a2620,0.55));
-const key=new THREE.DirectionalLight(0xfff3e2,2.4);
+scene.add(new THREE.HemisphereLight(0xe6eefc,0x3a3430,1.05));
+const key=new THREE.DirectionalLight(0xfff3e2,3.1);
 key.position.set(26,38,20); key.castShadow=true;
 key.shadow.mapSize.set(1024,1024);
 key.shadow.camera.near=1; key.shadow.camera.far=140;
 const sc=32; Object.assign(key.shadow.camera,{left:-sc,right:sc,top:sc,bottom:-sc});
 scene.add(key);
-const rim=new THREE.DirectionalLight(0x7fa9ff,1.1); rim.position.set(-24,16,-26); scene.add(rim);
-const fill=new THREE.DirectionalLight(0xffd9b0,0.5); fill.position.set(-8,-6,18); scene.add(fill);
+const rim=new THREE.DirectionalLight(0x7fa9ff,1.5); rim.position.set(-24,16,-26); scene.add(rim);
+const fill=new THREE.DirectionalLight(0xffd9b0,0.85); fill.position.set(-8,-6,18); scene.add(fill);
 
 // floor + grid
 const floor=new THREE.Mesh(
   new THREE.CircleGeometry(60,64),
-  new THREE.MeshStandardMaterial({color:0x14171c,roughness:.95,metalness:0})
+  new THREE.MeshStandardMaterial({color:0x1a1e24,roughness:.92,metalness:0})
 );
 floor.rotation.x=-Math.PI/2; floor.position.y=-0.02; floor.receiveShadow=true; scene.add(floor);
-const grid=new THREE.GridHelper(120,60,0x2a3038,0x1b1f25);
+const grid=new THREE.GridHelper(120,60,0x3a4450,0x252b33);
 grid.position.y=0; scene.add(grid);
 
 const loader=new GLTFLoader();

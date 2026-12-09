@@ -109,18 +109,25 @@ const grid=new THREE.GridHelper(120,60,0x3a4450,0x252b33);
 grid.position.y=0; scene.add(grid);
 
 const loader=new GLTFLoader();
-let current=null, box=null;
+let current=null, box=null, rawSize=null;
 
 function frame(obj){
-  box=new THREE.Box3().setFromObject(obj);
+  // normalize every model to the same world size so units (mm) never break framing
+  let box=new THREE.Box3().setFromObject(obj);
   const size=box.getSize(new THREE.Vector3());
-  const center=box.getCenter(new THREE.Vector3());
-  obj.position.x-=center.x; obj.position.z-=center.z;
-  obj.position.y-=box.min.y;
-  const maxDim=Math.max(size.x,size.y,size.z);
-  const dist=maxDim/(2*Math.tan(Math.PI*42/360))*2.1;
-  camera.position.set(dist*.65, maxDim*1.15, dist*.85);
-  controls.target.set(0,maxDim*.42,0);
+  rawSize=size.clone();
+  const maxDim=Math.max(size.x,size.y,size.z)||1;
+  const k=10/maxDim;
+  obj.scale.setScalar(k);
+  obj.updateMatrixWorld(true);
+  box=new THREE.Box3().setFromObject(obj);
+  const c=box.getCenter(new THREE.Vector3());
+  obj.position.x-=c.x; obj.position.z-=c.z; obj.position.y-=box.min.y;
+  obj.updateMatrixWorld(true);
+  const h=box.max.y-box.min.y;
+  controls.target.set(0,h*0.45,0);
+  camera.position.set(15, h*0.95+4, 19);
+  camera.near=0.1; camera.far=400; camera.updateProjectionMatrix();
   controls.update();
 }
 
@@ -142,7 +149,7 @@ function load(m){
     let v=0,f=0;
     current.traverse(o=>{if(o.isMesh&&o.geometry){v+=o.geometry.attributes.position.count;
       f+=(o.geometry.index?o.geometry.index.count:o.geometry.attributes.position.count)/3;}});
-    const s=new THREE.Box3().setFromObject(current).getSize(new THREE.Vector3());
+    const s=rawSize||new THREE.Box3().setFromObject(current).getSize(new THREE.Vector3());
     document.getElementById('meta').innerHTML=
       `<span><b>${v.toLocaleString('he-IL')}</b> נקודות</span>
        <span><b>${Math.round(f).toLocaleString('he-IL')}</b> פאות</span>

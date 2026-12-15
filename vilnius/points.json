@@ -1,0 +1,263 @@
+[
+ {
+  "name": "Poniu Laime",
+  "note": "בית קפה קרקסבית קפה עם חזית מרשימה מקושטת",
+  "addr": "",
+  "lat": 54.6803868,
+  "lng": 25.2858245,
+  "cat": "food",
+  "name_he": "Poniu Laime"
+ },
+ {
+  "name": "mon.",
+  "note": "בית קפה שווה עם מאפים ואוכל",
+  "addr": "Šv. Mikalojaus g. 3, Vokiečių g. 18A, 01133 Vilnius, Lithuania",
+  "lat": 54.6789543,
+  "lng": 25.2831165,
+  "cat": "cafe",
+  "name_he": "mon."
+ },
+ {
+  "name": "Town Hall Square",
+  "note": "החלקה על הקרח",
+  "addr": "Rotušės a., Vilnius, 08107 Vilniaus m. sav., Lithuania",
+  "lat": 54.678699599999995,
+  "lng": 25.2873657,
+  "cat": "sight",
+  "name_he": "Town Hall Square"
+ },
+ {
+  "name": "Pulpo",
+  "note": "צורוס",
+  "addr": "Stiklių g. 16, Vilnius, 01131 Vilniaus m. sav., Lithuania",
+  "lat": 54.680718299999995,
+  "lng": 25.2854344,
+  "cat": "food",
+  "name_he": "Pulpo"
+ },
+ {
+  "name": "Airomi",
+  "note": "מקרונים וקינוחים",
+  "addr": "Sodų g. 15, Vilnius, 01313 Vilniaus m. sav., Lithuania",
+  "lat": 54.672398699999995,
+  "lng": 25.282691999999997,
+  "cat": "cafe",
+  "name_he": "Airomi"
+ },
+ {
+  "name": "Sakai Ramen",
+  "note": "הרומן הכי טוב אבר",
+  "addr": "J. Basanavičiaus g. 3, Vilnius, 01118 Vilniaus m. sav., Lithuania",
+  "lat": 54.680029999999995,
+  "lng": 25.277081799999998,
+  "cat": "food",
+  "name_he": "Sakai Ramen"
+ },
+ {
+  "name": "Smash By Mama sakė paeis",
+  "note": "בורגריה מעולה",
+  "addr": "Pilies g. 23, Vilnius, 01123 Vilniaus m. sav., Lithuania",
+  "lat": 54.6813915,
+  "lng": 25.288974699999997,
+  "cat": "food",
+  "name_he": "Smash By Mama sakė paeis"
+ },
+ {
+  "name": "Flying Tomato Pizza",
+  "note": "פיצה וטרמיסו",
+  "addr": "Pilies g. 8, Vilnius, 01124 Vilniaus m. sav., Lithuania",
+  "lat": 54.684081199999994,
+  "lng": 25.2896136,
+  "cat": "food",
+  "name_he": "Flying Tomato Pizza"
+ },
+ {
+  "name": "Etno Dvaras",
+  "note": "אוכל מקומי מומלץ",
+  "addr": "",
+  "lat": 54.6834243,
+  "lng": 25.2894377,
+  "cat": "food",
+  "name_he": "Etno Dvaras"
+ },
+ {
+  "name": "Gates of Dawn | Vilnius",
+  "note": "שער השחר (שער השחר – בליטאית: Aušros vartai) הוא השער היחיד ששרד מחומת העיר העתיקה של וילנה (Vilnius Old Town) מתחילת המאה ה-16. מעל השער שוכנת קפלה מפורסמת ובה איקונת הבתולה הקדושה המצופה כסף וזהב, שנחשבת לאחד מאתרי העלייה לרגל החשובים בליטא ובאירופה הקתולית",
+  "addr": "",
+  "lat": 54.6743507,
+  "lng": 25.289529599999998,
+  "cat": "sight",
+  "name_he": "Gates of Dawn | Vilnius"
+ },
+ {
+  "name": "Halės Market",
+  "note": "שוק איכרים",
+  "addr": "",
+  "lat": 54.6736516,
+  "lng": 25.2860853,
+  "cat": "market",
+  "name_he": "Halės Market"
+ },
+ {
+  "name": "Pink Poodle Vilnius",
+  "note": "בר קוקטיילים",
+  "addr": "",
+  "lat": 54.6855495,
+  "lng": 25.2791826,
+  "cat": "drinks",
+  "name_he": "Pink Poodle Vilnius"
+ },
+ {
+  "name": "Žydų g.",
+  "note": "רחוב היהודים",
+  "addr": "Vilnius, Vilnius City Municipality, Lithuania",
+  "lat": 54.680097599999996,
+  "lng": 25.2852057,
+  "cat": "sight",
+  "name_he": "Žydų g."
+ },
+ {
+  "name": "Stiklių g.",
+  "note": "היהודים",
+  "addr": "Vilnius, Vilnius City Municipality, Lithuania",
+  "lat": 54.680117599999996,
+  "lng": 25.286289,
+  "cat": "sight",
+  "name_he": "Stiklių g."
+ },
+ {
+  "name": "Gediminas Castle Tower",
+  "note": "",
+  "addr": "",
+  "lat": 54.686754799999996,
+  "lng": 25.2906083,
+  "cat": "sight",
+  "name_he": "Gediminas Castle Tower"
+ },
+ {
+  "name": "Perlinių danielių parkas",
+  "note": "פארק איילים",
+  "addr": "",
+  "lat": 54.9179513,
+  "lng": 24.1547543,
+  "cat": "sight",
+  "name_he": "Perlinių danielių parkas"
+ },
+ {
+  "name": "Italala Caffè",
+  "note": "קפה ומאפה",
+  "addr": "Vokiečių g. 1, Vilnius, 01130 Vilniaus m. sav., Lithuania",
+  "lat": 54.6785822,
+  "lng": 25.2859445,
+  "cat": "cafe",
+  "name_he": "Italala Caffè"
+ },
+ {
+  "name": "Vilniaus g.",
+  "note": "רחוב מעולה",
+  "addr": "Vilniaus g., Vilnius, Vilniaus m. sav., Lithuania",
+  "lat": 54.6860405,
+  "lng": 25.279497,
+  "cat": "sight",
+  "name_he": "Vilniaus g."
+ },
+ {
+  "name": "Pilies g.",
+  "note": "רחוב מעולה",
+  "addr": "Vilnius, 01123 Vilnius City Municipality, Lithuania",
+  "lat": 54.682967,
+  "lng": 25.289185399999997,
+  "cat": "sight",
+  "name_he": "Pilies g."
+ },
+ {
+  "name": "Bernelių Užeiga",
+  "note": "מקומית במחירים נוחים",
+  "addr": "Gedimino pr. 19, J. Lelevelio g. 6, Vilnius, Lithuania",
+  "lat": 54.688416999999994,
+  "lng": 25.277342299999997,
+  "cat": "food",
+  "name_he": "Bernelių Užeiga"
+ },
+ {
+  "name": "Akropolis Vilnius",
+  "note": "",
+  "addr": "Ozo g. 25, Vilnius, 08217 Vilniaus m. sav., Lithuania",
+  "lat": 54.7099451,
+  "lng": 25.260683099999998,
+  "cat": "shop",
+  "name_he": "Akropolis Vilnius"
+ },
+ {
+  "name": "Pirmas Blynas",
+  "note": "פנקייקים מומלצים",
+  "addr": "",
+  "lat": 54.6789722,
+  "lng": 25.2902523,
+  "cat": "food",
+  "name_he": "Pirmas Blynas"
+ },
+ {
+  "name": "Grill London",
+  "note": "",
+  "addr": "Vilniaus g. 33, Vilnius, 01402 Vilniaus m. sav., Lithuania",
+  "lat": 54.6831599,
+  "lng": 25.2788433,
+  "cat": "food",
+  "name_he": "Grill London"
+ },
+ {
+  "name": "Portal",
+  "note": "פורטל",
+  "addr": "Rotušės a., Vilnius, 01128 Vilniaus m. sav., Lithuania",
+  "lat": 54.6789774,
+  "lng": 25.287481699999997,
+  "cat": "sight",
+  "name_he": "Portal"
+ },
+ {
+  "name": "Cat Cafe",
+  "note": "",
+  "addr": "",
+  "lat": 54.686590499999994,
+  "lng": 25.2832258,
+  "cat": "cafe",
+  "name_he": "Cat Cafe"
+ },
+ {
+  "name": "Katedros aikštė",
+  "note": "הקתדרלה ושוק הכריסמס",
+  "addr": "Katedros aikštė, Vilnius, 01143 Vilniaus m. sav., Lithuania",
+  "lat": 54.685283299999995,
+  "lng": 25.287269799999997,
+  "cat": "sight",
+  "name_he": "Katedros aikštė"
+ },
+ {
+  "name": "Novotel Vilnius Centre",
+  "note": "המלון",
+  "addr": "Gedimino pr. 16, Vilnius, 01103 Vilniaus m. sav., Lithuania",
+  "lat": 54.6868408,
+  "lng": 25.2800537,
+  "cat": "hotel",
+  "name_he": "Novotel Vilnius Centre"
+ },
+ {
+  "name": "Vilnius Museum of Illusions",
+  "note": "מוזיאון האדליות",
+  "addr": "Vokiečių g. 8, Vilnius, 01130 Vilniaus m. sav., Lithuania",
+  "lat": 54.678489199999994,
+  "lng": 25.284875099999997,
+  "cat": "sight",
+  "name_he": "Vilnius Museum of Illusions"
+ },
+ {
+  "name": "Ozas",
+  "note": "",
+  "addr": "Ozo g. 18, Vilnius, 08243 Vilniaus m. sav., Lithuania",
+  "lat": 54.7147899,
+  "lng": 25.275662699999998,
+  "cat": "shop",
+  "name_he": "Ozas"
+ }
+]

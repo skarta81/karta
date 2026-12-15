@@ -200,6 +200,14 @@
 .leaflet-control-attribution a{color:#8fa3bd!important}
 .pin{width:11px;height:11px;border-radius:50%;border:2px solid #fff3}
 @media(max-width:700px){#map{height:380px}}
+.poilist{margin-top:26px;display:grid;gap:18px}
+.poilist h4{margin:0 0 8px;font-size:15px;letter-spacing:.03em;color:var(--gold-soft)}
+.poilist .grp ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.poilist li{display:grid;grid-template-columns:22px 1fr;gap:9px;align-items:start;
+  padding:9px 12px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.03)}
+.poilist .g{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:#12161d}
+.poilist .nm{font-size:14.5px}
+.poilist .ds{font-size:12.5px;color:var(--dim);line-height:1.45;margin-top:1px}
 </style>
 </head>
 <body>
@@ -382,10 +390,14 @@
       <button data-cat="all" class="on">הכל</button>
       <button data-cat="sight">אטרקציות</button>
       <button data-cat="food">אוכל</button>
+      <button data-cat="cafe">קפה</button>
+      <button data-cat="drinks">ברים</button>
       <button data-cat="shop">קניות</button>
+      <button data-cat="market">שווקים</button>
       <button data-cat="hotel">מלון</button>
     </div>
     <div id="map" class="rv"></div>
+    <div id="poiList" class="poilist rv"></div>
     <p class="hint"><i></i>המפה נטענת מ-OpenStreetMap · המרחקים בקו אווירי</p>
   </div>
 </section>
@@ -538,30 +550,65 @@
   var map=L.map('map',{scrollWheelZoom:false}).setView([54.6872,25.2780],13);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     {maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
-  var C={sight:'#e9b44c',food:'#d4643a',shop:'#9fd3e8',hotel:'#f3f0e8'};
+  var C={sight:'#e9b44c',food:'#d4643a',cafe:'#c98a5b',shop:'#9fd3e8',market:'#7fc79b',drinks:'#c56fa8',hotel:'#f3f0e8'};
+  var EMO={sight:'\u25c9',food:'\u25cf',cafe:'\u2615',shop:'\u25c6',market:'\u25a0',drinks:'\u25c7',hotel:'\u2302'};
   var P=[
-    ['sight',54.6859,25.2878,'קתדרלת וילנה וכיכר הקתדרלה','השוק, עץ הכריסמס והכניסה לעיר העתיקה. מתחת לקתדרלה קברי המלכים.','10 דק׳ הליכה מהמלון'],
-    ['sight',54.6868,25.2907,'מגדל גדימינאס','התצפית שמסבירה את העיר. עולים ברכבל או ברגל.','שעה, כולל הרכבל'],
-    ['sight',54.6880,25.2707,'מוזיאון הכיבושים (KGB)','בניין המשטרה החשאית עם תאי המעצר והמרתף. קשה, חשוב, לא לילד בן 9.','כמעט ממול למלון'],
-    ['sight',54.6785,25.2846,'מוזיאון האשליות','חדרים אופטיים, מראות ואשליות — בערך שעה של צחוק עם ילדים.','מתאים במיוחד לנוי וניב'],
-    ['sight',54.6781,25.2869,'בית העירייה וכיכר העיר','לב העיר העתיקה, מוקף בתי קפה.','5 דק׳ מהקתדרלה'],
-    ['sight',54.6527,24.9339,'טירת האי טרקאי','טירה על אי באמצע אגם, קפוא בחורף.','חצי יום, ~30 דק׳ נסיעה'],
-    ['shop',54.7105,25.2631,'Akropolis','הקניון הגדול בבלטיות: קולנוע 8 אולמות, זירת קרח, באולינג 20 נתיבים.','יום גשום — פתרון מושלם'],
-    ['shop',54.7204,25.2805,'Ozas ומתחם האטרקציות','קניון גדול עם מתחם בידור: באולינג, קולנוע ומשחקים.','חלופה טובה ליום גשום'],
-    ['food',54.6745,25.2696,'Senoji Trobelė','מטבח ליטאי מסורתי בבקתה מעץ — קיבינאי ועוף בתנור.','ארוחה משפחתית'],
-    ['food',54.7126,25.2988,'Etno Dvaras','מטבח ליטאי עממי, מנות גדולות, מתאים לילדים.','סניפים בעיר'],
-    ['food',54.6799,25.2864,'Lokys','מסעדה ותיקה במרתף, ציד ומטבח ליטאי קלאסי.','ארוחת ערב של פעם'],
-    ['food',54.6829,25.2804,'Džiaugsmas','מסעדה מודרנית של שף — הטובה בעיר, להזמין מראש.','בלי ילדים, אם יוצא'],
-    ['hotel',54.6869,25.2800,'Novotel Vilnius Centre','גדימינו 16. שני חדרים, ארוחת בוקר כלולה.','הבסיס שלנו']
+    ["food", 54.68039, 25.28582, "Poniu Laime", "בית קפה קרקסבית קפה עם חזית מרשימה מקושטת", ""],
+    ["cafe", 54.67895, 25.28312, "mon.", "בית קפה שווה עם מאפים ואוכל", ""],
+    ["sight", 54.6787, 25.28737, "Town Hall Square", "החלקה על הקרח", ""],
+    ["food", 54.68072, 25.28543, "Pulpo", "צורוס", ""],
+    ["cafe", 54.6724, 25.28269, "Airomi", "מקרונים וקינוחים", ""],
+    ["food", 54.68003, 25.27708, "Sakai Ramen", "הרומן הכי טוב אבר", ""],
+    ["food", 54.68139, 25.28897, "Smash By Mama sakė paeis", "בורגריה מעולה", ""],
+    ["food", 54.68408, 25.28961, "Flying Tomato Pizza", "פיצה וטרמיסו", ""],
+    ["food", 54.68342, 25.28944, "Etno Dvaras", "אוכל מקומי מומלץ", ""],
+    ["sight", 54.67435, 25.28953, "Gates of Dawn / Vilnius", "שער השחר (שער השחר – בליטאית: Aušros vartai) הוא השער היחיד ששרד מחומת העיר העתיקה של וילנה (Vilnius Old Town) מתחילת המאה ה-16. מעל השער שוכנת קפלה מפורסמת ובה איקונת הבתולה הקדושה המצופה כסף וזהב, שנחשבת לאחד מאתרי העלייה לרגל החשובים בליטא ובאירופה הקתולית", ""],
+    ["market", 54.67365, 25.28609, "Halės Market", "שוק איכרים", ""],
+    ["drinks", 54.68555, 25.27918, "Pink Poodle Vilnius", "בר קוקטיילים", ""],
+    ["sight", 54.6801, 25.28521, "Žydų g.", "רחוב היהודים", ""],
+    ["sight", 54.68012, 25.28629, "Stiklių g.", "היהודים", ""],
+    ["sight", 54.68675, 25.29061, "Gediminas Castle Tower", "התצפית שמסבירה את העיר. רכבל או עלייה ברגל.", ""],
+    ["sight", 54.91795, 24.15475, "Perlinių danielių parkas", "פארק איילים", ""],
+    ["cafe", 54.67858, 25.28594, "Italala Caffè", "קפה ומאפה", ""],
+    ["sight", 54.68604, 25.2795, "Vilniaus g.", "רחוב מעולה", ""],
+    ["sight", 54.68297, 25.28919, "Pilies g.", "רחוב מעולה", ""],
+    ["food", 54.68842, 25.27734, "Bernelių Užeiga", "מקומית במחירים נוחים", ""],
+    ["shop", 54.70995, 25.26068, "Akropolis Vilnius", "מרכז קניות גדול — אופנה, סופרמרקט ובתי קולנוע.", ""],
+    ["food", 54.67897, 25.29025, "Pirmas Blynas", "פנקייקים מומלצים", ""],
+    ["food", 54.68316, 25.27884, "Grill London", "מסעדת גריל בסטייל בריטי.", ""],
+    ["sight", 54.67898, 25.28748, "Portal", "פורטל", ""],
+    ["cafe", 54.68659, 25.28323, "Cat Cafe", "בית קפה עם חתולים — נחמד לילדים.", ""],
+    ["sight", 54.68528, 25.28727, "Katedros aikštė", "הקתדרלה ושוק הכריסמס", ""],
+    ["hotel", 54.68684, 25.28005, "Novotel Vilnius Centre", "המלון", ""],
+    ["sight", 54.67849, 25.28488, "Vilnius Museum of Illusions", "מוזיאון האדליות", ""],
+    ["shop", 54.71479, 25.27566, "Ozas", "מרכז קניות ליד האגם, עם סינמה ואולמות אכילה.", ""]
   ];
   var markers=[];
   P.forEach(function(p){
-    var m=L.circleMarker([p[1],p[2]],{radius:7,color:'#fff',weight:1.5,fillColor:C[p[0]],fillOpacity:.95});
+    var ic=L.divIcon({className:'pmk',iconSize:[26,26],iconAnchor:[13,13],popupAnchor:[0,-12],
+      html:'<span style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:'+C[p[0]]+';border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45);color:#12161d;font-size:14px;line-height:1">'+(EMO[p[0]]||'\u25cf')+'</span>'});
+    var m=L.marker([p[1],p[2]],{icon:ic});
     m.bindPopup('<b>'+p[3]+'</b><span>'+p[4]+'</span><span style="color:#7f8fa4;margin-top:6px">'+p[5]+'</span>'+
       '<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+
       p[1]+','+p[2]+'">פתיחה במפות ↗</a>');
     m._cat=p[0]; m.addTo(map); markers.push(m);
   });
+  (function(){
+    var box=document.getElementById('poiList'); if(!box) return;
+    var NAME={sight:'\u05d0\u05ea\u05e8\u05d9\u05dd \u05d5\u05d0\u05d8\u05e8\u05e7\u05e6\u05d9\u05d5\u05ea',food:'\u05d0\u05d5\u05db\u05dc',cafe:'\u05e7\u05e4\u05d4',
+      drinks:'\u05d1\u05e8\u05d9\u05dd',shop:'\u05e7\u05e0\u05d9\u05d5\u05ea',market:'\u05e9\u05d5\u05d5\u05e7\u05d9\u05dd',hotel:'\u05de\u05dc\u05d5\u05df'};
+    var groups={};
+    P.forEach(function(p){ (groups[p[0]]=groups[p[0]]||[]).push(p); });
+    Object.keys(groups).forEach(function(c){
+      var d=document.createElement('div'); d.className='grp';
+      var items=groups[c].sort(function(a,b){return a[3].localeCompare(b[3],'he')}).map(function(p){
+        return '<li><span class="g" style="background:'+C[c]+'">'+(EMO[c]||'\u25cf')+'</span>'+
+               '<span><span class="nm">'+p[3]+'</span>'+(p[4]?'<span class="ds">'+p[4]+'</span>':'')+'</span></li>';
+      }).join('');
+      d.innerHTML='<h4>'+(NAME[c]||c)+' \u00b7 '+groups[c].length+'</h4><ul>'+items+'</ul>';
+      box.appendChild(d);
+    });
+  })();
   var chips=document.querySelectorAll('#mapbar button');
   chips.forEach(function(b){
     b.addEventListener('click',function(){

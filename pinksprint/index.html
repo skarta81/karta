@@ -6,11 +6,11 @@
   try{ if(localStorage.getItem('ps_ok')==='1') return; }catch(e){}
   var hash=function(s){var h=5381;for(var i=0;i<s.length;i++){h=((h<<5)+h+s.charCodeAt(i))>>>0;}return h;};
   var CODE=hash('6767');
-  try{document.body.style.visibility='hidden';}catch(e){}
   var d=document.createElement('div'); d.id='gate';
-  d.style.cssText='position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:rgba(20,16,22,.96);font-family:Heebo,Arial,sans-serif;color:#fff';
+  d.style.cssText='position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:rgba(20,16,22,.96);font-family:Heebo,Arial,sans-serif;color:#fff';
   d.innerHTML='<div style="text-align:right;direction:rtl;width:min(320px,86vw)"><h2 style="margin:0 0 14px;font-size:22px">כניסה</h2><input id="gp" type="password" inputmode="numeric" autocomplete="off" placeholder="קוד" style="width:100%;padding:13px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:18px;text-align:center"><button id="gb" style="margin-top:12px;width:100%;padding:13px;border:0;border-radius:12px;background:#ff4f9a;color:#fff;font-size:17px;font-weight:700">כניסה</button><p id="ge" style="min-height:20px;margin:10px 0 0;color:#ff8fb8;font-size:14px"></p></div>';
-  document.documentElement.appendChild(d);
+  try{Array.prototype.forEach.call(document.body.children,function(k){k.style.visibility='hidden';});}catch(e){}
+  document.body.appendChild(d);
   d.style.display='grid';
   var inp=d.querySelector('#gp'), btn=d.querySelector('#gb'), err=d.querySelector('#ge');
   function go(){

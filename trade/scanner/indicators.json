@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-25T21:33:20Z",
+ "generatedAt": "2026-12-25T21:53:11Z",
  "source": "Nasdaq historical daily + Finnhub metric (server-side)",
  "fundamentalsSource": "Finnhub /stock/metric (free tier)",
  "universe": 298,

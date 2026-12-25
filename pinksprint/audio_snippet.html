@@ -79,14 +79,11 @@
 
   // ---- music follows the run: plays while the runner is on the track, muted on home/pause/end ----
   function stageMode(){ var st=document.querySelector('.ps-stage'); return st&&st.dataset?st.dataset.mode:''; }
-  var lastMode='';
   function syncMusic(){
-    var m=stageMode(), running=m==='running';
+    var running=stageMode()==='running';
     if(running&&!want){ want=true; if(started&&!muted) startMusic(); }
     else if(!running&&want){ want=false; stopMusic(); }
-    lastMode=m;
   }
-  setInterval(syncMusic, 180);
 
   function gesture(){
     ensure(); if(ctx&&ctx.state==='suspended'){ try{ ctx.resume(); }catch(e){} }
@@ -97,7 +94,7 @@
   document.addEventListener('keydown', function(e){ gesture(); });
 
   // mute button
-  var muteBtn=null;
+  var muteBtn=null, placedFor=null;
   function placeBtn(){
     if(!muteBtn||!document.body) return;
     // While a run is on, the stage sits in the top layer (dialog, and fullscreen when granted),
@@ -105,6 +102,8 @@
     var dlg=document.querySelector('.ps-immersive'), stage=document.querySelector('.ps-stage');
     var inGame=!!(dlg&&dlg.open&&stage), host=inGame?stage:document.body;
     if(muteBtn.parentElement!==host) host.appendChild(muteBtn);
+    // Styles only move when the mode flips (writing them every time would re-trigger the observer).
+    if(placedFor===inGame) return; placedFor=inGame;
     muteBtn.style.position=inGame?'absolute':'fixed';
     if(inGame){ muteBtn.style.top='12px'; muteBtn.style.bottom='auto'; muteBtn.style.left='12px'; }
     else { muteBtn.style.top='auto'; muteBtn.style.bottom='calc(env(safe-area-inset-bottom,0px) + 12px)'; muteBtn.style.left='12px'; }
@@ -124,15 +123,25 @@
     placeBtn();
   }
   if(document.body) mkBtn(); else document.addEventListener('DOMContentLoaded', mkBtn);
-  setInterval(placeBtn, 400);
 
-  // debug hook for the smoke tests
-  window.__psMusicState=function(){ return {want:want,started:started,muted:muted,cur:cur,
-    paused:auds.map(function(a){return a.paused;}),
-    src:auds.map(function(a){return (a.currentSrc||a.src||'').split('/').pop();}),
-    t:auds.map(function(a){return Math.round(a.currentTime*10)/10;}),
-    dur:auds.map(function(a){return Math.round((a.duration||0)*10)/10;}),
-    mode:stageMode()}; };
-  window.__psMusicTracks=auds;
+  // ---- no timers: one observer reacts to the game's DOM (the stage mounting, data-mode changing as
+  // the run starts/pauses/ends, the dialog opening) and drives both the music and the mute button ----
+  function onDomChange(){ syncMusic(); placeBtn(); }
+  if(document.body&&window.MutationObserver){
+    new MutationObserver(onDomChange).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','data-mode','class']});
+  } else { setInterval(onDomChange, 400); }   // ancient fallback only
+  document.addEventListener('fullscreenchange', onDomChange);
+  onDomChange();
+
+  // Test hooks are only installed when a harness asked for instrumentation before the page loaded.
+  if(window.__psDebugOn===true){
+    window.__psMusicState=function(){ return {want:want,started:started,muted:muted,cur:cur,
+      paused:auds.map(function(a){return a.paused;}),
+      src:auds.map(function(a){return (a.currentSrc||a.src||'').split('/').pop();}),
+      t:auds.map(function(a){return Math.round(a.currentTime*10)/10;}),
+      dur:auds.map(function(a){return Math.round((a.duration||0)*10)/10;}),
+      mode:stageMode()}; };
+    window.__psMusicTracks=auds;
+  }
 })();
 </script>

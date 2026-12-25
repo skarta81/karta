@@ -1,8 +1,9 @@
 import * as T from './vendor/three.js';
 import {outfitFor,runTraits,type Profile} from './data';
 import {makeRaceHuman,moveRaceHuman,disposeRaceHuman} from './wardrobe3d';
-import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,type Race} from './engine';
+import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,type Race} from './engine';
 import {parisGuest} from './parisGuests';
+import {DEBUG,dbg} from './debug';
 import {trainThemes,trainGuests,paintTrainGuest,townLabels,paintTrainSign} from './trainArt';
 
 const palettes=[
@@ -13,8 +14,10 @@ const palettes=[
  {fog:0xeaa09c, sky:'#54436e', light:0xffcbb0, ground:'#757688', metal:0x57394f, pastel:0xde5f62, theme:0xc93052}
 ];
 const state=new WeakMap<HTMLCanvasElement,any>();
-// Which sign material a train model uses, and which town name a re-labelled clone carries.
+// Which sign material a vehicle model uses, and which town name a re-labelled clone carries.
 const signMats=new WeakMap<any,any>(), trainLabels=new WeakMap<any,string>();
+// Which model in the pool each vehicle item is currently drawn with (stable across frames).
+const trainSlots=new WeakMap<any,{slot:number}>();
 const gbox=new T.BoxGeometry(1,1,1), sphere=new T.SphereGeometry(1,20,14), disc=new T.CylinderGeometry(1,1,1,32), rod=new T.CylinderGeometry(1,1,1,12);
 const mat=(color:any,roughness=.72,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
 function batch(parent:any){const groups=new Map<any,any[]>();for(const o of parent.children.slice()){if(o.geometry!==gbox||Array.isArray(o.material))continue;if(!groups.has(o.material))groups.set(o.material,[]);groups.get(o.material)!.push(o);}for(const [m,items] of groups){if(items.length<4)continue;const merged=new T.InstancedMesh(gbox,m,items.length);items.forEach((o,i)=>{o.updateMatrix();merged.setMatrixAt(i,o.matrix);parent.remove(o);});merged.computeBoundingSphere();parent.add(merged);}}
@@ -35,7 +38,12 @@ function sky(host:any,p:any,w:number){const s=texture(768,768,c=>{const grad=c.c
  for(let n=0;n<155;n++){const x=random(n*3)*800,y=randCloud(n),a=30+random(n+27)*95,b=5+random(n*4)*21;c.save();c.translate(x,y);c.scale(1,b/a);const g=c.createRadialGradient(0,0,2,0,0,a);g.addColorStop(0,n%3?'#ffe7e42e':'#fcecf63c');g.addColorStop(.55,'#ffc6d71f');g.addColorStop(1,'#ffe9ef00');c.fillStyle=g;c.fillRect(-a,-a,2*a,2*a);c.restore();}
  });host.style.backgroundColor=new T.Color(p.fog).getStyle();return s;}
 const randCloud=(n:number)=>160+random(n+13)*500;
-function shadow(p:any,tex:any,x:number,z:number,a:number,b:number,opacity=.45){const m=new T.MeshBasicMaterial({map:tex,transparent:true,opacity,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});const o=mesh(p,new T.PlaneGeometry(1,1),m,x,.019,z,a,b,1);o.rotation.x=-Math.PI/2;return o;}
+// One shared plane and one material per (shadow map, opacity): a shadow is geometry-free of new
+// allocations, so re-staging a scene no longer leaks a fresh PlaneGeometry + material each call.
+const shadowGeo=new T.PlaneGeometry(1,1), shadowMats=new Map<string,any>();
+function shadow(p:any,tex:any,x:number,z:number,a:number,b:number,opacity=.45){const key=(tex?.uuid||'')+'|'+opacity;let m=shadowMats.get(key);
+ if(!m){m=new T.MeshBasicMaterial({map:tex,transparent:true,opacity,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});shadowMats.set(key,m);}
+ const o=mesh(p,shadowGeo,m,x,.019,z,a,b,1);o.rotation.x=-Math.PI/2;return o;}
 function model(p:any,which:number,palette:any,medal:any,glow:any){const themed=mat(palette.theme,.33,.05), wrapper=mat(palette.pastel,.39,.15), ivory=mat(0xf6dec6,.6), metal=mat(palette.metal,.29,.56);
  if(which===0){tube(p,ivory,0,.83,0,.065,1.65);const body=mesh(p,disc,themed,0,1.76,0,.42,.19,.42);body.rotation.x=Math.PI/2;const spiral=mesh(p,new T.TorusGeometry(.28,.033,9,42),ivory,0,1.76,.10,1,1,1);spiral.rotation.z=.2;bulb(p,wrapper,-.13,1.9,.13,.09,.052,.042);}
  if(which===1){const chocolate=mat(0x5e2c23,.43), almond=mat(0x965344,.56);const p2=group(p,0,.7,0);p2.rotation.set(-.35,0,.25);box(p2,metal,0,.0,0,1.15,.28,.22);box(p2,chocolate,0,.55,0,.99,1.25,.18);
@@ -44,33 +52,40 @@ function model(p:any,which:number,palette:any,medal:any,glow:any){const themed=m
  if(which===3){tube(p,metal,0,.16,0,.28,.25);const q=group(p,0,.53,0);q.rotation.x=-.48;const casing=mesh(q,disc,metal,0,0,0,.34,.46,.34);casing.rotation.x=Math.PI/2;bulb(q,glow,0,.025,.25,.25,.25,.048);}
  if(which===4){const red=mat(0xcf274c,.45),ink=mat(0x2e213b,.61);tube(p,metal,0,.55,0,.055,1.18);const body=bulb(p,red,0,1.09,0,.39,.44,.13);const dot=[[.15,1.14,.118],[-.13,1.19,.125],[.04,.97,.138]];for(const q of dot)bulb(p,ink,q[0],q[1],q[2],.067,.068,.017);bulb(p,ink,0,1.49,0,.13,.09,.10);}
 }
-function buildTrain(sc:any,w:number){
+/** Build one vehicle: a one-car bus, a regular three-car train or a long five-car train. Every car
+ *  carries a big high-contrast name band along its side, and the cab carries a destination board on
+ *  the roof, so the town name is readable from across the track. */
+function buildVehicle(sc:any,w:number,cars:number){
  const theme=trainThemes[w],body=mat(theme.body,.52,.16),roof=mat(theme.roof,.63,.22),trim=soft(theme.trim),glass=mat(theme.glass,.45,.20),undercar=mat(0x39283e,.69,.26),lamp=soft(0xffecd6),dark=mat(0x3a2a40,.74,.3);
  for(const m of [body,roof,trim,glass,undercar,lamp])m.fog=false;
  // Wheels meet the existing lane rails. The cab is closest to the player.
  const train=group(sc,0,.06,0);train.scale.set(.86,.70,.48);train.rotation.y=Math.PI;
- const sign=texture(336,64,c=>paintTrainSign(c,theme.glass,theme.trim,theme.tag));
- const signMat=new T.MeshBasicMaterial({map:sign,toneMapped:false,fog:false});
+ const sideMat=new T.MeshBasicMaterial({map:texture(1024,128,c=>paintTrainSign(c,theme.glass,theme.trim,theme.tag)),toneMapped:false,fog:false});
+ const frontMat=new T.MeshBasicMaterial({map:texture(512,128,c=>paintTrainSign(c,theme.glass,theme.trim,theme.tag,512,128)),toneMapped:false,fog:false});
+ signMats.set(train,{side:sideMat,front:frontMat});
  const faces=trainGuests(w).map((_,i)=>new T.MeshBasicMaterial({map:texture(96,120,c=>paintTrainGuest(c,w,i)),transparent:true,alphaTest:.2,toneMapped:false,fog:false}));
- const sideSign=(p:any,m:any,y:number,z:number,width:number,height:number)=>{const q=mesh(p,new T.PlaneGeometry(width,height),m,-1.142,y,z,1,1,1);q.rotation.y=-Math.PI/2;const o=mesh(p,new T.PlaneGeometry(width,height),m,1.142,y,z,1,1,1);o.rotation.y=Math.PI/2;return q;};
- for(let i=0;i<3;i++){
+ const sideSign=(p:any,m:any,y:number,z:number,width:number,height:number,x=1.142)=>{const q=mesh(p,new T.PlaneGeometry(width,height),m,-x,y,z,1,1,1);q.rotation.y=-Math.PI/2;const o=mesh(p,new T.PlaneGeometry(width,height),m,x,y,z,1,1,1);o.rotation.y=Math.PI/2;return q;};
+ for(let i=0;i<cars;i++){
   const cab=i===0,v=group(train,0,0,1.94+i*6.7);
   box(v,undercar,0,.41,0,2.07,.39,6.13);
   box(v,body,0,1.42,0,2.21,1.71,6.10);
   box(v,trim,0,.86,0,2.27,.13,6.12);
   box(v,roof,0,2.35,0,2.28,.27,6.23);
+  if(cars>1&&i>0)box(train,undercar,0,.64,1.94+i*6.7-3.35,1.52,.42,.42);   // coupling between the cars
   if(w===2||w===3){box(v,trim,0,2.46,0,2.34,.075,6.29);box(v,lamp,0,.86,-3.11,1.35,.082,.056);}
   for(const x of [-1.02,1.02])for(const z of [-2.21,2.21]){const q=tube(v,undercar,x,.266,z,.239,.12);q.rotation.z=Math.PI/2;}
-  for(const x of [-1.108,1.108])for(const z of [-2.05,0,2.05])box(v,glass,x,1.71,z,.026,1.02,1.62);
-  if(cab){box(v,glass,0,1.74,-3.059,1.69,.92,.043);box(v,roof,0,1.74,-3.088,.074,.94,.04);box(v,trim,0,.65,-3.11,2.18,.15,.24);}
-  if(faces.length&&i===0){
-   for(let k=0;k<3;k++){const q=sideSign(v,faces[k],1.73,(1-k)*2.05,1.61,1.98);q.position.x=-1.145;const other=q.clone();other.position.x=1.145;other.rotation.y=Math.PI/2;v.add(other);}
-   for(const x of [-.63,.63])bulb(v,lamp,x,1.10,-3.08,.13,.12,.06);
-  }else if(cab){
+  // Windows sit high on the body, leaving the lower half free for the name band.
+  for(const x of [-1.108,1.108])for(const z of [-2.05,0,2.05])box(v,glass,x,1.89,z,.026,.64,1.62);
+  sideSign(v,sideMat,1.20,0,5.52,.70);
+  if(cab){box(v,glass,0,1.74,-3.059,1.69,.92,.043);box(v,roof,0,1.74,-3.088,.074,.94,.04);box(v,trim,0,.65,-3.11,2.18,.15,.24);
+   // A destination board standing on the cab roof, facing the camera as the vehicle approaches.
+   for(const x of [-.82,.82])box(v,undercar,x,2.6,-2.72,.1,.32,.1);
+   box(v,undercar,0,2.78,-2.72,2.16,.52,.12);
+   const board=mesh(v,new T.PlaneGeometry(2.08,.46),frontMat,0,2.78,-2.79,1,1,1);board.rotation.y=Math.PI;
    for(const x of [-.66,.66])bulb(v,lamp,x,1.02,-3.08,.13,.12,.06);
-   sideSign(v,signMat,1.02,-.30,4.5,.46);
-  }else{
-   sideSign(v,signMat,1.02,0,4.5,.46);
+  }
+  if(faces.length&&cars>1&&i===cars-1){
+   for(let k=0;k<3;k++)for(const sx of [-1,1]){const q=mesh(v,new T.PlaneGeometry(1.61,1.62),faces[k],sx*1.146,1.89,(1-k)*2.05,1,1,1);q.rotation.y=sx*Math.PI/2;}
   }
   if(w===0){
    for(let k=0;k<6;k++)box(v,k%2?body:trim,0,2.50,k*1.03-2.58,2.04,.08,.30);
@@ -87,10 +102,22 @@ function buildTrain(sc:any,w:number){
   if(w===4){box(v,roof,0,1.08,0,2.24,.36,6.1);box(v,body,0,1.07,-3.06,.96,.50,.13);if(cab){tube(v,trim,0,2.82,0,.039,.80).rotation.z=.57;box(v,roof,0,3.16,0,.42,.05,.13);}}
   batch(v);
  }
- signMats.set(train,signMat);
  return train;
 }
-function makeStage(out:HTMLCanvasElement,w:number){const surface=out;const opts={antialias:true,alpha:false,powerPreference:'high-performance' as const};const context=surface.getContext('webgl2',opts);if(!context)throw new Error('WebGL 2 is not available');const p=palettes[w],renderer=new T.WebGLRenderer({canvas:surface,context,antialias:true,alpha:false,powerPreference:'high-performance'});renderer.setSize(out.width,out.height,false);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
+// A lost WebGL context (GPU reset, driver eviction, tab backgrounded too long) must not freeze the
+// game: render3D reports failure and the 2D art draws instead, and the stage is rebuilt from scratch
+// once the browser hands the context back.
+const glWatched=new WeakSet<HTMLCanvasElement>();
+function watchGL(out:HTMLCanvasElement){
+ if(glWatched.has(out))return;glWatched.add(out);
+ out.addEventListener('webglcontextlost',(ev:Event)=>{
+  ev.preventDefault();   // ask the browser to restore the context later
+  const s=state.get(out);if(s&&s!==false){try{free(s);}catch{/* the GPU objects are already gone */}}
+  state.set(out,false);
+ },false);
+ out.addEventListener('webglcontextrestored',()=>{state.delete(out);},false);
+}
+function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=out;const opts={antialias:true,alpha:false,powerPreference:'high-performance' as const};const context=surface.getContext('webgl2',opts);if(!context)throw new Error('WebGL 2 is not available');const p=palettes[w],renderer=new T.WebGLRenderer({canvas:surface,context,antialias:true,alpha:false,powerPreference:'high-performance'});renderer.setSize(out.width,out.height,false);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
  const sc=new T.Scene();sc.fog=new T.FogExp2(p.fog,w===1?.033:w===2?.027:w===4?.013:.0175);sc.background=sky(out,p,w);const camera=new T.PerspectiveCamera(54,out.width/out.height,.18,132);
  sc.add(new T.HemisphereLight(0xffe8f4,0x604754,1.67));const sun=new T.DirectionalLight(p.light,2.48);sun.position.set(-8,14,-22);sc.add(sun);const bounce=new T.DirectionalLight(0xcfdafa,.57);bounce.position.set(6,4,8);sc.add(bounce);
  const rail=mat(0x9e90a5,.28,.6),metal=mat(p.metal,.34,.28),light=soft(p.light),cream=mat(0xe6c7ab), pink=mat(p.pastel),gold=mat(0xe79e31,.24,.59),goldCore=mat(0xffde72,.26,.36), black=mat(0x332638),rust=mat(0x775664,.81);
@@ -227,20 +254,27 @@ function makeStage(out:HTMLCanvasElement,w:number){const surface=out;const opts=
   for(const a of ch.userData.cross??[]){const use=new Map<any,any>();a.traverse((o:any)=>{if(!o.material)return;if(!use.has(o.material)){const clone=o.material.clone();clone.transparent=true;clone.depthWrite=false;use.set(o.material,clone);}o.material=use.get(o.material);});a.userData.mats=[...use.values()];}
   batch(ch);
  }
- const modelTrain=buildTrain(sc,w);const trains=[modelTrain];
- // Measure the roof once: the engine needs its height and how far the cars reach behind the cab.
- let roof={y:0,nose:0,tail:0};{const bx=new T.Box3().setFromObject(modelTrain);roof={y:+bx.max.y.toFixed(2),nose:+bx.max.z.toFixed(2),tail:+bx.min.z.toFixed(2)};}
- const baseSign=signMats.get(modelTrain),theme=trainThemes[w];
- // Three of the four vehicles carry a Hebrew town name painted along their sides; the fourth keeps
- // the Latin theme tag. Clones are made first so every copy still points at the same sign material.
- for(let i=1;i<4;i++){const copy=modelTrain.clone(true);sc.add(copy);trains.push(copy);}
- if(baseSign)for(let i=0;i<4;i++){
-  if(i===1)continue;
-  const label=townLabels[(w*2+1+2*i)%townLabels.length];
-  const named=new T.MeshBasicMaterial({map:texture(336,64,c=>paintTrainSign(c,theme.glass,theme.trim,label)),toneMapped:false,fog:false});
-  trains[i].traverse((o:any)=>{if(o.material===baseSign)o.material=named;});
-  signMats.set(trains[i],named);trainLabels.set(trains[i],label);
+ const modelTrain=buildVehicle(sc,w,CARS_TRAIN);const trainPools:Record<number,any[]>={};let roof:any={};
+ // Three vehicle sizes (bus / train / long train), four name variants each. The sign materials are
+ // swapped per clone, so every copy still points at its own town-name plate.
+ for(const cars of [CARS_BUS,CARS_TRAIN,CARS_LONG]){
+  const base=cars===CARS_TRAIN?modelTrain:buildVehicle(sc,w,cars);const signs=signMats.get(base)||{},theme=trainThemes[w];
+  const pool=[base];
+  for(let i=1;i<4;i++){const copy=base.clone(true);signMats.set(copy,signs);sc.add(copy);pool.push(copy);}
+  if(signs.side)for(let i=0;i<4;i++){
+   if(i===1)continue;
+   const label=townLabels[(w*2+1+2*i)%townLabels.length];
+   const named=new T.MeshBasicMaterial({map:texture(1024,128,c=>paintTrainSign(c,theme.glass,theme.trim,label)),toneMapped:false,fog:false});
+   const namedFront=new T.MeshBasicMaterial({map:texture(512,128,c=>paintTrainSign(c,theme.glass,theme.trim,label,512,128)),toneMapped:false,fog:false});
+   pool[i].traverse((o:any)=>{if(o.material===signs.side)o.material=named;else if(o.material===signs.front)o.material=namedFront;});
+   trainLabels.set(pool[i],label);
+  }
+  trainPools[cars]=pool;
  }
+ // Measure each roof once: the engine's roof lengths mirror the visual length of the three sizes.
+ {const size=[CARS_BUS,CARS_TRAIN,CARS_LONG],names=['bus','train','long'];
+  for(let k=0;k<3;k++){const bx=new T.Box3().setFromObject(trainPools[size[k]][0]);roof[names[k]]={y:+bx.max.y.toFixed(2),nose:+bx.max.z.toFixed(2),tail:+bx.min.z.toFixed(2)};}}
+ const trainList=Object.values(trainPools).flat();
  const horizon=group(sc,0,-3.45,-46.4);
  if(w===4){
   // Distant Eiffel Tower: four splayed feet, two decks and layered steel cross-bracing.
@@ -298,7 +332,7 @@ function makeStage(out:HTMLCanvasElement,w:number){const surface=out;const opts=
  });
  const blocks=Array.from({length:9},()=>{const a=group(sc);box(a,rust,0,.78,0,1.79,1.4,1.91);box(a,pink,0,1.48,0,1.85,.15,1.96);box(a,black,0,.15,0,1.88,.21,1.92);box(a,metal,0,.49,.989,1.84,.15,.032);for(const k of [-1,1])bulb(a,soft(0xffd285),k*.61,.48,1.014,.117,.096,.053);const pr=group(a,0,1.50,0);pr.scale.setScalar(.58);model(pr,w,p,goldCore,light);return a;});
  out.dataset.trainRoof=JSON.stringify(roof);
- return {renderer,sc,camera,chunks,trains,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,poster:null,w,roof,cx:undefined as number|undefined,pt:0};
+ return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0};
 }
 function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();s.renderer.dispose();}
 /** Where a track position (lane,z) sits on screen, 0..1 in the 3D canvas. Used so a collected coin
@@ -312,7 +346,7 @@ export function release3D(out:HTMLCanvasElement){const s=state.get(out);if(s)fre
 export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<string,HTMLImageElement>,preview=false,front=false){
  let s=state.get(out);if(s===false)return false;
  try{if(!s||s.w!==r.world){if(s)free(s);s=null;s=makeStage(out,r.world);state.set(out,s);}
- const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trains}=s;
+ const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trainPools,trainList}=s;
  const key=[r.runner,preview?'':r.chaser,Number(!!images[r.runner]?.naturalWidth),Number(!!images[r.chaser]?.naturalWidth),...Object.values(outfitFor(p,r.runner))].join('.');
  if(s.humanKey!==key){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);
  s.runner=makeRaceHuman(sc,r.runner,outfitFor(p,r.runner),false,images[r.runner]);s.chaser=preview?null:makeRaceHuman(sc,r.chaser,outfitFor(p,r.runner),true,undefined);s.humanKey=key;}
@@ -334,7 +368,7 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
  moveRaceHuman(runner,t,j,r.lane-r.visualLane,false,preview,front,crouchAmount(r),0,down,0,runTraits[r.runner]?.limp||0);
  runner.root.position.y+=r.roof/48;   // up on a train roof she runs along the roof, not on the track
  steps.runner.position.x=x;steps.runner.position.z=runner.root.position.z;steps.runner.material.opacity=.77-j*.19;
- {const box=new T.Box3().setFromObject(runner.root);out.dataset.runnerTop=box.max.y.toFixed(2);out.dataset.runnerHeight=(box.max.y-box.min.y).toFixed(2);}
+ if(DEBUG){const box=new T.Box3().setFromObject(runner.root);out.dataset.runnerTop=box.max.y.toFixed(2);out.dataset.runnerHeight=(box.max.y-box.min.y).toFixed(2);}
  if(chaser){
   // She follows the runner: the same lane, slightly to the side, a short gap behind her, cutting across lanes with a little lag.
   const target=x*.98+.72;
@@ -342,36 +376,61 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   if(s.cx===undefined||stare)s.cx=stare?0:(catchP>0?x:target);
   s.cx+=(target-s.cx)*Math.min(1,dt*12);
   const gap=stare?1.45:1.02-.62*lunge;
-  chaser.root.position.set(stare?.04:s.cx,0,gap);
   // Face-on to the camera while she stares and while she smiles at the end; otherwise she runs after the runner.
   const smile=Math.max(0,Math.min(1,(catchP-.35)/.30));
   const turn=Math.min(1,r.t/.22)*(1-smile);
   chaser.root.rotation.y=stare?.10:.10+(Math.PI+.10)*turn;
-  {const d:any=(window as any).__psDebug;if(d&&d.forceChaserRot!==undefined)chaser.root.rotation.y=d.forceChaserRot;}
+  if(DEBUG){const d=dbg();if(d&&d.forceChaserRot!==undefined)chaser.root.rotation.y=d.forceChaserRot;}
   moveRaceHuman(chaser,stare?performance.now()/1000:t,0,stare||smile>.5?0:.16,true,false,front,0,stare?1:0,0,lunge*(1-stare));
+  // When the runner climbs onto a vehicle roof the policewoman climbs up after her and runs along the
+  // roof a short beat behind (a little lag, so it reads as following rather than teleporting).
+  const roofY=preview||stare?0:r.roof/48;
+  s.chaseY=(s.chaseY||0)+(roofY-(s.chaseY||0))*Math.min(1,dt*(stare?20:7));
+  chaser.root.position.set(stare?.04:s.cx,stare?0:s.chaseY,gap);
   steps.chaser.position.x=chaser.root.position.x;steps.chaser.position.z=chaser.root.position.z;
   steps.chaser.scale.setScalar(1);
-  out.dataset.chaserX=chaser.root.position.x.toFixed(2);out.dataset.chaserZ=chaser.root.position.z.toFixed(2);
-  out.dataset.chaserLane=(chaser.root.position.x/2.55).toFixed(2);
-  out.dataset.chaserFacing=stare||smile>.5?'camera':'away';out.dataset.smile=smile.toFixed(2);out.dataset.catchP=catchP.toFixed(2);
+  if(DEBUG){out.dataset.chaserX=chaser.root.position.x.toFixed(2);out.dataset.chaserZ=chaser.root.position.z.toFixed(2);
+   out.dataset.chaserLane=(chaser.root.position.x/2.55).toFixed(2);
+   out.dataset.chaserFacing=stare||smile>.5?'camera':'away';out.dataset.smile=smile.toFixed(2);out.dataset.catchP=catchP.toFixed(2);}
  }
- out.dataset.phase=stare?'stare':fallP>0?'fall':catchP>0?'catch':r.status==='end'?'end':'run';out.dataset.fall=fallP.toFixed(3);
- out.dataset.roof=String(Math.round(r.roof));out.dataset.ride=r.ride?'1':'0';out.dataset.altitude=(altitude(r)/48).toFixed(2);
- out.dataset.runnerY=runner.root.position.y.toFixed(3);out.dataset.limp=String(runTraits[r.runner]?.limp||0);
- {const it=r.items.map(e=>[e.type,e.lane,Math.round(e.z*100)/100,e.special?1:0]);const js=JSON.stringify(it);if(out.dataset.items!==js)out.dataset.items=js;}
- if(chaser){const d:any=(window as any).__psDebug||{};
-  chaser.root.visible=!d.hideChaser;runner.root.visible=!d.hideRunner;
-  out.dataset.chaserY=(chaser.root.position.y||0).toFixed(2);out.dataset.chaserRot=chaser.root.rotation.y.toFixed(2);
-  const cb=new T.Box3().setFromObject(chaser.root);out.dataset.chaserBox=[cb.min.x,cb.max.x,cb.max.y].map(v=>v.toFixed(2)).join(',');
-  const rb=new T.Box3().setFromObject(runner.root);out.dataset.runnerBox=[rb.min.x,rb.max.x,rb.max.y].map(v=>v.toFixed(2)).join(',');}
- let nc=0,nb=0,nt=0,nr=0,ng=0;const liveTrains=[];for(const row of [coins,golden,blocks,bars,trains])for(const a of row)a.visible=false;
- for(const item of r.items){const z=(item.z-1)*28;if(z<-73||z>(item.type==='train'?(item===r.ride?27:9.5):4.5))continue;const a=item.type==='coin'?(item.special?golden[ng++]:coins[nc++]):item.type==='train'?trains[nt++]:item.type==='bar'?bars[nr++]:blocks[nb++];if(!a)continue;a.visible=true;a.position.set(item.lane*2.55,item.type==='coin'?(item.special?1.13:1.01)+Math.sin(t*2+item.z*15)*.033:item.type==='train'?.06:0,z);if(item.type==='coin'){a.rotation.y=t*(item.special?3.6:2)+item.z*3;if(item.special)a.scale.setScalar(1+.07*Math.sin(t*7+item.z*9));}else if(item.type==='train')liveTrains.push({lane:item.lane,z:+item.z.toFixed(3),y:a.position.y,label:trainLabels.get(a)||''});}
- const trainState=JSON.stringify(liveTrains);if(out.dataset.trainPositions!==trainState)out.dataset.trainPositions=trainState;out.dataset.trainTheme=trainThemes[r.world].tag;
- const checkKey=`${r.lane}:${Math.round(r.visualLane*10)}:${front}:${r.air>0}:${camera.aspect.toFixed(3)}`;
- if(s.checkKey!==checkKey){s.checkKey=checkKey;camera.updateMatrixWorld();const projected=new T.Vector3();runner.root.updateMatrixWorld(true);const bound=new T.Box3().setFromObject(runner.root);const lo=bound.min,hi=bound.max;
- let left=1,right=-1,bottom=1,upper=-1;for(const X of [lo.x,hi.x])for(const Y of [lo.y,hi.y])for(const Z of [lo.z,hi.z]){projected.set(X,Y,Z).project(camera);left=Math.min(left,projected.x);right=Math.max(right,projected.x);bottom=Math.min(bottom,projected.y);upper=Math.max(upper,projected.y);}
- out.dataset.lane=String(r.lane);out.dataset.view=front?'front':'back';out.dataset.framed=String(left>-.98&&right<.98&&bottom>-.98&&upper<.98);}
- {const d:any=(window as any).__psDebug;if(d&&d.cam){camera.position.set(d.cam[0],d.cam[1],d.cam[2]);camera.lookAt(d.cam[3],d.cam[4],d.cam[5]);camera.updateMatrixWorld();}}
+ if(DEBUG){out.dataset.phase=stare?'stare':fallP>0?'fall':catchP>0?'catch':r.status==='end'?'end':'run';out.dataset.fall=fallP.toFixed(3);
+  out.dataset.roof=String(Math.round(r.roof));out.dataset.ride=r.ride?'1':'0';out.dataset.altitude=(altitude(r)/48).toFixed(2);
+  out.dataset.runnerY=runner.root.position.y.toFixed(3);out.dataset.limp=String(runTraits[r.runner]?.limp||0);
+  const it=r.items.map(e=>[e.type,e.lane,Math.round(e.z*100)/100,e.special?1:0]);const js=JSON.stringify(it);if(out.dataset.items!==js)out.dataset.items=js;}
+ if(chaser){const d=DEBUG?(dbg()||{}):null;
+  chaser.root.visible=!d?.hideChaser;runner.root.visible=!d?.hideRunner;
+  if(d){out.dataset.chaserY=(chaser.root.position.y||0).toFixed(2);out.dataset.chaserRot=chaser.root.rotation.y.toFixed(2);
+   const cb=new T.Box3().setFromObject(chaser.root);out.dataset.chaserBox=[cb.min.x,cb.max.x,cb.max.y].map(v=>v.toFixed(2)).join(',');
+   const rb=new T.Box3().setFromObject(runner.root);out.dataset.runnerBox=[rb.min.x,rb.max.x,rb.max.y].map(v=>v.toFixed(2)).join(',');}}
+ let nc=0,nb=0,nr=0,ng=0;const liveTrains=[],usedTrains=new Set<any>();
+ for(const row of [coins,golden,blocks,bars,trainList])for(const a of row)a.visible=false;
+ for(const item of r.items){
+  const z=(item.z-1)*28;
+  if(item.type==='train'){
+   const cars=carsOf(item),len=6.15+(cars-1)*3.216;
+   // The train hangs back from its cab toward the horizon, so cull by the whole train, not its nose.
+   if(z-len>9.8||z<-73)continue;
+   const pool=trainPools[cars]||trainPools[CARS_TRAIN];if(!pool)continue;
+   let sl=(trainSlots.get(item) as any)||null;
+   if(!sl){const idx=s.trainSeq[cars]=(s.trainSeq[cars]||0);s.trainSeq[cars]=idx+1;sl={slot:idx%4};trainSlots.set(item,sl);}
+   let a=pool[sl.slot];
+   if(!a||usedTrains.has(a)){const k=pool.findIndex((m:any)=>!usedTrains.has(m));if(k<0)continue;sl.slot=k;a=pool[k];}
+   usedTrains.add(a);
+   a.visible=true;a.position.set(item.lane*2.55,.06,z);
+   if(DEBUG)liveTrains.push({lane:item.lane,z:+item.z.toFixed(3),y:a.position.y,label:trainLabels.get(a)||'',cars,kind:cars===CARS_BUS?'bus':cars===CARS_LONG?'long':'train'});
+   continue;
+  }
+  if(z<-73||z>4.5)continue;
+  const a=item.type==='coin'?(item.special?golden[ng++]:coins[nc++]):item.type==='bar'?bars[nr++]:blocks[nb++];if(!a)continue;
+  a.visible=true;a.position.set(item.lane*2.55,item.type==='coin'?(item.special?1.13:1.01)+Math.sin(t*2+item.z*15)*.033:0,z);
+  if(item.type==='coin'){a.rotation.y=t*(item.special?3.6:2)+item.z*3;if(item.special)a.scale.setScalar(1+.07*Math.sin(t*7+item.z*9));}
+ }
+ if(DEBUG){const trainState=JSON.stringify(liveTrains);if(out.dataset.trainPositions!==trainState)out.dataset.trainPositions=trainState;out.dataset.trainTheme=trainThemes[r.world].tag;}
+ if(DEBUG){const checkKey=`${r.lane}:${Math.round(r.visualLane*10)}:${front}:${r.air>0}:${camera.aspect.toFixed(3)}`;
+  if(s.checkKey!==checkKey){s.checkKey=checkKey;camera.updateMatrixWorld();const projected=new T.Vector3();runner.root.updateMatrixWorld(true);const bound=new T.Box3().setFromObject(runner.root);const lo=bound.min,hi=bound.max;
+  let left=1,right=-1,bottom=1,upper=-1;for(const X of [lo.x,hi.x])for(const Y of [lo.y,hi.y])for(const Z of [lo.z,hi.z]){projected.set(X,Y,Z).project(camera);left=Math.min(left,projected.x);right=Math.max(right,projected.x);bottom=Math.min(bottom,projected.y);upper=Math.max(upper,projected.y);}
+  out.dataset.lane=String(r.lane);out.dataset.view=front?'front':'back';out.dataset.framed=String(left>-.98&&right<.98&&bottom>-.98&&upper<.98);}}
+ if(DEBUG){const d=dbg();if(d&&d.cam){camera.position.set(d.cam[0],d.cam[1],d.cam[2]);camera.lookAt(d.cam[3],d.cam[4],d.cam[5]);camera.updateMatrixWorld();}}
  renderer.render(sc,camera);return true;
  }catch(err){if(s&&s.renderer)free(s);state.set(out,false);return false;}
 }

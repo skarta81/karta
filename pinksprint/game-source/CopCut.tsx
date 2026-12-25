@@ -7,18 +7,25 @@ const TAGS:Record<Kind,string>={stare:'השוטרת מסתכלת עלייך…',
 /** How long the cut-in plays: the stare lasts as long as the stare beat, the grin a little shorter. */
 const DUR:Record<Kind,number>={stare:STARE_TIME*1000,smile:CATCH_TIME*680};
 
-/** A real picture of the policewoman's face — an illustrated close-up, drawn on a canvas and pushed
- *  in towards the camera — at the start of the run (a cool stare) and right after the catch (a grin). */
-export function CopCut({kind,className}:{kind:Kind;className?:string}){
+/** The policewoman's close-up, pushed in towards the camera at the start of the run (a cool stare) and
+ *  right after the catch (a grin). Normally she is drawn on a canvas; in admin mode (`photo`) her real
+ *  portrait is shown instead. */
+export function CopCut({kind,className,photo}:{kind:Kind;className?:string;photo?:string}){
  const ref=useRef<HTMLCanvasElement>(null);
  useEffect(()=>{
+  if(photo)return;   // admin mode: the portrait image animates with CSS, no canvas needed
   const cv=ref.current;if(!cv)return;const c=cv.getContext('2d');if(!c)return;
   let id=0;const t0=performance.now(),dur=DUR[kind];
   const frame=(now:number)=>{drawCopCut(c,kind,Math.min(1,(now-t0)/dur),cv.width);id=requestAnimationFrame(frame);};
   id=requestAnimationFrame(frame);
   return()=>cancelAnimationFrame(id);
- },[kind]);
- return <div className={'ps-copcut ps-copcut-'+kind+(className?' '+className:'')} data-cut={kind} aria-hidden="true">
+ },[kind,photo]);
+ const cls='ps-copcut ps-copcut-'+kind+(className?' '+className:'');
+ if(photo)return <div className={cls} data-cut={kind} data-copcut-mode="photo" aria-hidden="true">
+  <img className="ps-copcut-photo" src={photo} alt=""/>
+  <span className="ps-copcut-tag">{TAGS[kind]}</span>
+ </div>;
+ return <div className={cls} data-cut={kind} data-copcut-mode="drawn" aria-hidden="true">
   <canvas ref={ref} width={560} height={560} data-copcut={kind}/>
   <span className="ps-copcut-tag">{TAGS[kind]}</span>
  </div>;

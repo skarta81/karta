@@ -214,3 +214,23 @@
 .ps-admin-photo{width:100%;max-width:220px;border-radius:14px;border:1px solid #ffd9f0;justify-self:center}
 .ps-admin-said{margin:0;text-align:center;font-size:12px;font-weight:800;color:#ffe27a}
 .ps-admin .ps-primary{min-height:44px;cursor:pointer}
+
+/* ---- v2 fixes: tap-to-buy cards, background shop, 3D spin, admin photo cut-in ---- */
+.ps-girl[data-buyable='1'],.ps-girl[data-buyable='1'] .ps-portrait{cursor:pointer}
+.ps-worlds .ps-world-lock{position:absolute;inset-inline-end:4px;bottom:4px;background:#5c1e52;color:#ffe9f7;font:800 10px/1 Arial,sans-serif;padding:3px 5px;border-radius:8px;font-style:normal}
+.ps-worlds button[data-owned='0']{filter:saturate(.72)}
+.ps-mirror{touch-action:none;cursor:grab}
+.ps-mirror .ps-fitting-id span{display:flex;flex-direction:column;line-height:1.15;text-align:start}
+.ps-mirror .ps-fitting-id small{font-size:10px;color:#7a4a66;font-weight:700}
+.ps-mirror .ps-spin-hint{position:absolute;bottom:8px;inset-inline-start:8px;background:#fff7f3e0;color:#593046;border:1px solid #fffaf6;border-radius:9px;padding:3px 7px;font-size:10px;font-weight:800;pointer-events:none}
+.ps-worldshop{margin-block-start:10px}
+.ps-worldshop .ps-section-title{display:flex;align-items:center;justify-content:space-between;padding-inline:3px}
+.ps-worldshop h3{font-size:16px;margin:4px 0}
+.ps-worldshop .ps-section-title>span{font-size:11px;color:var(--ps-muted)}
+.ps-world-shop{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ps-world-shop button{min-height:50px}
+@media(min-width:540px){.ps-world-shop{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ps-copcut-photo{display:block;width:min(76%,288px);height:auto;aspect-ratio:1;object-fit:cover;border-radius:26px;border:2px solid #ffd9f0;box-shadow:0 12px 34px #0d0416d9,0 0 0 7px #ff8fd52e;animation:ps-photo-in .32s cubic-bezier(.2,.9,.3,1.25)}
+.ps-copcut-smile .ps-copcut-photo{border-color:#ffe6a6;box-shadow:0 12px 34px #0d0416d9,0 0 0 7px #ffd76645}
+.ps-result .ps-copcut-photo{width:104px;height:104px;border-radius:50%;border:3px solid #ffd9f0;box-shadow:0 5px 16px #4a12578f}
+@keyframes ps-photo-in{from{transform:scale(.82);opacity:.2}to{transform:scale(1);opacity:1}}

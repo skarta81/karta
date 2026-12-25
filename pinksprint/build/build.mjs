@@ -5,7 +5,7 @@
 //   - audio script (chained music1.mp3/music2.mp3 + sfx)
 //   - ps-crop CSS
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +15,28 @@ const src = join(root, 'game-source');
 const dist = join(here, 'dist');
 const patches = join(here, 'patches');
 mkdirSync(dist, { recursive: true });
+
+// ---- admin panel code ----
+// The admin code is not in the repo and not in the sources. A build that should ship a working panel
+// passes it in PS_ADMIN_CODE, or drops it into game-source/adminCode.local (gitignored); only a
+// salted, stretched digest of it is inlined. With no code the digest is '0', which no input matches,
+// so the panel is unreachable.
+const ADMIN_ROUNDS = 48000;
+function adminDigest(code) {
+  let h = 0x811c9dc5 >>> 0; const s = 'ps-admin::' + code;
+  for (let r = 0; r < ADMIN_ROUNDS; r++) for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; h = ((h << 7) | (h >>> 25)) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+const codePath = join(src, 'adminCode.local');
+const adminCode = (process.env.PS_ADMIN_CODE || (existsSync(codePath) ? readFileSync(codePath, 'utf8') : '')).trim();
+const ADMIN_DIGEST = adminCode ? adminDigest(adminCode) : '0';
+// The owner's portrait is never inlined in the page: when game-source/photos/policewoman.jpg exists the
+// build copies it next to index.html and the admin panel fetches it on open; otherwise the panel says
+// the portrait is not in this build. (The public repo ships no photos, so it gets ''.)
+const photoSrc = join(src, 'photos', 'policewoman.jpg');
+const PHOTO_URL = existsSync(photoSrc) ? 'policewoman.jpg' : '';
 
 await build({
   entryPoints: [join(src, 'main.tsx')],
@@ -28,7 +50,7 @@ await build({
   alias: { '@instinct/files': join(here, 'offline-files.tsx') },
   nodePaths: [join(here, 'node_modules')],
   absWorkingDir: here,
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', __PS_ADMIN_DIGEST__: JSON.stringify(ADMIN_DIGEST), __PS_ADMIN_PHOTO_URL__: JSON.stringify(PHOTO_URL) },
   logLevel: 'warning',
 });
 
@@ -52,8 +74,10 @@ const html =
 
 const out = join(dist, 'index.html');
 writeFileSync(out, html);
-// The owner's portrait is deliberately NOT inlined: it ships as a sibling file that only the hidden
-// admin panel fetches, so the normal page path never loads it.
-const ref = join(root, 'game-source', 'photos', 'policewoman.jpg');
-if (existsSync(ref)) copyFileSync(ref, join(dist, 'policewoman.jpg'));
+// The owner's portrait ships as a sibling file that only the hidden admin panel fetches, never inside
+// the page. A build with no photos (like the public one) removes any stale copy.
+const photoOut = join(dist, 'policewoman.jpg');
+if (PHOTO_URL) copyFileSync(photoSrc, photoOut);
+else if (existsSync(photoOut)) rmSync(photoOut);
 console.log(`wrote ${out} (${(html.length / 1024).toFixed(0)} KB)`);
+console.log(adminCode ? `admin panel: enabled (digest ${ADMIN_DIGEST})` : 'admin panel: disabled (no PS_ADMIN_CODE / adminCode.local)');

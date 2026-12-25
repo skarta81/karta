@@ -23,6 +23,9 @@ export const hairTraits:Record<'doron'|'mia'|'adi'|'noy'|'shaked',{kind:'straigh
  shaked:{kind:'curls',len:.30,color:'#3a2520',strand:'#664229',label:'תלתלים עד הכתפיים'},
 };
 export type GirlId = Girl['id'];
+/** Price of each world in the background shop (world 0 is free). A world is bought once and then
+ *  selected like a look; the purchase is stored in the profile (`worlds`). */
+export const worldPrices = [0, 400, 1200, 2600, 5000] as const;
 export const worlds = [
  { name:'ממתקים', sub:'שדרת סוכריות ענק', mark:'🍭', tag:'CANDY CLUB', sky:['#ff77c7','#ffa5e1','#ffe6f3'], ground:'#d349a1', path:'#8b3f82', rail:'#fba6dc', light:'#fff0fa', accents:['#ff3b9b','#fbc050','#75f5d3','#a282ff'], items:['🍬','🍭','🍩','🧁'], danger:'קוביית סוכר' },
  { name:'שוקולד', sub:'מפעל קקאו ונחושת', mark:'🍫', tag:'CHOCO RUSH', sky:['#b37292','#e9a38f','#ffe0ba'], ground:'#a65b56', path:'#623641', rail:'#f8a37b', light:'#ffefd8', accents:['#592845','#8d4560','#ee8a8f','#ffd089'], items:['🍫','🍪','🍓','🍮'], danger:'קוביית שוקולד' },
@@ -38,8 +41,8 @@ export const selections = [
  {key:'shoes', label:'נעליים', items:['כפכפים','נעליים בסגנון סמבה']},
 ] as const;
 export type Outfit = Record<typeof selections[number]['key'], number>;
-export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[] };
-export const starter:Profile = {coins:0,owned:['doron'],runner:'doron',world:0,
+export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[] };
+export const starter:Profile = {coins:0,owned:['doron'],runner:'doron',world:0,worlds:[0],
  looks:{doron:{top:0,coat:0,pants:0,socks:1,shoes:1},mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1}},scores:{doron:0,mia:0,adi:0,noy:0,shaked:0}};
 export function getGirl(id:GirlId) { return girls.find(g=>g.id===id) || girls[0]; }
 /** The policewoman who chases the runner: the same illustrated face every run (never a photo). */
@@ -50,13 +53,19 @@ export function castFor(id:string):{name:string;photo:string;tint:string} { retu
 export function unlock(p:Profile,g:Girl):Profile {
  if(p.owned.includes(g.id)) return {...p,runner:g.id};
  if(p.coins<g.price) return p;
- return {...p,garments:fittingOwned(p),runner:g.id,coins:p.coins-g.price,owned:[...p.owned,g.id]};
+ const owned=[...p.owned,g.id];
+ return {...p,garments:garmentsWith(p,owned),runner:g.id,coins:p.coins-g.price,owned};
 }
 
 export const garmentPrices:Record<keyof Outfit,readonly number[]>={top:[0,90,130],coat:[0,280,360,450],pants:[0,115,100,140],socks:[0,35],shoes:[0,125]};
 const piece=(kind:keyof Outfit,index:number)=>`${kind}:${index}`;
 // A pre-shop save keeps the clothes that players already had equipped.
 export function fittingOwned(p:Profile){return p.garments??[...new Set((p.owned||[]).flatMap(id=>selections.map(({key})=>piece(key,looksOf(p,id)[key]))))];}
+/** The garments a profile owns once `owned` is its list of unlocked girls: what it already had, plus
+ *  the default look of every girl on the list (the pieces she arrives wearing, even the paid ones
+ *  such as socks and shoes). Unlocking a girl or the whole cast must go through this, or the new
+ *  girls' own outfits would show up as unbought in the wardrobe. */
+export function garmentsWith(p:Profile,owned:GirlId[]){return [...new Set([...fittingOwned(p),...owned.flatMap(id=>selections.map(({key})=>piece(key,looksOf(p,id)[key])))])];}
 export function fitOwns(p:Profile,kind:keyof Outfit,index:number){return garmentPrices[kind]?.[index]===0||fittingOwned(p).includes(piece(kind,index));}
 const defaultLook:Outfit={top:0,coat:0,pants:0,socks:1,shoes:1};
 /** A girl's look, or the default one if an older save never stored her (never throws). */
@@ -71,8 +80,25 @@ export function normalizeProfile(raw:any):Profile {
  const owned:string[]=Array.isArray(r.owned)?r.owned.filter((id:string)=>girls.some(g=>g.id===id)):['doron'];
  if(!owned.length)owned.push('doron');
  const runner=owned.includes(r.runner)?r.runner:owned[0];
- const world=Number.isInteger(r.world)&&r.world>=0&&r.world<worlds.length?r.world:0;
- return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,looks,scores};
+ // Owned backgrounds: a pre-shop save that already used another world keeps access to all of them.
+ const ownedWorlds:number[]=Array.isArray(r.worlds)
+  ?[...new Set<number>([0,...r.worlds.map((i:any)=>Number(i)).filter((i:number)=>Number.isInteger(i)&&i>=0&&i<worlds.length)])].sort((a,b)=>a-b)
+  :(Number.isInteger(r.world)&&r.world>0?worlds.map((_,i)=>i):[0]);
+ const world=ownedWorlds.includes(r.world)?r.world:0;
+ // Garments: only strings, no duplicates, and anything else in a hand-edited save is dropped so the
+ // wardrobe can trust the list (a non-array here used to reach fittingOwned and throw).
+ const garments=Array.isArray(r.garments)
+  ?[...new Set<string>(r.garments.filter((g:any)=>typeof g==='string'))].slice(0,200)
+  :undefined;
+ return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,worlds:ownedWorlds,looks,scores,garments};
+}
+/** Is this world (background) unlocked? The first one is always free. */
+export const ownsWorld=(p:Profile,i:number)=>i===0||(Array.isArray(p.worlds)&&p.worlds.includes(i));
+/** Pick a world, buying it first when it is not owned yet and the bank covers its price. */
+export function unlockWorld(p:Profile,i:number):Profile {
+ if(ownsWorld(p,i))return p.world===i?p:{...p,world:i};
+ const price=(worldPrices as readonly number[])[i];if(price==null||p.coins<price)return p;
+ return {...p,world:i,coins:p.coins-price,worlds:[...(p.worlds||[0]),i].sort((a,b)=>a-b)};
 }
 export function fit(p:Profile,id:GirlId,kind:keyof Outfit,index:number,buy=false):Profile {
  const price=garmentPrices[kind][index];if(price==null||!p.owned.includes(id))return p;

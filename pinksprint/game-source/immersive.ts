@@ -2,7 +2,7 @@ import {trainThemes,paintTrainGuest,trainGuests,townLabels} from './trainArt';
 import {parisGuest} from './parisGuests';
 import { type C, box, ellipse, line, poly, clamp, themeIcon, blocker, coin, avatar, officer } from './art';
 import {getGirl,worlds,outfitFor,hairTraits,type Profile} from './data';
-import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,type Race} from './engine';
+import {height,altitude,crouchAmount,carsOf,FALL_TIME,CATCH_TIME,type Race} from './engine';
 export const VW=360,VH=752,FT=574;
 const mid=180,hor=221,spread=100,reach=1.34;
 const base=[
@@ -164,9 +164,9 @@ function barGate(c:C,x:number,y:number,s:number){
  c.fillStyle='#3a1b4d';c.font=`800 ${8.6*s}px Arial`;c.textAlign='center';c.textBaseline='middle';c.fillText('להתכופף',x,y-h+9.4*s,34*s);
 }
 const world0=(w:number)=>w*2+1;
-function laneTrain(c:C,w:number,lane:number,z:number,cam:number){
+function laneTrain(c:C,w:number,lane:number,z:number,cam:number,cars=3){
  const p=trainThemes[w],side=lane*spread;
- for(let i=2;i>=0;i--){
+ for(let i=cars-1;i>=0;i--){
   const at=z-i*.093;if(at<.015)continue;
   const k=qscale(at),[x,y]=P(side,at,0,cam),a=29*k,b=43*k;
   const [bx,by]=P(side,Math.max(0,at-.093),0,cam),bb=28*qscale(Math.max(0,at-.093));
@@ -176,10 +176,12 @@ function laneTrain(c:C,w:number,lane:number,z:number,cam:number){
   box(c,x-a,y-b,a*2,b,3*k,p.body);box(c,x-a,y-b,a*2,4*k,2*k,p.roof);
   box(c,x-a,y-9*k,a*2,3*k,1*k,p.trim);
   for(const j of [-1,1]){const u=x+j*a*.48;box(c,u-9*k,y-32*k,18*k,14*k,2*k,p.glass);ellipse(c,u,y-9*k,3.2*k,2.9*k,'#fff1d3');ellipse(c,u,y+1.1*k,4*k,2.1*k,p.glass);}
-  if(i===0&&trainGuests(w).length){for(let j=0;j<3;j++){const u=x+(j-1)*a*.57;c.save();c.translate(u-5*k,y-33*k);c.scale(k*.103,k*.103);paintTrainGuest(c,w,j);c.restore();}}
-  if(i===0){const label=townLabels[(((lane+2)%3)+world0(w))%townLabels.length],fs=Math.max(6.5,7.6*k);
-   box(c,x-a+3*k,y-b*.44,a*2-6*k,fs*1.6,1.6*k,'#241a35d8');
-   c.fillStyle='#ffeec9';c.font=`700 ${fs}px Arial,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(label,x,y-b*.44+fs*.55,a*2-11*k);}
+  if(i===cars-1&&trainGuests(w).length){for(let j=0;j<3;j++){const u=x+(j-1)*a*.57;c.save();c.translate(u-5*k,y-33*k);c.scale(k*.103,k*.103);paintTrainGuest(c,w,j);c.restore();}}
+  // The town name band: as large and as high-contrast as the side of the car allows.
+  if(i===0){const label=townLabels[(((lane+2)%3)+world0(w))%townLabels.length],fs=Math.max(9.5,10.6*k);
+   box(c,x-a+2*k,y-b*.46,a*2-4*k,fs*1.5,1.8*k,'#1c0f31');
+   box(c,x-a+2*k,y-b*.46+fs*.75-1.6*k,a*2-4*k,1.6*k,1*k,p.trim);
+   c.fillStyle='#fff6e2';c.font=`900 ${fs}px Arial,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(label,x,y-b*.46+fs*.02,a*2-8*k);}
   if(i===0){if(w===0||w===1)box(c,x+7*k,y-b-9*k,6*k,9*k,1.5*k,p.trim);if(w===2)box(c,x-2*k,y-b-10*k,4*k,10*k,1.5*k,p.trim);if(w===3)ellipse(c,x,y-b-4*k,5*k,2.5*k,p.trim);if(w===4)line(c,x+8*k,y-b,x+4*k,y-b-10*k,p.trim,1.8*k);}
  }
 }
@@ -201,7 +203,7 @@ export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElemen
  for(const item of ordered){
   const x=qx(item.lane,item.z,cam),y=qy(item.z),s=qscale(item.z);
   if(item.type==='coin'){coin(c,x,y-23*s,s*1.18,t+item.z*4);}
-  else if(item.type==='train'){laneTrain(c,w,item.lane,item.z,cam);}
+  else if(item.type==='train'){laneTrain(c,w,item.lane,item.z,cam,carsOf(item));}
   else if(item.type==='bar'){barGate(c,x,y,s);}
   else{
    const wide=24*s, zBack=Math.max(0,item.z-.14), xBack=qx(item.lane,zBack,cam), yBack=qy(zBack), back=qscale(zBack)*23;
@@ -218,7 +220,9 @@ export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElemen
  const staring=r.stare>0, fallP=r.fall>0?1-r.fall/FALL_TIME:0, catchP=r.catchT>0?Math.min(1,r.catchT/CATCH_TIME):0;
  const down=fallP>0?fallP:(catchP>0?1:0), tumble=down*down*(3-2*down), rx=qx(r.visualLane,1,cam);
  if(!preview){
-  const chx=staring?mid:(catchP>0?rx+27:qx(chaseLane,1.24,cam)),chy=qy(staring?1.30:(catchP>0?1.02:1.24));
+  // On a vehicle roof the policewoman climbs up after the runner and runs along the roof behind her.
+  const roofRise=altitude(r)*1.65;
+  const chx=staring?mid:(catchP>0?rx+27:qx(chaseLane,1.24,cam)),chy=qy(staring?1.30:(catchP>0?1.02:1.24))-(staring||catchP>0?0:roofRise);
   c.save();c.translate(chx,chy);c.rotate(staring?0:Math.cos(t*.86)*.043);
   // Face-on, standing still while she stares; then running on the runner's lane right behind her; then she holds her.
   officer(c,0,staring||catchP>0?0:-Math.abs(Math.sin(t*16))*2.8,staring?1.44:(catchP>0?1.3:1.17),undefined,t*16);

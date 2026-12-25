@@ -1,6 +1,6 @@
 import type { GirlId, ChaserId } from './data';
 import { clamp } from './art';
-export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar';checked?:boolean;collected?:boolean;cleared?:boolean;special?:boolean};
+export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar';cars?:number;checked?:boolean;collected?:boolean;cleared?:boolean;special?:boolean};
 export type Spark={x:number;y:number;vx:number;vy:number;life:number};
 export type Pickup={lane:number;z:number;value:number;special:boolean};
 export type Race={runner:GirlId;chaser:ChaserId;world:number;t:number;lane:number;visualLane:number;air:number;crouch:number;roof:number;ride:Item|null;coins:number;score:number;tier:number;tierFlash:number;speed:number;travel:number;wave:number;next:number;scroll:number;items:Item[];sparks:Spark[];pickups:Pickup[];status:'running'|'pause'|'end';reason:'crash'|'quit';coinFlash:number;stare:number;fall:number;catchT:number;};
@@ -23,21 +23,39 @@ export const BODY_HALF=.28,BLOCK_HALF=.18,TRAIN_HALF=.33,COIN_HALF=.18,BAR_HALF=
 export const BLOCK_DEPTH=.09,TRAIN_DEPTH=.20,BAR_DEPTH=.05;
 /** How far you have to be ducked (0..1) to slip under a low bar gate. */
 export const BAR_DUCK=.25;
+/** Widest frame step the engine integrates in one tick. The render loop caps its dt to this too, so a
+ *  slow frame can never step an obstacle right past the runner hitbox. */
+export const MAX_DT=.075;
 /** The roof of a train/bus is a walkable floor: ROOF_HEIGHT px above the ground, starting ROOF_NOSE in
  *  front of the item's z and running ROOF_TAIL back from it (the car body behind the cab).
  *  ROOF_LAND is how high a jump has to be over the vehicle to count as landing on the roof: making it
  *  a little below ROOF_HEIGHT keeps the hop onto the roof winnable instead of frame-perfect. */
 export const ROOF_HEIGHT=86,ROOF_NOSE=.06,ROOF_TAIL=.32,DROP_SPEED=560,ROOF_LAND=ROOF_HEIGHT*.72;
+/** A bar gate is cleared from above only when the runner is well above the track already — a hop off
+ *  a vehicle roof (ROOF_HEIGHT plus a real jump). A jump started on the ground tops out at
+ *  JUMP_HEIGHT, below this, so it still lifts her into the bar instead of over it. */
+export const BAR_CLEAR=ROOF_HEIGHT+CLEAR_HEIGHT;
+/** A coin can only be picked up while it is still level with the runner (z inside her slab). A coin
+ *  that has already gone past her is behind her: swerving into its lane must not vacuum it up. */
+export const COIN_REACH=RUNNER_Z+RUNNER_DEPTH;
+/** How many unread pickups the engine keeps for the HUD before it drops the oldest ones, so a host
+ *  that stops draining r.pickups cannot make the buffer grow without bound. */
+export const PICKUP_MAX=24;
 /** A paired vehicle spawns VEHICLE_GAP behind the one in front of it, so its roof picks up where the
  *  first roof ends: that is the gap a jump across the lanes has to clear. */
 export const VEHICLE_GAP=.36;
-/** Speed tiers: every TIER_POINTS of score the run gets TIER_STEP faster, up to MAX_TIER. */
-export const BASE_SPEED=.26,TIER_POINTS=1000,TIER_STEP=1.22,MAX_TIER=4,TIER_FLASH=1.6;
+/** Vehicles come in three sizes: a one-car bus, the regular three-car train, and a long five-car train.
+ *  The walkable roof covers the train behind the cab, so the roof is longer on a longer train. */
+export const CARS_BUS=1,CARS_TRAIN=3,CARS_LONG=5,ROOF_TAIL_BUS=.11,ROOF_TAIL_LONG=.56;
+export const carsOf=(o:Item)=>o.cars??CARS_TRAIN;
+export const roofTailOf=(o:Item)=>carsOf(o)===CARS_BUS?ROOF_TAIL_BUS:carsOf(o)===CARS_LONG?ROOF_TAIL_LONG:ROOF_TAIL;
+/** Speed tiers: every TIER_POINTS of score the run gets 10% faster (TIER_STEP), up to MAX_TIER. */
+export const BASE_SPEED=.26,TIER_POINTS=500,TIER_STEP=1.10,MAX_TIER=8,TIER_FLASH=1.6;
 export const tierOf=(score:number)=>clamp(Math.floor(score/TIER_POINTS),0,MAX_TIER);
 export const speedFactor=(tier:number)=>Math.pow(TIER_STEP,clamp(tier,0,MAX_TIER));
 export const tierSpeed=(tier:number)=>BASE_SPEED*speedFactor(tier);
 export function makeRace(runner:GirlId,chaser:ChaserId,world:number):Race {
- return {runner,chaser,world,t:0,lane:0,visualLane:0,air:0,crouch:0,roof:0,ride:null,coins:0,score:0,tier:0,tierFlash:0,speed:BASE_SPEED,travel:0,wave:0,next:.15,scroll:0,items:[],sparks:[],pickups:[],status:'running',reason:'quit',coinFlash:0,stare:STARE_TIME,fall:0,catchT:0};
+ return {runner,chaser,world,t:0,lane:0,visualLane:0,air:0,crouch:0,roof:0,ride:null,coins:0,score:0,tier:0,tierFlash:0,speed:BASE_SPEED,travel:0,wave:0,next:0,scroll:0,items:[],sparks:[],pickups:[],status:'running',reason:'quit',coinFlash:0,stare:STARE_TIME,fall:0,catchT:0};
 }
 const live=(r:Race)=>r.status==='running'&&r.stare<=0&&r.reason!=='crash';
 export function move(r:Race,delta:number){if(live(r))r.lane=clamp(r.lane+delta,-1,1);}
@@ -53,25 +71,33 @@ export const crouchAmount=(r:Race)=>r.crouch>0?clamp(Math.min((CROUCH_TIME-r.cro
  *  [RUNNER_Z,RUNNER_Z+RUNNER_DEPTH]. The widest frame step (~.075) is smaller than the narrowest overlap
  *  band (~.15), so testing every frame cannot tunnel through an obstacle. */
 const touchesRunner=(z:number,depth:number)=>z>=RUNNER_Z&&z-depth<=RUNNER_Z+RUNNER_DEPTH;
-/** Is a vehicle's walkable roof under the runner? */
-const roofUnder=(z:number)=>z+ROOF_NOSE>=RUNNER_Z&&z-ROOF_TAIL<=RUNNER_Z+RUNNER_DEPTH;
-const keepItem=(r:Race)=>(o:Item)=>!o.collected&&(o.type==='train'?(o.z<1.34||o===r.ride):o.z<1.24);
+/** The z at which a vehicle's roof has gone behind the runner for good. roofUnder() and keepItem()
+ *  share this edge, so a vehicle is never dropped while the roof under her is still solid. */
+const roofEndZ=(tail=ROOF_TAIL)=>RUNNER_Z+RUNNER_DEPTH+tail;
+/** Is a vehicle's walkable roof under the runner? Longer trains have a longer roof. */
+const roofUnder=(z:number,tail=ROOF_TAIL)=>z+ROOF_NOSE>=RUNNER_Z&&z<=roofEndZ(tail);
+const keepItem=(r:Race)=>(o:Item)=>!o.collected&&(o.type==='train'?(o.z<=roofEndZ(roofTailOf(o))||o===r.ride):o.z<1.24);
+/** Drop the oldest pickups once the HUD has fallen too far behind, so the buffer stays bounded. */
+const trimPickups=(r:Race)=>{if(r.pickups.length>PICKUP_MAX)r.pickups.splice(0,r.pickups.length-PICKUP_MAX);};
 /** How often a wave puts a golden coin (worth five normal ones) in its coin line. */
-export const GOLDEN_CHANCE=.28;
+export const GOLDEN_CHANCE=.25;
 function wave(r:Race, rng:()=>number){
  const n=r.wave++, first=n===0, lane=first?0:Math.floor(rng()*3)-1;
- const add=(l:number,z:number,type:Item['type'],special=false)=>{const it:Item=special?{lane:l,z,type,special:true}:{lane:l,z,type};r.items.push(it);return it;};
- if(first){for(let k=0;k<7;k++)add(0,.03-k*.073,'coin',k===3);return;}
+ const add=(l:number,z:number,type:Item['type'],opts:{special?:boolean;cars?:number}={})=>{const it:Item={lane:l,z,type};if(opts.special)it.special=true;if(opts.cars)it.cars=opts.cars;r.items.push(it);return it;};
+ // The first coin line already starts close to the runner, so the run opens with coins in reach.
+ if(first){for(let k=0;k<6;k++)add(0,.45-k*.073,'coin',{special:k===3});return;}
  const block=n===1?0:lane;
  const isTrain=n===1||n%3!==0;
- add(block,isTrain?-.19:.04,isTrain?'train':'block');
+ // Mix the three vehicle sizes: a bus, the regular train, and now and then a long multi-car train.
+ const cars=isTrain?(n===1?CARS_TRAIN:rng()<.26?CARS_BUS:rng()<.34?CARS_LONG:CARS_TRAIN):0;
+ add(block,isTrain?-.19:.04,isTrain?'train':'block',{cars});
  const free=[-1,0,1].filter(x=>x!==block);
  const safe=n===1?(rng()<.5?-1:1):free[rng()<.5?0:1];
  const other=free.find(x=>x!==safe);
  // A second vehicle in the third lane, a little further back: its roof starts where the first one's
  // ends, so a jump off the first roof across the lanes lands on the second.
- const pair=isTrain&&n>=3&&other!==undefined&&rng()<.34;
- if(pair)add(other,-.19-VEHICLE_GAP,'train');
+ const pair=isTrain&&cars===CARS_TRAIN&&n>=3&&other!==undefined&&rng()<.34;
+ if(pair)add(other,-.19-VEHICLE_GAP,'train',{cars:CARS_TRAIN});
  // A low bar gate hangs over the coin line: the only way through is to duck, jumping lifts you into it.
  const bar=n>=2&&rng()<.42;
  if(bar)add(safe,.135,'bar');
@@ -84,6 +110,9 @@ function wave(r:Race, rng:()=>number){
 }
 export function tick(r:Race,dt:number,rng=Math.random){
  if(r.status!=='running')return;
+ // One tick never integrates more than MAX_DT, whatever the host clock says.
+ dt=Math.min(dt,MAX_DT);
+ trimPickups(r);
  // The stare: she stands still and looks at you, the track holds its breath, nothing moves yet.
  if(r.stare>0){r.stare=Math.max(0,r.stare-dt);return;}
  // The fall and the catch: the track slides to a halt, no new waves and no more pickups, then the run ends.
@@ -117,7 +146,7 @@ export function tick(r:Race,dt:number,rng=Math.random){
   e.z+=v*dt*(e.type==='train'?1.23:1);
   const gap=Math.abs(e.lane-r.visualLane);
   if(e.type==='train'){
-   const under=gap<=half+TRAIN_HALF, overRoof=under&&roofUnder(e.z);
+   const under=gap<=half+TRAIN_HALF, overRoof=under&&roofUnder(e.z,roofTailOf(e));
    if(r.ride===e){if(!overRoof)r.ride=null;continue;}
    // A jump that gets her above the roof lets her land on it and run along it. This is also how she
    // hops from one roof to the next: mid-air over the neighbouring lane, its roof catches her.
@@ -134,13 +163,16 @@ export function tick(r:Race,dt:number,rng=Math.random){
    continue;
   }
   if(e.type==='bar'){
-   // A low bar gate: only a crouch gets you under it, a jump lifts you right into it.
+   // A low bar gate: a crouch gets you under it, and a jump from the ground lifts you right into it.
+   // Coming down from high above the track (a hop off a vehicle roof) clears the bar over the top.
    if(!e.cleared&&touchesRunner(e.z,BAR_DEPTH)&&gap<=half+BAR_HALF){
-    if(duck>=BAR_DUCK)e.cleared=true;else{crash();break;}
+    if(duck>=BAR_DUCK||alt>=BAR_CLEAR)e.cleared=true;else{crash();break;}
    }
    continue;
   }
-  if(e.collected||e.z<RUNNER_Z)continue;
+  // A coin is only in reach while it is still level with the runner; once it has gone past her
+  // (z beyond COIN_REACH) it is behind and must not be collected.
+  if(e.collected||e.z<RUNNER_Z||e.z>COIN_REACH)continue;
   if(gap>half+COIN_HALF)continue;
   e.collected=true;const value=e.special?SPECIAL_VALUE:COIN_VALUE;r.coins+=value;r.coinFlash=.23;r.pickups.push({lane:e.lane,z:e.z,value,special:!!e.special});
  }

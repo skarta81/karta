@@ -3,6 +3,7 @@ import {hairTraits,type GirlId,type Outfit} from './data';
 
 type Ring=[y:number,rx:number,rz:number,x?:number,z?:number];
 const wardrobeState=new WeakMap<HTMLCanvasElement,any>();
+const glWatched=new WeakSet<HTMLCanvasElement>();
 const ell=new T.SphereGeometry(1,26,18), ringGeo=new T.TorusGeometry(1,.045,8,28), deck=new T.PlaneGeometry(25,25);
 const M=(color:number,roughness=.76,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
 function mesh(p:any,g:any,m:any,x=0,y=0,z=0,a=1,b=1,c=1){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.scale.set(a,b,c);p.add(o);return o;}
@@ -32,6 +33,11 @@ function clothingMaterials(){
  return { cap:M(0x1a2540,.52),capBand:M(0x15171d,.34),skin:M(0xb77a60,.64),flush:M(0xaf6e5b,.63),lip:M(0xa35855,.68),hair:M(0x3e2b27,.59),strand:M(0x6b4936,.53),eye:M(0xe3d9d0),pupil:M(0x4a3431,.45),brow:M(0x493334),gold:M(0xcfa674,.34,.64),white:cloth(0xf3eee9,'jersey'),black:cloth(0x2e2b33,'rib'),knit:cloth(0x38313e,'jersey'),fur:cloth(0xb97891,'fur'),furHi:cloth(0xe4aab8,'fur'),trench:cloth(0xcfb18b,'jersey'),trenchTrim:M(0xad825a,.74),leather:cloth(0x75432b,'leather'),leatherTrim:M(0x9b5e40,.47),fastener:M(0xc4ab94,.4,.56),denim:cloth(0x446486,'denim'),gray:cloth(0x73747b,'denim'),sweat:cloth(0x92909a,'jersey'),leggings:cloth(0x322c3a,'jersey'),sole:M(0x524238),snea:M(0x292831,.66),cream:M(0xe2d7c8,.72),pink:M(0xb55582,.57),seam:M(0xa58a78,.78),darkSeam:M(0x504254,.86)};
 }
 function setup(out:HTMLCanvasElement){
+ // A lost WebGL context stops the 3D mirror until the browser gives it back: mark it dead so
+ // renderWardrobe returns false (2D art draws), and clear that on restore so it rebuilds.
+ if(!glWatched.has(out)){glWatched.add(out);
+  out.addEventListener('webglcontextlost',(ev:Event)=>{ev.preventDefault();const s=wardrobeState.get(out);if(s&&s!==false){try{s.R.dispose();}catch{/* gone with the context */}}wardrobeState.set(out,false);},false);
+  out.addEventListener('webglcontextrestored',()=>{wardrobeState.delete(out);},false);}
  const ctx=out.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:true});if(!ctx)throw new Error('No WebGL 2');
  const R=new T.WebGLRenderer({canvas:out,context:ctx,antialias:true,alpha:false});R.setSize(out.width,out.height,false);R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.34;
  const scene=new T.Scene();scene.background=new T.Color(0xeadadd);scene.fog=new T.Fog(0xe5d0d6,3.6,8.8);
@@ -285,9 +291,11 @@ export function disposeRaceHuman(h:any){
  const materials=new Set<any>(Object.values(h.mats));h.root.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ringGeo)n.geometry.dispose();if(n.material)materials.add(n.material);});
  for(const m of materials){m.map?.dispose();m.dispose();}h.root.removeFromParent();
 }
-export function renderWardrobe(out:HTMLCanvasElement,id:GirlId,o:Outfit,angle:boolean,im?:HTMLImageElement){
+export function renderWardrobe(out:HTMLCanvasElement,id:GirlId,o:Outfit,angle:boolean,im?:HTMLImageElement,spin=0){
  let s=wardrobeState.get(out);if(s===false)return false;
  try{if(!s){s=setup(out);wardrobeState.set(out,s);}const key=id+'.'+Number(!!im?.naturalWidth)+'.'+Object.values(o).join('.');if(key!==s.key){rebuild(s,id,o,false,im,true);s.key=key;}out.dataset.fittingPhoto=im?.naturalWidth?id:'';
+ // `spin` turns the whole figure around its vertical axis (drag / auto-rotate).
+ s.root.rotation.y=spin||0;out.dataset.spin=(spin||0).toFixed(2);
  const {R,scene,camera}=s;const a=out.width/out.height;camera.left=-a*.98;camera.right=a*.98;camera.top=.98;camera.bottom=-.98;camera.updateProjectionMatrix();camera.position.set(angle?1.39:.025,1.30,3.55);camera.lookAt(0,.865,0);R.render(scene,camera);return true;
  }catch(err){console.warn('Wardrobe 3D unavailable',err);if(s?.R)s.R.dispose();wardrobeState.set(out,false);return false;}
 }

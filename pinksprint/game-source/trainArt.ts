@@ -18,13 +18,18 @@ const paris=[
 export function trainGuests(world:number){return world===3?kefula:world===4?paris:[];}
 /** Towns the trains are named after, painted in Hebrew on the side of the cars. */
 export const townLabels=['צור יצחק','סלעית','כוכב יאיר','בראשית'] as const;
-/** Side-name plate: theme tag in Latin, or a Hebrew town name. */
-export function paintTrainSign(c:CanvasRenderingContext2D,glass:string,trim:string,label:string){
- c.fillStyle=glass;c.fillRect(0,0,336,64);c.fillStyle=trim;c.fillRect(4,4,328,2);c.fillRect(4,58,328,2);
- c.fillStyle='#fff2de';c.textAlign='center';c.textBaseline='middle';
+/** Side-name plate: theme tag in Latin, or a Hebrew town name. One big, high-contrast plate — dark
+ *  plate, bright trim and very large cream lettering — so the name reads from across the track.
+ *  The canvas defaults to the wide side band (8:1); the front board uses a 4:1 canvas. */
+export function paintTrainSign(c:CanvasRenderingContext2D,glass:string,trim:string,label:string,w=1024,h=128){
+ c.clearRect(0,0,w,h);
+ c.fillStyle='#1c0f31';c.fillRect(0,0,w,h);
+ c.fillStyle=trim;c.fillRect(0,0,w,Math.max(5,h*.085));c.fillRect(0,h-Math.max(5,h*.085),w,Math.max(5,h*.085));
+ c.strokeStyle='#ffefc9';c.lineWidth=Math.max(2,h*.045);c.strokeRect(h*.035,h*.11,w-h*.07,h*.78);
+ c.fillStyle='#fff6e2';c.textAlign='center';c.textBaseline='middle';
  const hebrew=/[\u0590-\u05FF]/.test(label);
- c.font=hebrew?'800 36px Arial,sans-serif':'800 33px Arial';
- c.fillText(label,168,34,300);
+ c.font=hebrew?`900 ${Math.round(h*.66)}px Arial,sans-serif`:`900 ${Math.round(h*.56)}px Arial,sans-serif`;
+ c.fillText(label,w/2,h*.53,w-h*.14);
 }
 export function paintTrainGuest(c:CanvasRenderingContext2D,world:number,i:number){
  const guest=trainGuests(world)[i];if(!guest)return;

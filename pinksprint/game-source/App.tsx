@@ -1,15 +1,17 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {FileCard,useLocalState} from '@instinct/files';
-import {girls,getGirl,worlds,selections,starter,poster,cop,castFor,normalizeProfile,hairTraits,unlock,garmentPrices,fitOwns,fit,outfitFor,type Profile,type Girl,type GirlId,type Outfit} from './data';
+import {girls,getGirl,worlds,selections,starter,poster,cop,castFor,normalizeProfile,hairTraits,unlock,garmentPrices,fitOwns,fit,outfitFor,worldPrices,ownsWorld,unlockWorld,type Profile,type Girl,type GirlId,type Outfit} from './data';
 import {X,foot,wardrobeArt,clamp} from './art';
-import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,RUNNER_Z,FALL_TIME,CATCH_TIME,type Race} from './engine';
+import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,type Race} from './engine';
 import {immersive,VW,VH} from './immersive';
 import {render3D,release3D,projectTrack} from './runner3d';
 import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
 import {Garment} from './Garment';
 import {Intro} from './Intro';
 import {CopCut} from './CopCut';
-import {Admin,AdminCode} from './Admin';
+import {Admin,AdminCode,adminOn,setAdmin} from './Admin';
+import {ADMIN_PHOTO} from './adminPhoto';
+import {DEBUG,dbg} from './debug';
 
 type Mode='home'|'running'|'pause'|'end';
 type Tab='track'|'girls'|'wardrobe';
@@ -51,9 +53,15 @@ export function App(){
  const [adminStage,setAdminStage]=useState<''|'code'|'open'>(''),tapRef=useRef({n:0,t:0});
  const adminTap=()=>{const now=Date.now(),st=tapRef.current;st.n=now-st.t<2600?st.n+1:1;st.t=now;if(st.n>=5){st.n=0;setAdminStage('code');}};
  const [confirm,setConfirm]=useState<Girl|null>(null),[bought,setBought]=useState<Girl|null>(null);
+ const [confirmWorld,setConfirmWorld]=useState<number|null>(null);
+ // Admin mode: after the admin code, the policewoman close-ups show the real portrait (localStorage flag).
+ const [admin,setAdminMode]=useState(()=>adminOn());
  const [pendingFit,setPendingFit]=useState<{kind:keyof Outfit;index:number}|null>(null);
  const [looksId,setLooksId]=useState<GirlId|null>(null),[mirrorAngle,setMirrorAngle]=useState(false),[lookCategory,setLookCategory]=useState<keyof Outfit>('top');
+ // Three-dimensional turning of the figure in the designer: drag with a pointer, or let it spin on its own.
+ const spinRef=useRef(0),dragRef=useRef<{x:number;a:number}|null>(null);
  const imageRefs=useRef<Record<string,HTMLImageElement>>({});
+ const assetsRef=useRef(0);
  const [loaded,setLoaded]=useState(0);
  const raceRef=useRef<Race|null>(null), canvas=useRef<HTMLCanvasElement>(null), mirror=useRef<HTMLCanvasElement>(null);
  const gameCanvas=useRef<HTMLCanvasElement>(null), gameDialog=useRef<HTMLDialogElement>(null), gameStage=useRef<HTMLDivElement>(null), startRef=useRef<HTMLButtonElement>(null);
@@ -75,16 +83,24 @@ export function App(){
   setMode('end');
  },[write]);
  useEffect(()=>{if(tab!=='track')return;
-  let id=0,then=0,refresh=0;
+  let id=0,then=0,refresh=0,pending=0;
+  // The home preview is a still: build its sample race once per runner/world instead of allocating a
+  // fresh one (and a fresh item list) on every animation frame.
+  const home={key:'',sample:null as Race|null};
   const frame=(now:number)=>{
-   const dt=Math.min(.12,(now-(then||now))/1000);then=now;
+   const elapsed=Math.max(0,(now-(then||now))/1000);then=now;
    const {profile:p,mode:m}=hot.current,ims=imageRefs.current;const r=m==='home'?null:raceRef.current;
    const el=r?gameCanvas.current:canvas.current,c=el?.getContext('2d');
    if(!el||!c){id=requestAnimationFrame(frame);return;}
+   // A slow frame is caught up in steps of at most MAX_DT each (two steps at the most, so a tab that
+   // was hidden cannot make the game leap ahead). The engine caps a single tick at MAX_DT as well.
+   pending=(r&&r.status==='running')?Math.min(pending+elapsed,MAX_DT*2):0;
    if(r&&r.status==='running'){
-    const prev=r.coins;const dbg=(window as any).__psDebug;if(dbg&&dbg.boost&&r.t<dbg.boost/36)r.t=dbg.boost/36;tick(r,dt);
-    // Debug mirrors for the pose/animation state (same style as the datasets set by the 3D renderer).
-    if(gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);}
+    let left=pending;pending=0;
+    const prev=r.coins,boost=dbg()?.boost;if(boost&&r.t<boost/36)r.t=boost/36;
+    while(left>1e-9&&r.status==='running'){const step=Math.min(left,MAX_DT);left-=step;tick(r,step);}
+    // Test-only mirrors of the pose/animation state (same style as the datasets the 3D renderer sets).
+    if(DEBUG&&gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);}
     gameStage.current?.classList.toggle('ps-fall-shake',r.fall>0);
     if(r.tier!==tierRef.current){tierRef.current=r.tier;if(r.tier>0){const tier=r.tier;setSpeedFlash(tier);setTimeout(()=>setSpeedFlash(t=>t===tier?0:t),1600);}}
     if(!fell.current&&r.fall>0){fell.current=true;sfx('hit');}
@@ -98,27 +114,38 @@ export function App(){
    }
    if(r){
     if(r.status!=='running'&&el.dataset.staticFrame===String(r.t)){id=requestAnimationFrame(frame);return;}
-    if(gameGL.current&&render3D(gameGL.current,r,p,ims,false,viewRef.current)){el.dataset.renderer='webgl';}
-    else {c.setTransform(el.width/VW,0,0,el.height/VH,0,0);immersive(c,r,p,ims);el.dataset.renderer='canvas';}
+    const gl=gameGL.current&&render3D(gameGL.current,r,p,ims,false,viewRef.current);
+    if(gl){if(el.dataset.renderer!=='webgl')el.dataset.renderer='webgl';}
+    else {c.setTransform(el.width/VW,0,0,el.height/VH,0,0);immersive(c,r,p,ims);if(el.dataset.renderer!=='canvas')el.dataset.renderer='canvas';}
     if(r.status!=='running')el.dataset.staticFrame=String(r.t); else delete el.dataset.staticFrame;
    }
    else {
     c.setTransform(el.width/VW,0,0,el.height/690,0,-el.height*21/690);
-    const t=.85, runner=p.runner;
-    const sample=makeRace(runner,runner,p.world);
-    sample.status='pause';sample.t=t;sample.scroll=(t*.34)%1;
-    sample.items=Array.from({length:7},(_,k)=>({lane:1,z:.36+k*.1,type:'coin' as const}));
-    sample.items.push({lane:-1,z:.68,type:'train'});
-    if(el.dataset.homeWorld!==String(p.world)||el.dataset.homeAssets!==String(Object.values(ims).filter(i=>i.naturalWidth).length)){
-     if(homeGL.current&&render3D(homeGL.current,sample,p,ims,true)){el.dataset.renderer='webgl';}else{immersive(c,sample,p,ims,true);el.dataset.renderer='canvas';}el.dataset.homeWorld=String(p.world);el.dataset.homeAssets=String(Object.values(ims).filter(i=>i.naturalWidth).length);
+    const t=.85, runner=p.runner, key=runner+'|'+p.world;
+    if(home.key!==key||!home.sample){home.key=key;const s=makeRace(runner,runner,p.world);s.status='pause';s.t=t;s.scroll=(t*.34)%1;
+    s.items=Array.from({length:7},(_,k)=>({lane:1,z:.36+k*.1,type:'coin' as const}));s.items.push({lane:-1,z:.68,type:'train'});home.sample=s;}
+    const sample=home.sample!;
+    const assets=String(assetsRef.current);
+    if(el.dataset.homeWorld!==key||el.dataset.homeAssets!==assets){
+     if(homeGL.current&&render3D(homeGL.current,sample,p,ims,true)){el.dataset.renderer='webgl';}else{immersive(c,sample,p,ims,true);el.dataset.renderer='canvas';}el.dataset.homeWorld=key;el.dataset.homeAssets=assets;
     }
    }
    id=requestAnimationFrame(frame);
   };id=requestAnimationFrame(frame);return()=>cancelAnimationFrame(id);
  },[tab,finish]);
- useEffect(()=>{const el=mirror.current;if(tab!=='wardrobe'||!el)return;const c=el.getContext('2d');if(!c)return;
-  const gl=mirrorGL.current;if(gl&&renderWardrobe(gl,wardrobeGirl.id,look,mirrorAngle,imageRefs.current[wardrobeGirl.id])){el.dataset.renderer='webgl';return;}
-  c.setTransform(2,0,0,2,0,0);wardrobeArt(c,imageRefs.current[wardrobeGirl.id],look,wardrobeGirl.tint,hairTraits[wardrobeGirl.id]);el.dataset.renderer='canvas';
+ useEffect(()=>{const el=mirror.current;if(tab!=='wardrobe'||!el)return;const c=el.getContext('2d');
+  // The figure turns on its own, slowly; dragging the mirror overrides the spin while the pointer is down.
+  let id=0,then=0;
+  const frame=(now:number)=>{
+   const dt=Math.min(.06,(now-(then||now))/1000);then=now;
+   if(!dragRef.current)spinRef.current+=dt*.75;
+   const gl=mirrorGL.current;
+   if(gl&&renderWardrobe(gl,wardrobeGirl.id,look,mirrorAngle,imageRefs.current[wardrobeGirl.id],spinRef.current))el.dataset.renderer='webgl';
+   else if(c){c.setTransform(2,0,0,2,0,0);wardrobeArt(c,imageRefs.current[wardrobeGirl.id],look,wardrobeGirl.tint,hairTraits[wardrobeGirl.id]);el.dataset.renderer='canvas';}
+   if(DEBUG)el.dataset.spin=spinRef.current.toFixed(2);
+   id=requestAnimationFrame(frame);
+  };
+  id=requestAnimationFrame(frame);return()=>cancelAnimationFrame(id);
  },[tab,loaded,wardrobeGirl,look,mirrorAngle]);
  const play=()=>{
   if(!save.ready)return;
@@ -150,7 +177,7 @@ export function App(){
   gameDialog.current?.close();setMode('home');
   requestAnimationFrame(()=>startRef.current?.focus({preventScroll:true}));
  };
- const swapTab=(next:Tab)=>{setMessage('');setConfirm(null);setPendingFit(null);setMode('home');if(next==='wardrobe'){setLooksId(g.id);setLookCategory('top');}setTab(next);};
+ const swapTab=(next:Tab)=>{setMessage('');setConfirm(null);setConfirmWorld(null);setPendingFit(null);setMode('home');if(next==='wardrobe'){setLooksId(g.id);setLookCategory('top');}setTab(next);};
  const control=(dir:number)=>{const r=raceRef.current;if(r){if(dir===2)crouch(r);else if(dir===0){jump(r);if(r.air>0)sfx('jump');}else move(r,viewRef.current?-dir:dir);}};
  const toggleView=()=>{viewRef.current=!viewRef.current;warningRef.current='';setWarnings('');setFront(viewRef.current);};
  const onSwipeEnd=(e:React.PointerEvent<HTMLCanvasElement>)=>{
@@ -166,11 +193,23 @@ export function App(){
   else if(profile.coins>=girl.price){setMessage('');setConfirm(girl);}
   else {setConfirm(null);setMessage(`צריך עוד ${fmt(girl.price-profile.coins)} מטבעות כדי לפתוח את ${girl.name}.`);}
  };
+ // Admin mode swaps the policewoman's close-up photos for the owner's real portrait.
+ const copPhoto=admin?ADMIN_PHOTO:undefined;
+ const castPhoto=(id:string)=>id===cop.id&&copPhoto?copPhoto:castFor(id).photo;
+ // Backgrounds (worlds) are bought once in the shop and then picked freely.
+ const chooseWorld=(i:number)=>{
+  if(!save.ready)return;
+  if(ownsWorld(profile,i)){write(p=>unlockWorld(p,i));setConfirmWorld(null);setMessage('');return;}
+  const price=(worldPrices as readonly number[])[i]||0;
+  if(profile.coins>=price){setMessage('');setConfirmWorld(i);}
+  else {setConfirmWorld(null);setMessage(`צריך עוד ${fmt(price-profile.coins)} מטבעות בשביל הרקע ${worlds[i].name}.`);}
+ };
+ const buyWorld=(i:number)=>{write(p=>unlockWorld(p,i));setConfirmWorld(null);setMessage(`הרקע ${worlds[i].name} נפתח ונבחר!`);};
  const nav=()=><nav className="ps-tabs" aria-label="תפריט משחק">
    {([['track','⚡','מסלול'],['girls','★','דמויות'],['wardrobe','', 'ארון']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={()=>swapTab(id)} aria-pressed={id===tab}>{id==='wardrobe'?<svg className="ps-cabinet" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none"><rect x="3.5" y="3" width="17" height="16" rx="2.5" fill="#f6c2e1" stroke="currentColor" strokeWidth="1.7"/><path d="M12 3v16m-6.5 0v2m13-2v2M9.5 10v3m5-3v3" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"/></svg>:<span aria-hidden="true">{icon}</span>}{label}</button>)}
   </nav>;
  return <FileCard lang="he" dir="rtl"><div className="ps-app">
-  <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>setLoaded(n=>n+1)}/>)}</div>
+  <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>{assetsRef.current++;setLoaded(n=>n+1);}}/>)}</div>
   <Intro replay={introReplay}/>
   <header className="ps-header">
    <div className="ps-brand"><div className="ps-mini"><i/> מועדון הריצה <i/></div><h1>ספרינט<span> ורוד</span><sup>✦</sup></h1></div>
@@ -185,7 +224,10 @@ export function App(){
     <div className="ps-overlayhead"><span className="ps-zone" dir="ltr"><span>✦</span> {world.tag}</span><div className="ps-player" title={g.name}><img src={g.photo} alt=""/>{g.name}</div></div>
     <div className="ps-home-menu">    <div className="ps-launch"><button ref={startRef} className="ps-primary" type="button" disabled={!save.ready} onClick={play}>יאללה, לרוץ! <span aria-hidden="true">⚡</span></button></div>
     <section className="ps-section" aria-label="בחירת עולם"><div className="ps-section-title"><h2>לאן רצות?</h2><span>{worlds.length} עולמות</span></div>
-    <div className="ps-worlds">{worlds.map((w,i)=><button style={{'--world-bg':w.sky[2],'--world-edge':w.sky[1]} as React.CSSProperties} type="button" key={w.name} aria-pressed={i===profile.world} disabled={!save.ready} onClick={()=>write(p=>({...p,world:i}))}><span className={'ps-world-mark ps-world-icon-'+i} aria-hidden="true"><i/><em/></span><span><strong>{w.name}</strong><small>{w.sub}</small></span>{i===profile.world&&<i aria-hidden="true">✓</i>}</button>)}</div></section>
+    <div className="ps-worlds">{worlds.map((w,i)=>{const owned=ownsWorld(profile,i),sel=i===profile.world;return <button style={{'--world-bg':w.sky[2],'--world-edge':w.sky[1]} as React.CSSProperties} type="button" key={w.name} data-world={i} data-owned={owned?'1':'0'} aria-pressed={sel} disabled={!save.ready} onClick={()=>chooseWorld(i)}><span className={'ps-world-mark ps-world-icon-'+i} aria-hidden="true"><i/><em/></span><span><strong>{w.name}</strong><small>{w.sub}</small></span>{sel?<i aria-hidden="true">✓</i>:!owned?<em className="ps-world-lock" aria-hidden="true">✦ {fmt(worldPrices[i])}</em>:null}</button>;})}</div>
+    {confirmWorld!=null&&<div className="ps-purchase ps-world-purchase" role="region" aria-label="אישור פתיחת רקע"><p>לפתוח את הרקע {worlds[confirmWorld].name} ב־{fmt(worldPrices[confirmWorld])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>buyWorld(confirmWorld)}>לפתוח את {worlds[confirmWorld].name}</button><button type="button" className="ps-secondary" onClick={()=>setConfirmWorld(null)}>ביטול</button></div>}
+    {message&&<p className="ps-message" role="status">{message}</p>}
+    </section>
     </div>
    </div>}
    <dialog ref={gameDialog} className="ps-immersive" aria-label={`משחק ריצה ${world.name}`} onCancel={e=>{e.preventDefault();if(mode==='running')pause();else if(mode==='pause')resume();else if(mode==='end')leaveGame();}}>
@@ -194,14 +236,14 @@ export function App(){
       <div className="ps-playfield">
       <canvas ref={setGameGL} className="ps-scene3d ps-scene-game" width={448} height={936} aria-hidden="true"/>
       <canvas ref={gameCanvas} width={448} height={936} className="ps-game-art" aria-label="מסלול ריצה עם שלושה נתיבים" onPointerDown={e=>{if(mode!=='running')return;pointer.current={x:e.clientX,y:e.clientY,id:e.pointerId};e.currentTarget.setPointerCapture?.(e.pointerId);}} onPointerUp={onSwipeEnd} onPointerCancel={()=>{pointer.current=null;}}/>
-      {cut&&mode==='running'&&<CopCut kind={cut}/>}
+      {cut&&mode==='running'&&<CopCut kind={cut} photo={copPhoto}/>}
       {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עליית מהירות" data-tier={speedFlash}><span aria-hidden="true">⚡</span> מהירות! <b>×{speedFactor(speedFlash).toFixed(1)}</b></div>}
       {front&&mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{warnings.split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
       </div>
       <div className="ps-runfoot">
       <div className="ps-run-tools" dir="rtl">
       <div className="ps-race-cast" dir="rtl" aria-label="הדמויות בריצה"><div className="ps-cast-runner" data-active-runner={race.runner}><img src={getGirl(race.runner).photo} alt=""/><span><b>{getGirl(race.runner).name}</b><small>את רצה</small></span></div>
-      <div className="ps-chase" data-chaser={race.chaser} data-runner={race.runner}><img src={castFor(race.chaser).photo} alt=""/><span><b>{castFor(race.chaser).name}</b><small>{race.stare>0?'מסתכלת עלייך':'רודפת!'}</small></span></div></div>
+      <div className="ps-chase" data-chaser={race.chaser} data-runner={race.runner}><img src={castPhoto(race.chaser)} alt=""/><span><b>{castFor(race.chaser).name}</b><small>{race.stare>0?'מסתכלת עלייך':'רודפת!'}</small></span></div></div>
        <button className="ps-view-toggle" type="button" aria-label={front?'מצלמה מאחור':'מצלמה מקדימה'} aria-pressed={front} onClick={toggleView} disabled={mode!=='running'}><span aria-hidden="true">◉</span> {front?'מאחור':'מקדימה'}</button>
        <button className="ps-pause" type="button" ref={focusRef} onClick={pause} disabled={mode!=='running'} aria-label="השהיה">Ⅱ</button>
       </div>
@@ -213,7 +255,7 @@ export function App(){
        </div>
       </div>
       {mode==='pause'&&<div className="ps-shade"><section className="ps-result"><span aria-hidden="true">Ⅱ</span><h2>רגע לנשום</h2><button type="button" className="ps-primary" onClick={resume}>להמשיך לרוץ</button><button type="button" className="ps-secondary" onClick={()=>finish(race)}>לסיים את הריצה</button></section></div>}
-      {mode==='end'&&<div className="ps-shade"><section className="ps-result">{race.reason==='crash'?<CopCut kind="smile" className="ps-copcut-mini"/>:<span aria-hidden="true">⚑</span>}<h2>{race.reason==='crash'?'נתפסת!':'הריצה הסתיימה'}</h2><p className="ps-captured">{race.reason==='crash'?`${castFor(race.chaser).name} השיגה אותך`:`${getGirl(race.runner).name} רצה עד הסוף`}</p><div className="ps-resultscores"><div><b>{fmt(hud.score)}</b><small>נקודות</small></div><div><b>{fmt(hud.coins)}</b><small>מטבעות לבנק</small></div></div><button type="button" className="ps-primary" onClick={play}>עוד ריצה ⚡</button><button type="button" className="ps-secondary" onClick={leaveGame}>בחזרה למסלול</button></section></div>}
+      {mode==='end'&&<div className="ps-shade"><section className="ps-result">{race.reason==='crash'?<CopCut kind="smile" className="ps-copcut-mini" photo={copPhoto}/>:<span aria-hidden="true">⚑</span>}<h2>{race.reason==='crash'?'נתפסת!':'הריצה הסתיימה'}</h2><p className="ps-captured">{race.reason==='crash'?`${castFor(race.chaser).name} השיגה אותך`:`${getGirl(race.runner).name} רצה עד הסוף`}</p><div className="ps-resultscores"><div><b>{fmt(hud.score)}</b><small>נקודות</small></div><div><b>{fmt(hud.coins)}</b><small>מטבעות לבנק</small></div></div><button type="button" className="ps-primary" onClick={play}>עוד ריצה ⚡</button><button type="button" className="ps-secondary" onClick={leaveGame}>בחזרה למסלול</button></section></div>}
     </>}
     </div>
    </dialog>
@@ -221,10 +263,11 @@ export function App(){
   </>}
   {tab==='girls'&&<section className="ps-section ps-pages" aria-label="בחירת דמות"><div className="ps-section-title"><h2>החבורה</h2><span>{profile.owned.length} מתוך {girls.length} פתוחות</span></div><p className="ps-desc">אספי מטבעות במסלול כדי לפתוח עוד חברות.</p>
     <div className="ps-girls">{girls.map(k=>{const owned=profile.owned.includes(k.id),active=k.id===g.id;
-     return <article className={'ps-girl'+(active?' ps-picked':'')+(k.id==='shaked'?' ps-legend':'')} key={k.id} style={{'--girl':k.tint} as React.CSSProperties} data-girl={k.id}>
+     return <article className={'ps-girl'+(active?' ps-picked':'')+(k.id==='shaked'?' ps-legend':'')} key={k.id} style={{'--girl':k.tint} as React.CSSProperties} data-girl={k.id} data-buyable={owned?'0':'1'}
+      onClick={e=>{if(!save.ready||active)return;if((e.target as HTMLElement).closest('button'))return;choose(k);}}>
       <div className="ps-portrait"><img src={k.photo} alt={k.name}/>{k.id==='shaked'&&<span className="ps-badge">✦ אגדית</span>}{active&&<span className="ps-badge">✓ נבחרה</span>}</div>
       <div className="ps-girl-info"><h3>{k.name}</h3><small data-val="best">שיא: <b>{fmt(profile.scores[k.id])}</b></small>
-      <button type="button" disabled={!save.ready||active} onClick={()=>choose(k)} aria-label={owned?`לבחור את ${k.name}`:`פתיחת ${k.name} ב-${k.price} מטבעות`}>{active?'רצה עכשיו':owned?'לבחור':<><span className="ps-inlinecoin">{nums}</span> {fmt(k.price)}</>}</button></div>
+      <button type="button" disabled={!save.ready||active} onClick={e=>{e.stopPropagation();choose(k);}} aria-label={owned?`לבחור את ${k.name}`:`פתיחת ${k.name} ב-${k.price} מטבעות`}>{active?'רצה עכשיו':owned?'לבחור':<><span className="ps-inlinecoin">{nums}</span> {fmt(k.price)}</>}</button></div>
      </article>;
     })}</div>
     {confirm&&<div className="ps-purchase" role="region" aria-label="אישור פתיחת דמות"><p>לפתוח את {confirm.name} ב־{fmt(confirm.price)} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{const girl=confirm;write(p=>unlock(p,girl));setConfirm(null);setMessage(`${girl.name} פתוחה ונבחרה לריצה!`);celebrate(girl);}}>לפתוח את {confirm.name}</button><button type="button" className="ps-secondary" onClick={()=>setConfirm(null)}>ביטול</button></div>}
@@ -232,13 +275,20 @@ export function App(){
   </section>}
   {tab==='wardrobe'&&<section className="ps-section ps-pages" aria-label="ארון הבגדים"><div className="ps-section-title"><h2>הארון</h2><span>הלוק של {wardrobeGirl.name}</span></div>
    {profile.owned.length>1&&<div className="ps-look-swatches" aria-label="לבחור את מי להלביש">{girls.filter(k=>profile.owned.includes(k.id)).map(k=><button key={k.id} type="button" aria-pressed={k.id===wardrobeGirl.id} onClick={()=>{setLooksId(k.id);setPendingFit(null);setMessage('');}}>{k.name}</button>)}</div>}
-   <div className="ps-wardrobe"><div className="ps-mirror"><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><img src={wardrobeGirl.photo} alt=""/><strong>{wardrobeGirl.name}</strong></div><button className="ps-mirror-angle" type="button" aria-pressed={mirrorAngle} onClick={()=>setMirrorAngle(v=>!v)}>{mirrorAngle?'מבט קדמי':'מבט מהצד'}</button></div>
+   <div className="ps-wardrobe"><div className="ps-mirror" aria-label={`סיבוב התלת-ממד של ${wardrobeGirl.name}`}
+    onPointerDown={e=>{dragRef.current={x:e.clientX,a:spinRef.current};e.currentTarget.setPointerCapture?.(e.pointerId);}}
+    onPointerMove={e=>{const d=dragRef.current;if(!d)return;spinRef.current=d.a+(e.clientX-d.x)*.013;}}
+    onPointerUp={()=>{dragRef.current=null;}} onPointerCancel={()=>{dragRef.current=null;}}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><img src={wardrobeGirl.photo} alt=""/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairTraits[wardrobeGirl.id].label}</small></span></div><span className="ps-spin-hint">גררי לסובב ↻</span><button className="ps-mirror-angle" type="button" aria-pressed={mirrorAngle} onClick={()=>setMirrorAngle(v=>!v)}>{mirrorAngle?'מבט קדמי':'מבט מהצד'}</button></div>
    <div className="ps-looks"><div className="ps-look-cats" aria-label="סוג פריט">{selections.map(row=><button key={row.key} type="button" aria-pressed={lookCategory===row.key} onClick={()=>{setLookCategory(row.key);setPendingFit(null);setMessage('');}}>{row.key==='pants'?'מכנס':row.label}</button>)}</div>{selections.filter(row=>row.key===lookCategory).map(row=><fieldset key={row.key}><legend>{row.label}</legend><div>{row.items.map((item,i)=>{const owns=fitOwns(profile,row.key,i),price=garmentPrices[row.key][i],wearing=look[row.key]===i;return <button type="button" key={item} className="ps-garment-option" aria-pressed={wearing} disabled={!save.ready} onClick={()=>{setPendingFit(null);setMessage('');if(owns)write(p=>fit(p,wardrobeGirl.id,row.key,i));else if(profile.coins>=price)setPendingFit({kind:row.key,index:i});else setMessage(`צריך עוד ${fmt(price-profile.coins)} מטבעות בשביל ${item}.`);}}><Garment kind={row.key} index={i}/><span>{item}</span><small>{wearing?'✓ נלבש':owns?(price?'נקנה':'חינם'):`✦ ${fmt(price)} מטבעות`}</small></button>;})}</div></fieldset>)}</div></div>
 
    {pendingFit&&<div className="ps-purchase ps-fit-purchase" role="region" aria-label="אישור קנייה בארון"><p>לקנות ולהלביש {selections.find(x=>x.key===pendingFit.kind)?.items[pendingFit.index]} ב־{fmt(garmentPrices[pendingFit.kind][pendingFit.index])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{write(p=>fit(p,wardrobeGirl.id,pendingFit.kind,pendingFit.index,true));setPendingFit(null);setMessage('הפריט בארון כבר לבוש!');}}>לקנות ולהלביש</button><button type="button" className="ps-secondary" onClick={()=>setPendingFit(null)}>ביטול</button></div>}
+   <section className="ps-worldshop" aria-label="רקעים לחנות"><div className="ps-section-title"><h3>רקעים לחנות</h3><span>{(profile.worlds||[0]).length} מתוך {worlds.length} פתוחים</span></div>
+    <div className="ps-worlds ps-world-shop">{worlds.map((w,i)=>{const owned=ownsWorld(profile,i),sel=i===profile.world;return <button style={{'--world-bg':w.sky[2],'--world-edge':w.sky[1]} as React.CSSProperties} type="button" key={w.name} data-world={i} data-owned={owned?'1':'0'} aria-pressed={sel} disabled={!save.ready} onClick={()=>chooseWorld(i)}><span className={'ps-world-mark ps-world-icon-'+i} aria-hidden="true"><i/><em/></span><span><strong>{w.name}</strong><small>{owned?(sel?'נבחר':'פתוח'):`✦ ${fmt(worldPrices[i])} מטבעות`}</small></span>{sel&&<i aria-hidden="true">✓</i>}</button>;})}</div>
+    {confirmWorld!=null&&<div className="ps-purchase ps-world-purchase" role="region" aria-label="אישור פתיחת רקע"><p>לפתוח את הרקע {worlds[confirmWorld].name} ב־{fmt(worldPrices[confirmWorld])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>buyWorld(confirmWorld)}>לקנות את {worlds[confirmWorld].name}</button><button type="button" className="ps-secondary" onClick={()=>setConfirmWorld(null)}>ביטול</button></div>}
+   </section>
    {message&&<p className="ps-message" role="status">{message}</p>}
   </section>}
-  {adminStage==='code'&&<AdminCode onOk={()=>setAdminStage('open')} onCancel={()=>setAdminStage('')}/>}
+  {adminStage==='code'&&<AdminCode onOk={()=>{setAdminMode(adminOn());setAdminStage('open');}} onCancel={()=>setAdminStage('')}/>}
   {adminStage==='open'&&<Admin profile={profile} write={write} onClose={()=>setAdminStage('')}/>}
   {bought&&<div className="ps-bought" role="status" aria-live="polite" aria-label={`${bought.name} נרכשה`} data-bought={bought.id}>
    <div className="ps-bought-card">

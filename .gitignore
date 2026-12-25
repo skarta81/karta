@@ -1,0 +1,6 @@
+# Local-only build inputs for pinksprint: never committed.
+pinksprint/game-source/adminCode.local
+pinksprint/game-source/photos/
+pinksprint/game-source/adminPhoto.local.ts
+pinksprint/policewoman.jpg
+pinksprint/build/dist/

@@ -263,7 +263,7 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
   for(let i=1;i<4;i++){const copy=base.clone(true);signMats.set(copy,signs);sc.add(copy);pool.push(copy);}
   if(signs.side)for(let i=0;i<4;i++){
    if(i===1)continue;
-   const label=townLabels[(w*2+1+2*i)%townLabels.length];
+   const label=townLabels[(w*2+1+i)%townLabels.length];
    const named=new T.MeshBasicMaterial({map:texture(1024,128,c=>paintTrainSign(c,theme.glass,theme.trim,label)),toneMapped:false,fog:false});
    const namedFront=new T.MeshBasicMaterial({map:texture(512,128,c=>paintTrainSign(c,theme.glass,theme.trim,label,512,128)),toneMapped:false,fog:false});
    pool[i].traverse((o:any)=>{if(o.material===signs.side)o.material=named;else if(o.material===signs.front)o.material=namedFront;});
@@ -412,7 +412,7 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
    if(z-len>9.8||z<-73)continue;
    const pool=trainPools[cars]||trainPools[CARS_TRAIN];if(!pool)continue;
    let sl=(trainSlots.get(item) as any)||null;
-   if(!sl){const idx=s.trainSeq[cars]=(s.trainSeq[cars]||0);s.trainSeq[cars]=idx+1;sl={slot:idx%4};trainSlots.set(item,sl);}
+   if(!sl){const idx=s.trainSeq[cars]=(s.trainSeq[cars]||0);s.trainSeq[cars]=idx+1;sl={slot:[0,2,1,3][idx%4]};trainSlots.set(item,sl);}
    let a=pool[sl.slot];
    if(!a||usedTrains.has(a)){const k=pool.findIndex((m:any)=>!usedTrains.has(m));if(k<0)continue;sl.slot=k;a=pool[k];}
    usedTrains.add(a);

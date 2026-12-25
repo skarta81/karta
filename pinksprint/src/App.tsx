@@ -1,0 +1,254 @@
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {FileCard,useLocalState} from '@instinct/files';
+import {girls,getGirl,worlds,selections,starter,poster,cop,castFor,normalizeProfile,hairTraits,unlock,garmentPrices,fitOwns,fit,outfitFor,type Profile,type Girl,type GirlId,type Outfit} from './data';
+import {X,foot,wardrobeArt,clamp} from './art';
+import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,RUNNER_Z,FALL_TIME,CATCH_TIME,type Race} from './engine';
+import {immersive,VW,VH} from './immersive';
+import {render3D,release3D,projectTrack} from './runner3d';
+import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
+import {Garment} from './Garment';
+import {Intro} from './Intro';
+import {CopCut} from './CopCut';
+import {Admin,AdminCode} from './Admin';
+
+type Mode='home'|'running'|'pause'|'end';
+type Tab='track'|'girls'|'wardrobe';
+const digits=new Intl.NumberFormat('he-IL');
+const fmt=(v:number)=>digits.format(v);
+const nums=<bdi aria-hidden="true">✦</bdi>;
+
+export function App(){
+ // Sounds are fired from the real game events (pickup / crash / jump), not from DOM text changes.
+ const sfx=(name:string)=>{(window as any).__psSfx?.(name);};
+ // A collected coin hops out of the track and flies into the coin box in the HUD.
+ // Every coin is worth 10 points and a golden one 50; the coin that flies carries its value.
+ const flyCoin=(lane:number,z:number,value=10,special=false)=>{const host=document.querySelector<HTMLElement>('.ps-stage')||document.querySelector<HTMLElement>('.ps-immersive'),field=document.querySelector<HTMLElement>('.ps-playfield'),target=document.querySelector<HTMLElement>('.ps-run-stats [data-val="coins"]');
+  if(!host||!field||!target)return;const b=host.getBoundingClientRect(),f=field.getBoundingClientRect(),t=target.getBoundingClientRect();
+  // The coin leaves from the exact spot on the track where it was picked up (lane + depth), not from the middle of the screen.
+  let fx=.5+clamp(lane,-1,1)*.19,fy=.74,how='track';
+  if(gameGL.current){const pt=projectTrack(gameGL.current,lane,z);if(pt){fx=pt[0];fy=pt[1];how='3d';}}
+  const x=f.left+f.width*fx-b.left,y=f.top+f.height*fy-b.top;
+  const coin=document.createElement('span');coin.className='ps-flycoin'+(special?' ps-flycoin-big':'');coin.textContent=special?String(value):'✦';coin.setAttribute('aria-hidden','true');
+  coin.dataset.origin=`${lane.toFixed(2)},${z.toFixed(3)}`;coin.dataset.from=`${fx.toFixed(3)},${fy.toFixed(3)}`;coin.dataset.fromHow=how;coin.dataset.value=String(value);
+  coin.style.left=x+'px';coin.style.top=y+'px';host.appendChild(coin);
+  const dx=t.left+t.width/2-b.left-x,dy=t.top+t.height/2-b.top-y;
+  requestAnimationFrame(()=>{coin.style.transform=`translate(${dx}px,${dy}px) scale(.42)`;coin.style.opacity='0';});
+  setTimeout(()=>coin.remove(),720);
+  const stat=document.querySelector<HTMLElement>('.ps-run-stats .ps-gold');if(stat){stat.classList.remove('ps-pop');void stat.offsetWidth;stat.classList.add('ps-pop');setTimeout(()=>stat.classList.remove('ps-pop'),380);}
+ };
+ const [introReplay,setIntroReplay]=useState(0);
+ const [stored,writeStored,save]=useLocalState<Profile>('pink-sprint.v1',starter);
+ // Old saves can be missing fields (looks/scores for girls bought later); repair them on every read and write.
+ const profile=useMemo(()=>normalizeProfile(stored),[stored]);
+ const write=useCallback((next:Profile|((p:Profile)=>Profile))=>{writeStored((p:any)=>normalizeProfile(typeof next==='function'?next(normalizeProfile(p)):next));},[writeStored]);
+ const [tab,setTab]=useState<Tab>('track'),[mode,setMode]=useState<Mode>('home');
+ const [hud,setHud]=useState({coins:0,score:0,tier:0}),[message,setMessage]=useState('');
+ const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0);
+ const [front,setFront]=useState(false),[warnings,setWarnings]=useState('');const viewRef=useRef(false),warningRef=useRef('');
+ // The policewoman cut-in (her face, close up) that plays at the start and again after the catch.
+ const [cut,setCut]=useState<''|'stare'|'smile'>('');const cutRef=useRef<''|'stare'|'smile'>('');
+ // Hidden admin panel: five quick taps on the coin counter, then the admin code.
+ const [adminStage,setAdminStage]=useState<''|'code'|'open'>(''),tapRef=useRef({n:0,t:0});
+ const adminTap=()=>{const now=Date.now(),st=tapRef.current;st.n=now-st.t<2600?st.n+1:1;st.t=now;if(st.n>=5){st.n=0;setAdminStage('code');}};
+ const [confirm,setConfirm]=useState<Girl|null>(null),[bought,setBought]=useState<Girl|null>(null);
+ const [pendingFit,setPendingFit]=useState<{kind:keyof Outfit;index:number}|null>(null);
+ const [looksId,setLooksId]=useState<GirlId|null>(null),[mirrorAngle,setMirrorAngle]=useState(false),[lookCategory,setLookCategory]=useState<keyof Outfit>('top');
+ const imageRefs=useRef<Record<string,HTMLImageElement>>({});
+ const [loaded,setLoaded]=useState(0);
+ const raceRef=useRef<Race|null>(null), canvas=useRef<HTMLCanvasElement>(null), mirror=useRef<HTMLCanvasElement>(null);
+ const gameCanvas=useRef<HTMLCanvasElement>(null), gameDialog=useRef<HTMLDialogElement>(null), gameStage=useRef<HTMLDivElement>(null), startRef=useRef<HTMLButtonElement>(null);
+ const pointer=useRef<{x:number;y:number;id:number}|null>(null),focusRef=useRef<HTMLButtonElement>(null);
+ const mirrorGL=useRef<HTMLCanvasElement>(null);
+ const setMirrorGL=useCallback((el:HTMLCanvasElement|null)=>{if(mirrorGL.current&&mirrorGL.current!==el)releaseWardrobe(mirrorGL.current);mirrorGL.current=el;},[]);
+ const homeGL=useRef<HTMLCanvasElement>(null), gameGL=useRef<HTMLCanvasElement>(null);
+ const setHomeGL=useCallback((el:HTMLCanvasElement|null)=>{if(homeGL.current&&homeGL.current!==el)release3D(homeGL.current);homeGL.current=el;},[]);
+ const setGameGL=useCallback((el:HTMLCanvasElement|null)=>{if(gameGL.current&&gameGL.current!==el)release3D(gameGL.current);gameGL.current=el;},[]);
+ const ended=useRef<Race|null>(null), fell=useRef(false);
+ const g=getGirl(profile.runner), world=worlds[profile.world]||worlds[0], race=raceRef.current;
+ const wardrobeGirl=getGirl(looksId||g.id), look=outfitFor(profile,wardrobeGirl.id);
+ const hot=useRef({profile,mode});hot.current={profile,mode};
+ const finish=useCallback((r:Race)=>{
+  if(ended.current===r)return;ended.current=r;
+  cutRef.current='';setCut('');
+  r.status='end';setHud({coins:r.coins,score:r.score,tier:r.tier});
+  write(p=>({...p,coins:p.coins+r.coins,scores:{...p.scores,[r.runner]:Math.max(p.scores[r.runner],r.score)}}));
+  setMode('end');
+ },[write]);
+ useEffect(()=>{if(tab!=='track')return;
+  let id=0,then=0,refresh=0;
+  const frame=(now:number)=>{
+   const dt=Math.min(.12,(now-(then||now))/1000);then=now;
+   const {profile:p,mode:m}=hot.current,ims=imageRefs.current;const r=m==='home'?null:raceRef.current;
+   const el=r?gameCanvas.current:canvas.current,c=el?.getContext('2d');
+   if(!el||!c){id=requestAnimationFrame(frame);return;}
+   if(r&&r.status==='running'){
+    const prev=r.coins;const dbg=(window as any).__psDebug;if(dbg&&dbg.boost&&r.t<dbg.boost/36)r.t=dbg.boost/36;tick(r,dt);
+    // Debug mirrors for the pose/animation state (same style as the datasets set by the 3D renderer).
+    if(gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);}
+    gameStage.current?.classList.toggle('ps-fall-shake',r.fall>0);
+    if(r.tier!==tierRef.current){tierRef.current=r.tier;if(r.tier>0){const tier=r.tier;setSpeedFlash(tier);setTimeout(()=>setSpeedFlash(t=>t===tier?0:t),1600);}}
+    if(!fell.current&&r.fall>0){fell.current=true;sfx('hit');}
+    if(prev!==r.coins){for(let k=0;k<7;k++)r.sparks.push({x:X(r.visualLane,foot),y:foot-23-height(r),vx:(Math.random()-.5)*108,vy:-20-Math.random()*52,life:.4});const got=r.pickups.splice(0);if(got.length)for(const p of got){flyCoin(p.lane,p.z,p.value,p.special);sfx('coin');}else{flyCoin(r.visualLane,RUNNER_Z);sfx('coin');}}
+    if(r.status==='end')finish(r);
+    else if(now-refresh>68){setHud({coins:r.coins,score:r.score,tier:r.tier});if(viewRef.current){const w=[1,0,-1].map(l=>r.items.some(i=>i.type!=='coin'&&i.lane===l&&i.z>.52&&i.z<(i.type==='train'?1.29:.985))?'1':'0').join('');if(w!==warningRef.current){warningRef.current=w;setWarnings(w);}}
+     // The policewoman's face fills the screen while she stares, and again once she has caught you.
+     const nextCut:''|'stare'|'smile'=r.stare>0?'stare':(r.catchT>0&&r.catchT/CATCH_TIME>.35?'smile':'');
+     if(nextCut!==cutRef.current){cutRef.current=nextCut;setCut(nextCut);}
+     refresh=now;}
+   }
+   if(r){
+    if(r.status!=='running'&&el.dataset.staticFrame===String(r.t)){id=requestAnimationFrame(frame);return;}
+    if(gameGL.current&&render3D(gameGL.current,r,p,ims,false,viewRef.current)){el.dataset.renderer='webgl';}
+    else {c.setTransform(el.width/VW,0,0,el.height/VH,0,0);immersive(c,r,p,ims);el.dataset.renderer='canvas';}
+    if(r.status!=='running')el.dataset.staticFrame=String(r.t); else delete el.dataset.staticFrame;
+   }
+   else {
+    c.setTransform(el.width/VW,0,0,el.height/690,0,-el.height*21/690);
+    const t=.85, runner=p.runner;
+    const sample=makeRace(runner,runner,p.world);
+    sample.status='pause';sample.t=t;sample.scroll=(t*.34)%1;
+    sample.items=Array.from({length:7},(_,k)=>({lane:1,z:.36+k*.1,type:'coin' as const}));
+    sample.items.push({lane:-1,z:.68,type:'train'});
+    if(el.dataset.homeWorld!==String(p.world)||el.dataset.homeAssets!==String(Object.values(ims).filter(i=>i.naturalWidth).length)){
+     if(homeGL.current&&render3D(homeGL.current,sample,p,ims,true)){el.dataset.renderer='webgl';}else{immersive(c,sample,p,ims,true);el.dataset.renderer='canvas';}el.dataset.homeWorld=String(p.world);el.dataset.homeAssets=String(Object.values(ims).filter(i=>i.naturalWidth).length);
+    }
+   }
+   id=requestAnimationFrame(frame);
+  };id=requestAnimationFrame(frame);return()=>cancelAnimationFrame(id);
+ },[tab,finish]);
+ useEffect(()=>{const el=mirror.current;if(tab!=='wardrobe'||!el)return;const c=el.getContext('2d');if(!c)return;
+  const gl=mirrorGL.current;if(gl&&renderWardrobe(gl,wardrobeGirl.id,look,mirrorAngle,imageRefs.current[wardrobeGirl.id])){el.dataset.renderer='webgl';return;}
+  c.setTransform(2,0,0,2,0,0);wardrobeArt(c,imageRefs.current[wardrobeGirl.id],look,wardrobeGirl.tint,hairTraits[wardrobeGirl.id]);el.dataset.renderer='canvas';
+ },[tab,loaded,wardrobeGirl,look,mirrorAngle]);
+ const play=()=>{
+  if(!save.ready)return;
+  viewRef.current=false;setFront(false);warningRef.current='';setWarnings('');
+  cutRef.current='';setCut('');
+  if(gameDialog.current&&!gameDialog.current.open){
+   try {gameDialog.current.showModal();} catch {gameDialog.current.setAttribute('open','');}
+   if(document.fullscreenEnabled && gameStage.current?.requestFullscreen){void gameStage.current.requestFullscreen().catch(()=>{});}
+  }
+  // Same policewoman every run: she stares you down, then gives chase.
+  const r=makeRace(g.id,cop.id,profile.world);raceRef.current=r;fell.current=false;tierRef.current=0;setSpeedFlash(0);setHud({coins:0,score:0,tier:0});setMode('running');
+  requestAnimationFrame(()=>focusRef.current?.focus({preventScroll:true}));
+ };
+ const pause=useCallback(()=>{const r=raceRef.current;if(!r||r.status!=='running'||r.fall>0)return;r.status='pause';setMode('pause');},[]);
+ const resume=()=>{const r=raceRef.current;if(!r||r.status!=='pause')return;r.status='running';setMode('running');requestAnimationFrame(()=>focusRef.current?.focus({preventScroll:true}));};
+ useEffect(()=>{
+  const onKey=(e:KeyboardEvent)=>{const r=raceRef.current;if(r?.status!=='running'||e.ctrlKey||e.metaKey||e.altKey)return;
+   if(e.code==='ArrowLeft'||e.code==='ArrowRight'||e.code==='ArrowUp'||e.code==='ArrowDown'||e.code==='Space'||e.code==='Escape'){
+    e.preventDefault();if(e.repeat)return;
+    if(e.code==='Escape')pause();else if(e.code==='ArrowLeft')move(r,viewRef.current?1:-1);else if(e.code==='ArrowRight')move(r,viewRef.current?-1:1);else if(e.code==='ArrowDown')crouch(r);else {jump(r);if(r.air>0)sfx('jump');}
+   }
+  };
+  const onVisibility=()=>{if(document.hidden)pause();};
+  window.addEventListener('keydown',onKey);document.addEventListener('visibilitychange',onVisibility);
+  return()=>{window.removeEventListener('keydown',onKey);document.removeEventListener('visibilitychange',onVisibility);};
+ },[pause]);
+ const leaveGame=()=>{
+  if(document.fullscreenElement&&document.exitFullscreen)void document.exitFullscreen().catch(()=>{});
+  gameDialog.current?.close();setMode('home');
+  requestAnimationFrame(()=>startRef.current?.focus({preventScroll:true}));
+ };
+ const swapTab=(next:Tab)=>{setMessage('');setConfirm(null);setPendingFit(null);setMode('home');if(next==='wardrobe'){setLooksId(g.id);setLookCategory('top');}setTab(next);};
+ const control=(dir:number)=>{const r=raceRef.current;if(r){if(dir===2)crouch(r);else if(dir===0){jump(r);if(r.air>0)sfx('jump');}else move(r,viewRef.current?-dir:dir);}};
+ const toggleView=()=>{viewRef.current=!viewRef.current;warningRef.current='';setWarnings('');setFront(viewRef.current);};
+ const onSwipeEnd=(e:React.PointerEvent<HTMLCanvasElement>)=>{
+  if(pointer.current?.id!==e.pointerId)return;
+  const dx=e.clientX-pointer.current.x,dy=e.clientY-pointer.current.y;pointer.current=null;
+  if(Math.abs(dx)>=Math.max(19,Math.abs(dy)*.88))control(dx<0?-1:1);
+  else if(dy<-19||Math.hypot(dx,dy)<13)control(0);
+  else if(dy>19)control(2);
+ };
+ const celebrate=(girl:Girl)=>{setBought(girl);sfx('buy');window.setTimeout(()=>setBought(b=>b&&b.id===girl.id?null:b),2250);};
+ const choose=(girl:Girl)=>{
+  if(profile.owned.includes(girl.id)){write(p=>unlock(p,girl));setConfirm(null);setMessage(`${girl.name} נבחרה לריצה הבאה!`);}
+  else if(profile.coins>=girl.price){setMessage('');setConfirm(girl);}
+  else {setConfirm(null);setMessage(`צריך עוד ${fmt(girl.price-profile.coins)} מטבעות כדי לפתוח את ${girl.name}.`);}
+ };
+ const nav=()=><nav className="ps-tabs" aria-label="תפריט משחק">
+   {([['track','⚡','מסלול'],['girls','★','דמויות'],['wardrobe','', 'ארון']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={()=>swapTab(id)} aria-pressed={id===tab}>{id==='wardrobe'?<svg className="ps-cabinet" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none"><rect x="3.5" y="3" width="17" height="16" rx="2.5" fill="#f6c2e1" stroke="currentColor" strokeWidth="1.7"/><path d="M12 3v16m-6.5 0v2m13-2v2M9.5 10v3m5-3v3" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"/></svg>:<span aria-hidden="true">{icon}</span>}{label}</button>)}
+  </nav>;
+ return <FileCard lang="he" dir="rtl"><div className="ps-app">
+  <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>setLoaded(n=>n+1)}/>)}</div>
+  <Intro replay={introReplay}/>
+  <header className="ps-header">
+   <div className="ps-brand"><div className="ps-mini"><i/> מועדון הריצה <i/></div><h1>ספרינט<span> ורוד</span><sup>✦</sup></h1></div>
+   <div className="ps-wallet" onClick={adminTap} aria-label={`${profile.coins} מטבעות בבנק`}><span className="ps-coin" aria-hidden="true">✦</span><strong data-val="wallet">{fmt(profile.coins)}</strong><small>מטבעות בבנק</small></div>
+  </header>
+  {tab!=='track'&&nav()}
+  {tab==='track'&&<>
+   {mode==='home'&&<div className="ps-track ps-home" aria-label={`מסלול ${world.name}`}>
+    <canvas ref={canvas} className="ps-home-art" width={424} height={628} aria-label="תצוגה מקדימה של המסלול"/>
+    <canvas ref={setHomeGL} className="ps-scene3d ps-scene-home" width={424} height={628} aria-hidden="true"/>
+    {nav()}
+    <div className="ps-overlayhead"><span className="ps-zone" dir="ltr"><span>✦</span> {world.tag}</span><div className="ps-player" title={g.name}><img src={g.photo} alt=""/>{g.name}</div></div>
+    <div className="ps-home-menu">    <div className="ps-launch"><button ref={startRef} className="ps-primary" type="button" disabled={!save.ready} onClick={play}>יאללה, לרוץ! <span aria-hidden="true">⚡</span></button></div>
+    <section className="ps-section" aria-label="בחירת עולם"><div className="ps-section-title"><h2>לאן רצות?</h2><span>{worlds.length} עולמות</span></div>
+    <div className="ps-worlds">{worlds.map((w,i)=><button style={{'--world-bg':w.sky[2],'--world-edge':w.sky[1]} as React.CSSProperties} type="button" key={w.name} aria-pressed={i===profile.world} disabled={!save.ready} onClick={()=>write(p=>({...p,world:i}))}><span className={'ps-world-mark ps-world-icon-'+i} aria-hidden="true"><i/><em/></span><span><strong>{w.name}</strong><small>{w.sub}</small></span>{i===profile.world&&<i aria-hidden="true">✓</i>}</button>)}</div></section>
+    </div>
+   </div>}
+   <dialog ref={gameDialog} className="ps-immersive" aria-label={`משחק ריצה ${world.name}`} onCancel={e=>{e.preventDefault();if(mode==='running')pause();else if(mode==='pause')resume();else if(mode==='end')leaveGame();}}>
+    <div ref={gameStage} className={'ps-stage ps-stage-'+mode} data-mode={mode}>
+    {mode!=='home'&&race&&<>
+      <div className="ps-playfield">
+      <canvas ref={setGameGL} className="ps-scene3d ps-scene-game" width={448} height={936} aria-hidden="true"/>
+      <canvas ref={gameCanvas} width={448} height={936} className="ps-game-art" aria-label="מסלול ריצה עם שלושה נתיבים" onPointerDown={e=>{if(mode!=='running')return;pointer.current={x:e.clientX,y:e.clientY,id:e.pointerId};e.currentTarget.setPointerCapture?.(e.pointerId);}} onPointerUp={onSwipeEnd} onPointerCancel={()=>{pointer.current=null;}}/>
+      {cut&&mode==='running'&&<CopCut kind={cut}/>}
+      {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עליית מהירות" data-tier={speedFlash}><span aria-hidden="true">⚡</span> מהירות! <b>×{speedFactor(speedFlash).toFixed(1)}</b></div>}
+      {front&&mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{warnings.split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
+      </div>
+      <div className="ps-runfoot">
+      <div className="ps-run-tools" dir="rtl">
+      <div className="ps-race-cast" dir="rtl" aria-label="הדמויות בריצה"><div className="ps-cast-runner" data-active-runner={race.runner}><img src={getGirl(race.runner).photo} alt=""/><span><b>{getGirl(race.runner).name}</b><small>את רצה</small></span></div>
+      <div className="ps-chase" data-chaser={race.chaser} data-runner={race.runner}><img src={castFor(race.chaser).photo} alt=""/><span><b>{castFor(race.chaser).name}</b><small>{race.stare>0?'מסתכלת עלייך':'רודפת!'}</small></span></div></div>
+       <button className="ps-view-toggle" type="button" aria-label={front?'מצלמה מאחור':'מצלמה מקדימה'} aria-pressed={front} onClick={toggleView} disabled={mode!=='running'}><span aria-hidden="true">◉</span> {front?'מאחור':'מקדימה'}</button>
+       <button className="ps-pause" type="button" ref={focusRef} onClick={pause} disabled={mode!=='running'} aria-label="השהיה">Ⅱ</button>
+      </div>
+      <div className="ps-controls" dir="ltr" aria-label="לחצני ריצה"><button type="button" aria-label="שמאלה" disabled={mode!=='running'} onClick={()=>control(-1)}>←</button><button type="button" aria-label="קפיצה" disabled={mode!=='running'} onClick={()=>control(0)}>↑</button><button type="button" aria-label="ימינה" disabled={mode!=='running'} onClick={()=>control(1)}>→</button><button type="button" className="ps-duck" aria-label="התכופפות" disabled={mode!=='running'} onClick={()=>control(2)}>↓</button></div>
+       <div className="ps-run-stats" dir="rtl">
+       <div className="ps-stat"><small>נקודות</small><b data-val="score">{fmt(hud.score)}</b></div>
+       <div className="ps-stat ps-gold"><small>מטבעות</small><b data-val="coins">{fmt(hud.coins)}</b></div>
+       <div className="ps-stat ps-speed" data-tier={hud.tier} data-speed={speedFactor(hud.tier).toFixed(2)} title="מהירות הריצה"><small>מהירות</small><b>×{speedFactor(hud.tier).toFixed(1)}</b></div>
+       </div>
+      </div>
+      {mode==='pause'&&<div className="ps-shade"><section className="ps-result"><span aria-hidden="true">Ⅱ</span><h2>רגע לנשום</h2><button type="button" className="ps-primary" onClick={resume}>להמשיך לרוץ</button><button type="button" className="ps-secondary" onClick={()=>finish(race)}>לסיים את הריצה</button></section></div>}
+      {mode==='end'&&<div className="ps-shade"><section className="ps-result">{race.reason==='crash'?<CopCut kind="smile" className="ps-copcut-mini"/>:<span aria-hidden="true">⚑</span>}<h2>{race.reason==='crash'?'נתפסת!':'הריצה הסתיימה'}</h2><p className="ps-captured">{race.reason==='crash'?`${castFor(race.chaser).name} השיגה אותך`:`${getGirl(race.runner).name} רצה עד הסוף`}</p><div className="ps-resultscores"><div><b>{fmt(hud.score)}</b><small>נקודות</small></div><div><b>{fmt(hud.coins)}</b><small>מטבעות לבנק</small></div></div><button type="button" className="ps-primary" onClick={play}>עוד ריצה ⚡</button><button type="button" className="ps-secondary" onClick={leaveGame}>בחזרה למסלול</button></section></div>}
+    </>}
+    </div>
+   </dialog>
+   {mode==='home'&&<div className="ps-home-help"><p className="ps-tip">החליקי לצדדים כדי לזוז, למעלה כדי לקפוץ ולמטה כדי להתכופף, או השתמשי בחצים שעל המסך. כשרכבת מתקרבת, עִברי לנתיב אחר.</p><button type="button" className="ps-secondary ps-replay" onClick={()=>setIntroReplay(n=>n+1)}>▶ סרטון ההסבר</button></div>}
+  </>}
+  {tab==='girls'&&<section className="ps-section ps-pages" aria-label="בחירת דמות"><div className="ps-section-title"><h2>החבורה</h2><span>{profile.owned.length} מתוך {girls.length} פתוחות</span></div><p className="ps-desc">אספי מטבעות במסלול כדי לפתוח עוד חברות.</p>
+    <div className="ps-girls">{girls.map(k=>{const owned=profile.owned.includes(k.id),active=k.id===g.id;
+     return <article className={'ps-girl'+(active?' ps-picked':'')+(k.id==='shaked'?' ps-legend':'')} key={k.id} style={{'--girl':k.tint} as React.CSSProperties} data-girl={k.id}>
+      <div className="ps-portrait"><img src={k.photo} alt={k.name}/>{k.id==='shaked'&&<span className="ps-badge">✦ אגדית</span>}{active&&<span className="ps-badge">✓ נבחרה</span>}</div>
+      <div className="ps-girl-info"><h3>{k.name}</h3><small data-val="best">שיא: <b>{fmt(profile.scores[k.id])}</b></small>
+      <button type="button" disabled={!save.ready||active} onClick={()=>choose(k)} aria-label={owned?`לבחור את ${k.name}`:`פתיחת ${k.name} ב-${k.price} מטבעות`}>{active?'רצה עכשיו':owned?'לבחור':<><span className="ps-inlinecoin">{nums}</span> {fmt(k.price)}</>}</button></div>
+     </article>;
+    })}</div>
+    {confirm&&<div className="ps-purchase" role="region" aria-label="אישור פתיחת דמות"><p>לפתוח את {confirm.name} ב־{fmt(confirm.price)} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{const girl=confirm;write(p=>unlock(p,girl));setConfirm(null);setMessage(`${girl.name} פתוחה ונבחרה לריצה!`);celebrate(girl);}}>לפתוח את {confirm.name}</button><button type="button" className="ps-secondary" onClick={()=>setConfirm(null)}>ביטול</button></div>}
+    {message&&<p className="ps-message" role="status">{message}</p>}
+  </section>}
+  {tab==='wardrobe'&&<section className="ps-section ps-pages" aria-label="ארון הבגדים"><div className="ps-section-title"><h2>הארון</h2><span>הלוק של {wardrobeGirl.name}</span></div>
+   {profile.owned.length>1&&<div className="ps-look-swatches" aria-label="לבחור את מי להלביש">{girls.filter(k=>profile.owned.includes(k.id)).map(k=><button key={k.id} type="button" aria-pressed={k.id===wardrobeGirl.id} onClick={()=>{setLooksId(k.id);setPendingFit(null);setMessage('');}}>{k.name}</button>)}</div>}
+   <div className="ps-wardrobe"><div className="ps-mirror"><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><img src={wardrobeGirl.photo} alt=""/><strong>{wardrobeGirl.name}</strong></div><button className="ps-mirror-angle" type="button" aria-pressed={mirrorAngle} onClick={()=>setMirrorAngle(v=>!v)}>{mirrorAngle?'מבט קדמי':'מבט מהצד'}</button></div>
+   <div className="ps-looks"><div className="ps-look-cats" aria-label="סוג פריט">{selections.map(row=><button key={row.key} type="button" aria-pressed={lookCategory===row.key} onClick={()=>{setLookCategory(row.key);setPendingFit(null);setMessage('');}}>{row.key==='pants'?'מכנס':row.label}</button>)}</div>{selections.filter(row=>row.key===lookCategory).map(row=><fieldset key={row.key}><legend>{row.label}</legend><div>{row.items.map((item,i)=>{const owns=fitOwns(profile,row.key,i),price=garmentPrices[row.key][i],wearing=look[row.key]===i;return <button type="button" key={item} className="ps-garment-option" aria-pressed={wearing} disabled={!save.ready} onClick={()=>{setPendingFit(null);setMessage('');if(owns)write(p=>fit(p,wardrobeGirl.id,row.key,i));else if(profile.coins>=price)setPendingFit({kind:row.key,index:i});else setMessage(`צריך עוד ${fmt(price-profile.coins)} מטבעות בשביל ${item}.`);}}><Garment kind={row.key} index={i}/><span>{item}</span><small>{wearing?'✓ נלבש':owns?(price?'נקנה':'חינם'):`✦ ${fmt(price)} מטבעות`}</small></button>;})}</div></fieldset>)}</div></div>
+
+   {pendingFit&&<div className="ps-purchase ps-fit-purchase" role="region" aria-label="אישור קנייה בארון"><p>לקנות ולהלביש {selections.find(x=>x.key===pendingFit.kind)?.items[pendingFit.index]} ב־{fmt(garmentPrices[pendingFit.kind][pendingFit.index])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{write(p=>fit(p,wardrobeGirl.id,pendingFit.kind,pendingFit.index,true));setPendingFit(null);setMessage('הפריט בארון כבר לבוש!');}}>לקנות ולהלביש</button><button type="button" className="ps-secondary" onClick={()=>setPendingFit(null)}>ביטול</button></div>}
+   {message&&<p className="ps-message" role="status">{message}</p>}
+  </section>}
+  {adminStage==='code'&&<AdminCode onOk={()=>setAdminStage('open')} onCancel={()=>setAdminStage('')}/>}
+  {adminStage==='open'&&<Admin profile={profile} write={write} onClose={()=>setAdminStage('')}/>}
+  {bought&&<div className="ps-bought" role="status" aria-live="polite" aria-label={`${bought.name} נרכשה`} data-bought={bought.id}>
+   <div className="ps-bought-card">
+    <span className="ps-bought-glow" aria-hidden="true"/>
+    <i className="ps-bought-table" aria-hidden="true"/>
+    <img className="ps-bought-photo" src={bought.photo} alt=""/>
+    {Array.from({length:11},(_,i)=><span key={i} className="ps-bought-spark" style={{'--i':i} as React.CSSProperties} aria-hidden="true">✦</span>)}
+    <strong className="ps-bought-stamp">נרכש!</strong>
+   </div>
+  </div>}
+  {mode!=='running'&&<footer className="ps-footer" role="status">✦ <span>{save.status==='saved'?'מטבעות, שיאים ולוקים נשמרים במכשיר הזה.':!save.ready?'טוענת את המשחק…':save.status==='saving'?'שומרת את ההתקדמות…':'ההתקדמות לא נשמרת כשתסגרי את הדף.'}</span></footer>}
+ </div></FileCard>;
+}

@@ -1,0 +1,82 @@
+import {doron,mia,adi,noy,shaked,poster} from './privatePhotos';
+import {copAvatar} from './copArt';
+export { poster, copAvatar };
+export const girls = [
+ { id:'doron', name:'דורון', price:0, photo:doron, tint:'#ff92d4' },
+ { id:'mia', name:'מיה', price:500, photo:mia, tint:'#ffb486' },
+ { id:'adi', name:'עדי', price:1500, photo:adi, tint:'#b8a6ff' },
+ { id:'noy', name:'נוי', price:3000, photo:noy, tint:'#fc8ac3' },
+ { id:'shaked', name:'שקד', price:7000, photo:shaked, tint:'#fbd473' },
+] as const;
+export type Girl = typeof girls[number];
+/** Per-girl hair: the game is a runner, so the hair has to read from behind.
+ *  len = how far the hair falls below the head centre, in model units (0.3 = shoulders, 0.6 = mid-back). */
+/** Per-runner animation traits: shaked runs with a limp (uneven stride, body dips on the bad leg). */
+export const runTraits:Record<'doron'|'mia'|'adi'|'noy'|'shaked',{limp:number}>={
+ doron:{limp:0},mia:{limp:0},adi:{limp:0},noy:{limp:0},shaked:{limp:1},
+};
+export const hairTraits:Record<'doron'|'mia'|'adi'|'noy'|'shaked',{kind:'straight'|'wavy'|'curls';len:number;color:string;strand:string;label:string}>={
+ doron:{kind:'straight',len:.36,color:'#3a2823',strand:'#6d4a36',label:'שיער חלק'},
+ mia:{kind:'wavy',len:.60,color:'#c9662a',strand:'#eda05c',label:'ג׳ינג׳י גלי ארוך'},
+ adi:{kind:'straight',len:.62,color:'#3f2926',strand:'#6e4a37',label:'חלק ארוך'},
+ noy:{kind:'curls',len:.56,color:'#4a2c1d',strand:'#7c5033',label:'תלתלים חומים ארוכים'},
+ shaked:{kind:'curls',len:.30,color:'#3a2520',strand:'#664229',label:'תלתלים עד הכתפיים'},
+};
+export type GirlId = Girl['id'];
+export const worlds = [
+ { name:'ממתקים', sub:'שדרת סוכריות ענק', mark:'🍭', tag:'CANDY CLUB', sky:['#ff77c7','#ffa5e1','#ffe6f3'], ground:'#d349a1', path:'#8b3f82', rail:'#fba6dc', light:'#fff0fa', accents:['#ff3b9b','#fbc050','#75f5d3','#a282ff'], items:['🍬','🍭','🍩','🧁'], danger:'קוביית סוכר' },
+ { name:'שוקולד', sub:'מפעל קקאו ונחושת', mark:'🍫', tag:'CHOCO RUSH', sky:['#b37292','#e9a38f','#ffe0ba'], ground:'#a65b56', path:'#623641', rail:'#f8a37b', light:'#ffefd8', accents:['#592845','#8d4560','#ee8a8f','#ffd089'], items:['🍫','🍪','🍓','🍮'], danger:'קוביית שוקולד' },
+ { name:'איפור', sub:'מסלול ניאון ומראות איפור', mark:'💄', tag:'GLOSS DISTRICT', sky:['#5e378e','#b65abc','#fbb4dc'], ground:'#ba4f93', path:'#55356d', rail:'#ff9fce', light:'#fbe9ff', accents:['#ee429c','#7a45b7','#fdd297','#ed87e6'], items:['💄','💅','✨','💎'], danger:'לק ענק' },
+ { name:'כפולה', sub:'אולפן מרחף בין העננים', mark:'☁️', tag:'KEFULA SKY', sky:['#614dbf','#9ab8ff','#f9bef5'], ground:'#8075d7', path:'#4b4b92', rail:'#d7adff', light:'#f7f2ff', accents:['#7a63e7','#58c9f9','#f55bd9','#fdd779'], items:['🎤','🎬','🎵','⭐'], danger:'זרקור במה' },
+ { name:'החיפושית המופלאה', sub:'גגות פריז ומגדל אייפל', mark:'🐞', tag:'PARIS ROOFTOPS', sky:['#54436e','#eb9ea2','#f9d2c4'], ground:'#918299', path:'#72637b', rail:'#f4c0b4', light:'#fff0d9', accents:['#c93f65','#4f4469','#eb987e','#e7cad8'], items:['🐞','✨','🥐','🌙'], danger:'ארובת גג' },
+] as const;
+export const selections = [
+ {key:'top', label:'חולצה', items:['טי־שירט לבנה','גופייה שחורה','חולצה שחורה ארוכה']},
+ {key:'coat', label:'שכבה', items:['בלי מעיל','מעיל פרוותי',"טרנץ׳ בז׳",'מעיל עור חום']},
+ {key:'pants', label:'מכנסיים', items:['ג׳ינס כחול רחב','ג׳ינס אפור רחב','טרנינג אפור רחב','טייץ']},
+ {key:'socks', label:'גרביים', items:['בלי גרביים','גרבי נייק']},
+ {key:'shoes', label:'נעליים', items:['כפכפים','נעליים בסגנון סמבה']},
+] as const;
+export type Outfit = Record<typeof selections[number]['key'], number>;
+export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[] };
+export const starter:Profile = {coins:0,owned:['doron'],runner:'doron',world:0,
+ looks:{doron:{top:0,coat:0,pants:0,socks:1,shoes:1},mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1}},scores:{doron:0,mia:0,adi:0,noy:0,shaked:0}};
+export function getGirl(id:GirlId) { return girls.find(g=>g.id===id) || girls[0]; }
+/** The policewoman who chases the runner: the same illustrated face every run (never a photo). */
+export const cop = { id:'police', name:'השוטרת', photo:copAvatar, tint:'#8f74e6' } as const;
+export type ChaserId = GirlId | typeof cop.id;
+/** Resolve either a runner (one of the girls) or the policewoman for UI chips. */
+export function castFor(id:string):{name:string;photo:string;tint:string} { return id===cop.id ? cop : getGirl(id as GirlId); }
+export function unlock(p:Profile,g:Girl):Profile {
+ if(p.owned.includes(g.id)) return {...p,runner:g.id};
+ if(p.coins<g.price) return p;
+ return {...p,garments:fittingOwned(p),runner:g.id,coins:p.coins-g.price,owned:[...p.owned,g.id]};
+}
+
+export const garmentPrices:Record<keyof Outfit,readonly number[]>={top:[0,90,130],coat:[0,280,360,450],pants:[0,115,100,140],socks:[0,35],shoes:[0,125]};
+const piece=(kind:keyof Outfit,index:number)=>`${kind}:${index}`;
+// A pre-shop save keeps the clothes that players already had equipped.
+export function fittingOwned(p:Profile){return p.garments??[...new Set((p.owned||[]).flatMap(id=>selections.map(({key})=>piece(key,looksOf(p,id)[key]))))];}
+export function fitOwns(p:Profile,kind:keyof Outfit,index:number){return garmentPrices[kind]?.[index]===0||fittingOwned(p).includes(piece(kind,index));}
+const defaultLook:Outfit={top:0,coat:0,pants:0,socks:1,shoes:1};
+/** A girl's look, or the default one if an older save never stored her (never throws). */
+export const looksOf=(p:Profile,id:GirlId):Outfit=>({...(p.looks?.[id]||defaultLook)});
+export function outfitFor(p:Profile,id:GirlId):Outfit {const l=looksOf(p,id);return Object.fromEntries(selections.map(({key})=>[key,fitOwns(p,key,l[key])?l[key]:0])) as Outfit;}
+/** Repair a stored profile: older saves can miss looks/scores for girls that were added later, which used
+ *  to crash the shop when buying them. */
+export function normalizeProfile(raw:any):Profile {
+ const r=(raw&&typeof raw==='object')?raw:{};
+ const looks:any={},scores:any={};
+ for(const g of girls){looks[g.id]={...defaultLook,...(r.looks&&r.looks[g.id]?r.looks[g.id]:{})};scores[g.id]=Number(r.scores&&r.scores[g.id])||0;}
+ const owned:string[]=Array.isArray(r.owned)?r.owned.filter((id:string)=>girls.some(g=>g.id===id)):['doron'];
+ if(!owned.length)owned.push('doron');
+ const runner=owned.includes(r.runner)?r.runner:owned[0];
+ const world=Number.isInteger(r.world)&&r.world>=0&&r.world<worlds.length?r.world:0;
+ return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,looks,scores};
+}
+export function fit(p:Profile,id:GirlId,kind:keyof Outfit,index:number,buy=false):Profile {
+ const price=garmentPrices[kind][index];if(price==null||!p.owned.includes(id))return p;
+ const owned=fitOwns(p,kind,index),cost=owned?0:price;
+ if(cost&&(!buy||p.coins<cost))return p;
+ return {...p,coins:p.coins-cost,garments:owned?fittingOwned(p):[...fittingOwned(p),piece(kind,index)],looks:{...p.looks,[id]:{...outfitFor(p,id),[kind]:index}}};
+}

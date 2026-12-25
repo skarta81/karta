@@ -79,9 +79,9 @@ function buildVehicle(sc:any,w:number,cars:number){
   sideSign(v,sideMat,1.20,0,5.52,.70);
   if(cab){box(v,glass,0,1.74,-3.059,1.69,.92,.043);box(v,roof,0,1.74,-3.088,.074,.94,.04);box(v,trim,0,.65,-3.11,2.18,.15,.24);
    // A destination board standing on the cab roof, facing the camera as the vehicle approaches.
-   for(const x of [-.82,.82])box(v,undercar,x,2.6,-2.72,.1,.32,.1);
-   box(v,undercar,0,2.78,-2.72,2.16,.52,.12);
-   const board=mesh(v,new T.PlaneGeometry(2.08,.46),frontMat,0,2.78,-2.79,1,1,1);board.rotation.y=Math.PI;
+   for(const x of [-.82,.82])box(v,undercar,x,2.95,-2.72,.1,.94,.1);
+   box(v,undercar,0,3.42,-2.72,2.16,.52,.12);
+   const board=mesh(v,new T.PlaneGeometry(2.08,.46),frontMat,0,3.42,-2.79,1,1,1);board.rotation.y=Math.PI;
    for(const x of [-.66,.66])bulb(v,lamp,x,1.02,-3.08,.13,.12,.06);
   }
   if(faces.length&&cars>1&&i===cars-1){

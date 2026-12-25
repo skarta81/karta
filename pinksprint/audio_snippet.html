@@ -1,0 +1,138 @@
+<script>
+(function(){
+  if(window.__psAudio) return; window.__psAudio=true;
+  var AC=window.AudioContext||window.webkitAudioContext;
+  var ctx=null, master=null, sfxGain=null;
+  var muted=false; try{ muted = localStorage.getItem('ps_mute')==='1'; }catch(e){}
+
+  // ---- background music: two real tracks chained forever (music1 -> music2 -> music1 ...) ----
+  var TRACKS=['music1.mp3','music2.mp3'], VOLUME=0.55;
+  var auds=TRACKS.map(function(src){
+    var a=new Audio(); a.src=src; a.preload='auto'; a.volume=VOLUME; a.muted=muted;
+    return a;
+  });
+  var cur=0, want=false, started=false;
+  function advance(to){
+    cur=to; auds[cur].currentTime=0;
+    if(want&&!muted){ var p=auds[cur].play(); if(p&&p.catch) p.catch(function(){}); }
+  }
+  auds[0].addEventListener('ended',function(){ advance(1); });
+  auds[1].addEventListener('ended',function(){ advance(0); });
+  function startMusic(){
+    var a=auds[cur];
+    if(a.ended) a.currentTime=0;
+    var p=a.play(); if(p&&p.catch) p.catch(function(){ want=false; });
+    // duck the silent twin so only one track is audible when switching
+    for(var i=0;i<auds.length;i++) if(i!==cur && !auds[i].paused) auds[i].pause();
+  }
+  function stopMusic(){ for(var i=0;i<auds.length;i++) if(!auds[i].paused) auds[i].pause(); }
+
+  function ensure(){
+    if(ctx||!AC) return;
+    ctx=new AC();
+    master=ctx.createGain(); master.gain.value = muted?0:0.9; master.connect(ctx.destination);
+    sfxGain=ctx.createGain(); sfxGain.gain.value=0.35; sfxGain.connect(master);
+  }
+  function blip(freq, dur, type, when, gain, dest){
+    var o=ctx.createOscillator(), g=ctx.createGain();
+    o.type=type||'triangle'; o.frequency.value=freq;
+    var t=when||ctx.currentTime;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain||0.5, t+0.012);
+    g.gain.exponentialRampToValueAtTime(0.0005, t+dur);
+    o.connect(g); g.connect(dest||sfxGain);
+    o.start(t); o.stop(t+dur+0.02);
+  }
+
+  // ---- sfx ----
+  // Short, punchy coin chime: two bright blips, the second a fifth up.
+  function sfxCoin(){ if(!ctx) return; var t=ctx.currentTime;
+    blip(1046, 0.07, 'square', t, 0.42); blip(1568, 0.16, 'square', t+0.055, 0.36);
+    blip(2093, 0.10, 'triangle', t+0.075, 0.16); }
+  function sfxJump(){ if(!ctx) return; var t=ctx.currentTime;
+    blip(520, 0.16, 'square', t, 0.35); blip(760, 0.12, 'square', t+0.05, 0.25); }
+  // Crash: a low boom with a bit of noise-thump on top.
+  function sfxHit(){ if(!ctx) return; var t=ctx.currentTime;
+    blip(150, 0.42, 'sawtooth', t, 0.5); blip(70, 0.55, 'sine', t+0.02, 0.5);
+    blip(300, 0.16, 'square', t, 0.22);
+    var len=Math.floor(ctx.sampleRate*0.12), buf=ctx.createBuffer(1,len,ctx.sampleRate), d=buf.getChannelData(0);
+    for(var i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.2);
+    var src=ctx.createBufferSource(), g=ctx.createGain(); src.buffer=buf; g.gain.value=0.28;
+    src.connect(g); g.connect(sfxGain); src.start(t); }
+  // Character bought: a rising sparkle arpeggio, then a soft 'ding' on the "נרכש!" stamp.
+  function sfxBuy(){ if(!ctx) return; var t=ctx.currentTime;
+    var notes=[784,988,1175,1568,1976,2349];
+    for(var i=0;i<notes.length;i++){
+      blip(notes[i],0.24,'triangle',t+i*0.055,0.30);
+      blip(notes[i]*2,0.16,'sine',t+i*0.055+0.012,0.09);
+    }
+    blip(1568,0.55,'sine',t+0.36,0.32); blip(2349,0.42,'sine',t+0.37,0.13);
+    for(var k=0;k<5;k++) blip(3136+k*180,0.09,'sine',t+0.30+k*0.06,0.055);
+  }
+  // Called by the game itself at the exact moment of a pickup / collision / jump / purchase.
+  window.__psSfx=function(name){
+    if(name==='mute') { return; }
+    ensure(); if(!ctx||muted) return;
+    if(ctx.state==='suspended'){ try{ ctx.resume(); }catch(e){} }
+    if(name==='coin') sfxCoin(); else if(name==='hit') sfxHit(); else if(name==='jump') sfxJump(); else if(name==='buy') sfxBuy();
+  };
+
+  // ---- music follows the run: plays while the runner is on the track, muted on home/pause/end ----
+  function stageMode(){ var st=document.querySelector('.ps-stage'); return st&&st.dataset?st.dataset.mode:''; }
+  var lastMode='';
+  function syncMusic(){
+    var m=stageMode(), running=m==='running';
+    if(running&&!want){ want=true; if(started&&!muted) startMusic(); }
+    else if(!running&&want){ want=false; stopMusic(); }
+    lastMode=m;
+  }
+  setInterval(syncMusic, 180);
+
+  function gesture(){
+    ensure(); if(ctx&&ctx.state==='suspended'){ try{ ctx.resume(); }catch(e){} }
+    if(!started){ started=true; if(want&&!muted) startMusic(); }
+  }
+  document.addEventListener('pointerdown', gesture, {capture:true});
+  // The jump sound is fired by the game when a jump actually happens (window.__psSfx), not from the key press.
+  document.addEventListener('keydown', function(e){ gesture(); });
+
+  // mute button
+  var muteBtn=null;
+  function placeBtn(){
+    if(!muteBtn||!document.body) return;
+    // While a run is on, the stage sits in the top layer (dialog, and fullscreen when granted),
+    // so the button has to live inside it to stay visible and clickable.
+    var dlg=document.querySelector('.ps-immersive'), stage=document.querySelector('.ps-stage');
+    var inGame=!!(dlg&&dlg.open&&stage), host=inGame?stage:document.body;
+    if(muteBtn.parentElement!==host) host.appendChild(muteBtn);
+    muteBtn.style.position=inGame?'absolute':'fixed';
+    if(inGame){ muteBtn.style.top='12px'; muteBtn.style.bottom='auto'; muteBtn.style.left='12px'; }
+    else { muteBtn.style.top='auto'; muteBtn.style.bottom='calc(env(safe-area-inset-bottom,0px) + 12px)'; muteBtn.style.left='12px'; }
+  }
+  function mkBtn(){
+    var b=document.createElement('button'); b.id='ps-mute'; muteBtn=b;
+    b.textContent = muted? '🔇' : '🔊';
+    b.style.cssText='position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);left:12px;z-index:20000;width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:19px;cursor:pointer;opacity:.86;box-shadow:0 2px 8px rgba(0,0,0,.25)';
+    b.onclick=function(ev){ ev.stopPropagation(); muted=!muted;
+      try{localStorage.setItem('ps_mute', muted?'1':'0');}catch(e){}
+      b.textContent = muted?'🔇':'🔊';
+      if(master) master.gain.value = muted?0:0.9;
+      for(var i=0;i<auds.length;i++) auds[i].muted=muted;
+      if(!muted){ gesture(); if(want) startMusic(); }
+    };
+    document.body.appendChild(b);
+    placeBtn();
+  }
+  if(document.body) mkBtn(); else document.addEventListener('DOMContentLoaded', mkBtn);
+  setInterval(placeBtn, 400);
+
+  // debug hook for the smoke tests
+  window.__psMusicState=function(){ return {want:want,started:started,muted:muted,cur:cur,
+    paused:auds.map(function(a){return a.paused;}),
+    src:auds.map(function(a){return (a.currentSrc||a.src||'').split('/').pop();}),
+    t:auds.map(function(a){return Math.round(a.currentTime*10)/10;}),
+    dur:auds.map(function(a){return Math.round((a.duration||0)*10)/10;}),
+    mode:stageMode()}; };
+  window.__psMusicTracks=auds;
+})();
+</script>

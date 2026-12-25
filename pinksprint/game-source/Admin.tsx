@@ -1,9 +1,10 @@
+import {ADMIN_PHOTO} from './adminPhoto';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {girls,hairTraits,getGirl,type GirlId,type Profile} from './data';
 
 /** djb2 hash — the same check the entry gate uses, so no plain code sits in the bundle. */
 function djb2(s:string){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h;}
-const ADMIN_HASH=0; // access code hash removed from the public repo               // djb2 of the admin access code (the code itself is not stored)
+const ADMIN_HASH=0;               // djb2 of the admin access code (the code itself is not stored)
 
 /** The little code prompt that stands in front of the admin panel (4 digits, same style as the gate). */
 export function AdminCode({onOk,onCancel}:{onOk:()=>void;onCancel:()=>void}){
@@ -39,13 +40,7 @@ export function Admin({profile,write,onClose}:{profile:Profile;write:(next:Profi
  const [said,setSaid]=useState('');
  const [photo,setPhoto]=useState<string|null>(null),[photoErr,setPhotoErr]=useState('');
  const [preview,setPreview]=useState<GirlId>(profile.runner);
- useEffect(()=>{
-  let alive=true,url='';
-  fetch('policewoman.jpg',{cache:'no-store'}).then(r=>r.ok?r.blob():Promise.reject(new Error('missing')))
-   .then(b=>{if(!alive)return;url=URL.createObjectURL(b);setPhoto(url);})
-   .catch(()=>{if(alive)setPhotoErr('התמונה הפרטית לא נמצאה');});
-  return ()=>{alive=false;if(url)URL.revokeObjectURL(url);};
- },[]);
+ useEffect(()=>{ setPhoto(ADMIN_PHOTO); },[]);
  useEffect(()=>{setCoins(String(profile.coins));},[profile.coins]);
  const shine=useMemo(()=>({card:{animation:'ps-admin-in .26s ease-out'}}),[]);
  const setBank=()=>{

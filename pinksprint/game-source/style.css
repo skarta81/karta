@@ -328,3 +328,7 @@ a broken <img>. Sized to match the photo it replaces in each chip it appears in.
 /* A browser whose dialog cannot be made modal (showModal throws) still shows the explainer: an open
 dialog outside the top layer is laid out in the page flow, so pin it over the game like the modal one. */
 .ps-intro[open]{position:fixed;inset:0;margin:auto;height:fit-content;z-index:30000}
+
+/* The spoken obstacle call that goes with the lane chips (both cameras). */
+.ps-callout{position:absolute;top:max(118px,calc(env(safe-area-inset-top) + 98px));left:0;right:0;margin:0 auto;width:max-content;max-width:calc(100% - 24px);padding:4px 11px;border-radius:100px;background:#41164de0;color:#fff3fb;border:1px solid #ffc4e78c;font:800 12.5px/1.25 Arial,sans-serif;letter-spacing:.01em;pointer-events:none;z-index:1;box-shadow:0 2px 9px #34142d38;text-align:center}
+.ps-callout span{color:#ffd35c}

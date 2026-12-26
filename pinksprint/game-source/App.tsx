@@ -115,6 +115,8 @@ export function App(){
  },[]);
  const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0),nearRef=useRef(0),bumpRef=useRef(0),tickRef=useRef(0);
  const [front,setFront]=useState(false),[warnings,setWarnings]=useState('');const viewRef=useRef(false),warningRef=useRef('');
+ // The spoken obstacle call („רכבת — ימין!”) that goes with the lane chips, in both cameras.
+ const [callout,setCallout]=useState('');const callRef=useRef('');
  // The policewoman cut-in (her face, close up) that plays at the start and again after the catch.
  const [cut,setCut]=useState<''|'stare'|'smile'>('');const cutRef=useRef<''|'stare'|'smile'>('');
  // Hidden admin panel: five quick taps on the coin counter, then the admin code.
@@ -202,7 +204,15 @@ export function App(){
     if(beat!==tickRef.current){if(beat>0&&beat<=3)sfx('tick');tickRef.current=beat;}
     if(prev!==r.coins){for(let k=0;k<7;k++)r.sparks.push({x:X(r.visualLane,foot),y:foot-23-height(r),vx:(Math.random()-.5)*108,vy:-20-Math.random()*52,life:.4});const got=r.pickups.splice(0);if(got.length)for(const p of got){flyCoin(p.lane,p.z,p.value,p.special);sfx('coin');}else{flyCoin(r.visualLane,RUNNER_Z);sfx('coin');}}
     if(r.status==='end')finish(r);
-    else if(now-refresh>68){setHud(hudOf(r));if(viewRef.current){const w=[1,0,-1].map(l=>r.items.some(i=>isObstacle(i.type)&&i.lane===l&&i.z>.52&&i.z<(i.type==='train'?1.29:.985))?'1':'0').join('');if(w!==warningRef.current){warningRef.current=w;setWarnings(w);}}
+    else if(now-refresh>68){setHud(hudOf(r));
+     // Obstacle warnings in both cameras: the three lane chips show which lanes are taken, and the
+     // call-out names what is coming and on which side of the screen it is.
+     const window1=(i:any)=>i.z>.52&&i.z<(i.type==='train'?1.29:.985);
+     const w=[1,0,-1].map(l=>r.items.some(i=>isObstacle(i.type)&&i.lane===l&&window1(i))?'1':'0').join('');
+     if(w!==warningRef.current){warningRef.current=w;setWarnings(w);}
+     let hit:any=null;for(const i of r.items)if(isObstacle(i.type)&&window1(i)&&(!hit||i.z>hit.z))hit=i;
+     const call=hit?`${hit.type==='train'?'רכבת':hit.type==='bar'?'קורה':'מכשול'} — ${sideName(hit.lane)}!`:'';
+     if(call!==callRef.current){callRef.current=call;setCallout(call);}
      // The policewoman's face fills the screen while she stares, and again once she has caught you.
      const nextCut:''|'stare'|'smile'=r.stare>0?'stare':(r.catchT>0&&r.catchT/CATCH_TIME>.35?'smile':'');
      if(nextCut!==cutRef.current){cutRef.current=nextCut;setCut(nextCut);}
@@ -335,6 +345,9 @@ export function App(){
   }
  };
  const swapTab=(next:Tab)=>{setMessage('');setConfirm(null);setConfirmWorld(null);setPendingFit(null);setMode('home');if(next==='wardrobe'){setLooksId(g.id);setLookCategory('top');}setTab(next);};
+ /** Which side of the picture a lane is on in the camera she is looking through: the front camera
+  *  faces her, so it mirrors the lanes. */
+ const sideName=(lane:number)=>{const s=viewRef.current?-lane:lane;return s<0?'שמאל':s>0?'ימין':'מרכז';};
  const control=(dir:number)=>{const r=raceRef.current;if(r){if(dir===2)crouch(r);else if(dir===0){jump(r);if(r.air>0)sfx('jump');}else move(r,viewRef.current?-dir:dir);}};
  const toggleView=()=>{viewRef.current=!viewRef.current;warningRef.current='';setWarnings('');setFront(viewRef.current);};
  /** The control a gesture has already asked for while the finger is still down, or null. A swipe is
@@ -431,7 +444,8 @@ export function App(){
       </div>}
       {cut&&mode==='running'&&<CopCut kind={cut} photo={copPhoto}/>}
       {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עליית מהירות" data-tier={speedFlash}><span aria-hidden="true">⚡</span> מהירות! <b>×{speedFactor(speedFlash).toFixed(1)}</b></div>}
-      {front&&mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{warnings.split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
+      {mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{(front?warnings:warnings.split('').reverse().join('')).split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
+      {mode==='running'&&callout&&<div className="ps-callout" role="status" data-call={callout}><span aria-hidden="true">⚠</span> {callout}</div>}
       </div>
       <div className="ps-runfoot">
       <div className="ps-run-tools" dir="rtl">

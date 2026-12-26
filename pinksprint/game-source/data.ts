@@ -96,9 +96,13 @@ export function normalizeProfile(raw:any):Profile {
  const flat=(r.looks&&typeof r.looks==='object'&&!girls.some(g=>r.looks[g.id]))?r.looks:(r.look&&typeof r.look==='object'?r.look:null);
  for(const g of girls){
   const own=(r.looks&&typeof r.looks==='object'&&r.looks[g.id]&&typeof r.looks[g.id]==='object')?r.looks[g.id]:flat;
-  looks[g.id]=cleanLook(own);scores[g.id]=Number(r.scores&&r.scores[g.id])||0;
+  // A save from before per-girl looks keeps the outfit the player chose (flat); a girl the save never
+  // mentions at all wears the outfit she starts the game in, not the shared default.
+  looks[g.id]=cleanLook(own||starter.looks[g.id]);
+  const sc=Number(r.scores&&r.scores[g.id]);
+  scores[g.id]=Number.isFinite(sc)&&sc>0?Math.floor(sc):0;
  }
- const owned:string[]=Array.isArray(r.owned)?r.owned.filter((id:string)=>girls.some(g=>g.id===id)):['doron'];
+ const owned:string[]=[...new Set<string>(Array.isArray(r.owned)?r.owned.filter((id:string)=>girls.some(g=>g.id===id)):[])];
  if(!owned.length)owned.push('doron');
  const runner=owned.includes(r.runner)?r.runner:owned[0];
  // Owned backgrounds: a pre-shop save that already used another world keeps access to all of them.

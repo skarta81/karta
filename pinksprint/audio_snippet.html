@@ -7,19 +7,26 @@
 
   // ---- background music: two real tracks chained forever (music1 -> music2 -> music1 ...) ----
   var TRACKS=['music1.mp3','music2.mp3'], VOLUME=0.55;
-  var auds=TRACKS.map(function(src){
-    var a=new Audio(); a.src=src; a.preload='auto'; a.volume=VOLUME; a.muted=muted;
+  // The tracks are only fetched (and decoded) when a run actually starts: ~3 MB of mp3 on the landing
+  // screen was most of the page's weight, and nothing plays there.
+  var auds=TRACKS.map(function(){
+    var a=new Audio(); a.preload='none'; a.volume=VOLUME; a.muted=muted;
     return a;
   });
+  function loadTrack(i){
+    var a=auds[i];
+    if(!a.getAttribute('src')) a.src=TRACKS[i];
+    return a;
+  }
   var cur=0, want=false, started=false;
   function advance(to){
-    cur=to; auds[cur].currentTime=0;
-    if(want&&!muted){ var p=auds[cur].play(); if(p&&p.catch) p.catch(function(){}); }
+    cur=to; var a=loadTrack(cur); a.currentTime=0;
+    if(want&&!muted){ var p=a.play(); if(p&&p.catch) p.catch(function(){}); }
   }
   auds[0].addEventListener('ended',function(){ advance(1); });
   auds[1].addEventListener('ended',function(){ advance(0); });
   function startMusic(){
-    var a=auds[cur];
+    var a=loadTrack(cur);
     if(a.ended) a.currentTime=0;
     var p=a.play(); if(p&&p.catch) p.catch(function(){ want=false; });
     // duck the silent twin so only one track is audible when switching
@@ -150,9 +157,20 @@
 
   // ---- no timers: one observer reacts to the game's DOM (the stage mounting, data-mode changing as
   // the run starts/pauses/ends, the dialog opening) and drives both the music and the mute button ----
-  function onDomChange(){ syncMusic(); placeBtn(); }
+  function onDomChange(){ if(window.__psDebugOn===true){ window.__psDomChanges=(window.__psDomChanges||0)+1; } syncMusic(); placeBtn(); watchRun(); }
+  // Only the game's own switches are watched: the stage/dialog mounting (a childList change) and the
+  // `open` / `data-mode` attributes flipping on them. Watching every class change in the whole page
+  // re-ran the music sync on every React re-render (hundreds of times a second during a run).
+  var mo=null;
+  function watchRun(){
+    if(!mo) return;
+    var els=[document.querySelector('.ps-stage'),document.querySelector('.ps-immersive')];
+    for(var i=0;i<els.length;i++){ var el=els[i]; if(el&&!el.__psWatched){ el.__psWatched=true; try{ mo.observe(el,{attributes:true,attributeFilter:['open','data-mode']}); }catch(e){} } }
+  }
   if(document.body&&window.MutationObserver){
-    new MutationObserver(onDomChange).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','data-mode','class']});
+    mo=new MutationObserver(onDomChange);
+    mo.observe(document.body,{childList:true,subtree:true});
+    watchRun();
   } else { setInterval(onDomChange, 400); }   // ancient fallback only
   document.addEventListener('fullscreenchange', onDomChange);
   onDomChange();

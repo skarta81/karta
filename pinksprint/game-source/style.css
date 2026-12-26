@@ -316,3 +316,23 @@
 .ps-admin-rec-edit .ps-admin-row{gap:6px}
 .ps-admin-rec-edit .ps-primary,.ps-admin-rec-edit .ps-secondary,.ps-admin-rec-cut .ps-primary,.ps-admin-rec-cut .ps-secondary{flex:1;width:auto}
 .ps-admin-rec-num::-webkit-outer-spin-button,.ps-admin-rec-num::-webkit-inner-spin-button{opacity:.55}
+
+/* A face chip without a photo (a build that ships no private images): her initial in her tint, never
+a broken <img>. Sized to match the photo it replaces in each chip it appears in. */
+.ps-face-fallback{display:grid;place-items:center;flex:none;aspect-ratio:1;width:21px;border-radius:50%;border:1px solid #fabce8;background:var(--face,#ff92d4);color:#fff;font:900 12px/1 Arial,sans-serif;text-shadow:0 1px 2px #6b2a4a55}
+.ps-race-cast .ps-face-fallback{width:41px;height:41px;border-radius:7px;font-size:20px;border:1px solid #ffe7f2bd}
+.ps-portrait .ps-face-fallback{width:min(69%,98px);font-size:38px;border:3px solid #fff7f9;box-shadow:0 3px 8px #6f305640}
+.ps-fitting-id .ps-face-fallback{width:27px;height:27px;font-size:14px;border:0}
+.ps-bought-card .ps-face-fallback{width:124px;height:124px;font-size:56px;border:4px solid #ffe9a6;box-shadow:0 8px 26px #6d3a0866}
+
+/* A browser whose dialog cannot be made modal (showModal throws) still shows the explainer: an open
+dialog outside the top layer is laid out in the page flow, so pin it over the game like the modal one. */
+.ps-intro[open]{position:fixed;inset:0;margin:auto;height:fit-content;z-index:30000}
+
+/* The spoken obstacle call that goes with the lane chips (both cameras). */
+.ps-callout{position:absolute;top:max(118px,calc(env(safe-area-inset-top) + 98px));left:0;right:0;margin:0 auto;width:max-content;max-width:calc(100% - 24px);padding:4px 11px;border-radius:100px;background:#41164de0;color:#fff3fb;border:1px solid #ffc4e78c;font:800 12.5px/1.25 Arial,sans-serif;letter-spacing:.01em;pointer-events:none;z-index:1;box-shadow:0 2px 9px #34142d38;text-align:center}
+.ps-callout span{color:#ffd35c}
+
+/* First-run coaching tip: one line above the controls, gone as soon as she does the move. */
+.ps-coach{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:14px;background:#fff1fbe6;border:1px solid #ffc4e7;color:#5c1a48;font:800 12.5px/1.3 Arial,sans-serif;box-shadow:0 4px 16px #4a124e33;pointer-events:none;z-index:3;text-align:center}
+.ps-coach span{font-size:15px;line-height:1;color:#c02b83}

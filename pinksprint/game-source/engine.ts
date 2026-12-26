@@ -136,25 +136,49 @@ const keepItem=(r:Race)=>(o:Item)=>!o.collected&&(o.type==='train'?(o.z<=roofEnd
 const trimPickups=(r:Race)=>{if(r.pickups.length>PICKUP_MAX)r.pickups.splice(0,r.pickups.length-PICKUP_MAX);};
 /** How often a wave puts a golden coin (worth five normal ones) in its coin line. */
 export const GOLDEN_CHANCE=.25;
+/** Each world's own obstacle mix (D26): the baseline at the start of a run. The chocolate factory and
+ *  the supermarket send long freight trains, the makeup district hangs more low gates, the studio in
+ *  the clouds pairs its trains, Paris and the island put more blocks in the way. */
+export type WorldPlan={train:number;bar:number;pair:number;long:number;bus:number};
+export const worldPlans:Record<number,WorldPlan>={
+ 0:{train:1,bar:.42,pair:.34,long:.34,bus:.26},
+ 1:{train:1,bar:.26,pair:.28,long:.56,bus:.12},
+ 2:{train:.72,bar:.66,pair:.18,long:.2,bus:.34},
+ 3:{train:.95,bar:.34,pair:.72,long:.3,bus:.2},
+ 4:{train:.66,bar:.44,pair:.24,long:.24,bus:.3},
+ 5:{train:1,bar:.3,pair:.26,long:.6,bus:.1},
+ 6:{train:.7,bar:.5,pair:.3,long:.26,bus:.3},
+};
+/** How hard the track is at a tier: 0 at the start of a run, 1 at the top tier. It is a function of the
+ *  distance alone, so the curve never goes back down inside a run. */
+export const difficultyOf=(tier:number)=>clamp(tier/MAX_TIER,0,1);
+/** The plan a world really uses at a given difficulty: more vehicles instead of blocks, more gates, more
+ *  paired trains, longer trains and fewer short buses as the tiers rise — every number only hardens. */
+export const planAt=(world:number,tier:number):WorldPlan=>{
+ const p=worldPlans[world]||worldPlans[0],d=difficultyOf(tier);
+ return {train:Math.min(1,p.train+d*(1-p.train)),bar:Math.min(.9,p.bar*(1+1.1*d)),pair:Math.min(.8,p.pair*(1+d)),long:Math.min(.9,p.long+d*.35),bus:Math.max(.02,p.bus-d*.2)};
+};
 function wave(r:Race, rng:()=>number){
  const n=r.wave++, first=n===0, lane=first?0:Math.floor(rng()*3)-1, from=r.items.length;
  const add=(l:number,z:number,type:Item['type'],opts:{special?:boolean;cars?:number}={})=>{const it:Item={lane:l,z,type,drawn:true};if(opts.special)it.special=true;if(opts.cars)it.cars=opts.cars;r.items.push(it);return it;};
  // The first coin line already starts close to the runner, so the run opens with coins in reach.
  if(first){for(let k=0;k<6;k++)add(0,.45-k*COIN_ROW,'coin',{special:k===3});return;}
  const block=n===1?0:lane;
- const isTrain=n===1||n%3!==0;
+ // The world's plan at this distance: a vehicle instead of a block more often, then denser gates/pairs.
+ const plan=planAt(r.world,r.tier);
+ const isTrain=n===1||(n%3!==0&&rng()<plan.train);
  // Mix the three vehicle sizes: a bus, the regular train, and now and then a long multi-car train.
- const cars=isTrain?(n===1?CARS_TRAIN:rng()<.26?CARS_BUS:rng()<.34?CARS_LONG:CARS_TRAIN):0;
+ const cars=isTrain?(n===1?CARS_TRAIN:rng()<plan.bus?CARS_BUS:rng()<plan.long?CARS_LONG:CARS_TRAIN):0;
  add(block,isTrain?-.19:.04,isTrain?'train':'block',{cars});
  const free=[-1,0,1].filter(x=>x!==block);
  const safe=n===1?(rng()<.5?-1:1):free[rng()<.5?0:1];
  const other=free.find(x=>x!==safe);
  // A second vehicle in the third lane, a little further back: its roof starts where the first one's
  // ends, so a jump off the first roof across the lanes lands on the second.
- const pair=isTrain&&cars===CARS_TRAIN&&n>=3&&other!==undefined&&rng()<.34;
+ const pair=isTrain&&cars===CARS_TRAIN&&n>=3&&other!==undefined&&rng()<plan.pair;
  if(pair)add(other,-.19-VEHICLE_GAP,'train',{cars:CARS_TRAIN});
  // A low bar gate hangs over the coin line: the only way through is to duck, jumping lifts you into it.
- const bar=n>=2&&rng()<.42;
+ const bar=n>=2&&rng()<plan.bar;
  if(bar)add(safe,.135,'bar');
  const coins:Item[]=[];
  for(let k=0;k<6;k++){if(bar&&k<2)continue;coins.push(add(safe,.12-k*COIN_ROW,'coin'));}
@@ -224,8 +248,9 @@ function spawnPower(r:Race){
  // A lane is usable when no obstacle is about to pass through the spot the pickup appears on.
  const busy=(l:number,from:number,to:number)=>r.items.some(e=>isObstacle(e.type)&&e.lane===l&&e.z>from&&e.z<to);
  const free=[-1,0,1].filter(l=>!busy(l,-.52,.16));
- const lane=free.length?free[Math.min(free.length-1,Math.floor(Math.random()*free.length))]:-1;
- if(lane<0)return false;
+ // -1 is the left lane, so "no free lane" has to be tested on the list itself, never on the lane number.
+ if(!free.length)return false;
+ const lane=free[Math.floor(Math.random()*free.length)];
  const kind=r.nextKind;r.nextKind=kind==='magnet'?'chili':'magnet';
  r.items.push({lane,z:-.19,type:kind});
  return true;
@@ -320,7 +345,9 @@ export function tick(r:Race,dt:number,rng=Math.random){
  // The chilli pepper is a hard x2 of the speed she had when she grabbed it: tier-ups during its ten
  // seconds do not change it, and when it ends the speed blends back to the current tier's pace.
  const chili=r.chiliT>0, magnet=r.magnetT>0;
- if(chili){if(r.chiliSpeed<=0)r.chiliSpeed=r.speed*CHILI_SPEED;r.speed=r.chiliSpeed;}
+ // The pepper doubles the pace of the tier she is in — never whatever speed she happened to be
+ // carrying (a second pepper right after the first one ends used to double the leftovers again).
+ if(chili){if(r.chiliSpeed<=0)r.chiliSpeed=tierSpeed(r.tier)*CHILI_SPEED;r.speed=r.chiliSpeed;}
  else r.speed+=(tierSpeed(tier)-r.speed)*(1-Math.exp(-dt/.30));
  const v=r.speed;r.travel+=v*dt;
  r.visualLane+=(r.lane-r.visualLane)*Math.min(1,dt*15);r.air=Math.max(0,r.air-dt);r.crouch=Math.max(0,r.crouch-dt);r.scroll=(r.scroll+v*dt)%1;
@@ -356,7 +383,7 @@ export function tick(r:Race,dt:number,rng=Math.random){
   // The magnet drags in the coins she is passing: the lane slides toward hers and the depth closes
   // fast until the coin is level with her, where the coin branch below picks it up. Coins still ahead
   // further down the track are left alone (they are collected normally when she gets there).
-  if(magnet&&e.type==='coin'&&!e.collected&&e.z>=RUNNER_Z-MAGNET_AHEAD){
+  if(magnet&&e.type==='coin'&&!e.collected&&e.z>=RUNNER_Z-MAGNET_AHEAD&&e.z<=COIN_REACH){
    e.lane+=(r.visualLane-e.lane)*Math.min(1,dt*7);
    if(e.z<RUNNER_Z)e.z=Math.min(COIN_REACH-.002,e.z+MAGNET_PULL*dt);
   }
@@ -407,7 +434,7 @@ export function tick(r:Race,dt:number,rng=Math.random){
    if(gap>half+COIN_HALF)continue;
    e.collected=true;
    if(e.type==='magnet')r.magnetT=POWER_TIME;
-   else {r.chiliT=POWER_TIME;r.chiliSpeed=r.speed*CHILI_SPEED;}
+   else {r.chiliT=POWER_TIME;r.chiliSpeed=tierSpeed(r.tier)*CHILI_SPEED;}
    r.pickups.push({lane:e.lane,z:e.z,value:0,special:false,power:e.type});
    continue;
   }

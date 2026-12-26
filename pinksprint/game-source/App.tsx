@@ -2,14 +2,14 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {FileCard,useLocalState} from '@instinct/files';
 import {girls,getGirl,worlds,selections,starter,poster,cop,castFor,normalizeProfile,hairTraits,unlock,garmentPrices,fitOwns,fit,outfitFor,worldPrices,ownsWorld,unlockWorld,type Profile,type Girl,type GirlId,type Outfit} from './data';
 import {X,foot,wardrobeArt,clamp} from './art';
-import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,NEAR_COOLDOWN,POWER_TIME,CHILI_SPEED,type Race} from './engine';
+import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,tierSpeed,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,NEAR_COOLDOWN,POWER_TIME,CHILI_SPEED,type Race} from './engine';
 import {immersive,VW,VH,artSkyLoaded} from './immersive';
 import {render3D,release3D,projectTrack,skyPainted} from './runner3d';
 import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
 import {Garment} from './Garment';
 import {Intro} from './Intro';
 import {CopCut} from './CopCut';
-import {Admin,AdminCode,adminOn,setAdmin} from './Admin';
+import {Admin,AdminCode,adminOn,setAdmin,PHOTO_URL} from './Admin';
 import {ADMIN_PHOTO} from './adminPhoto';
 import {DEBUG,dbg} from './debug';
 import {loadRecords,persistRecords,addRecord,mergeRecords,recordsEqual,boardToday,boardAllTime,dateKey,dateLabel,cleanName,NAME_MAX,type ScoreRecord} from './records';
@@ -29,6 +29,25 @@ const tickOf=(t:number)=>t>0?Math.min(10,Math.ceil(t)):0;
 const powerName=(m:number,c:number)=>[m>0?'magnet':'',c>0?'chili':''].filter(Boolean).join('+');
 /** Distance is shown in metres: 1 score unit is 1 m, written "1,234 מ׳". */
 const metres=(v:number)=>`${fmt(v)} מ׳`;
+/** A face chip: the photo when this build has one, and a coloured initial in her own tint when it does
+ *  not. A build without the private photos ships empty strings, and an <img src=""> would draw a
+ *  broken-image icon in the HUD; `onerror` covers a photo that fails to load as well. */
+function Face({src,name,tint}:{src:string;name:string;tint?:string}){
+ const [bad,setBad]=useState(!src);
+ if(src&&!bad)return <img src={src} alt="" onError={()=>setBad(true)}/>;
+ return <span className="ps-face-fallback" style={{'--face':tint||'#ff92d4'} as React.CSSProperties} aria-hidden="true">{Array.from(name)[0]||'✦'}</span>;
+}
+
+/** Match a canvas's backing store to the pixels it really covers on this screen: the device pixel ratio,
+ *  capped at 2. A 448 px canvas stretched across a wide monitor was the blurry "pixelated" look; the
+ *  drawing code scales by el.width/VW, so a bigger backing store only sharpens it. */
+const fitCanvas=(el:HTMLCanvasElement|null,maxDpr=2)=>{
+ if(!el)return;
+ const dpr=Math.min(maxDpr,Math.max(1,window.devicePixelRatio||1));
+ const w=Math.max(1,Math.round((el.clientWidth||el.width)*dpr)),h=Math.max(1,Math.round((el.clientHeight||el.height)*dpr));
+ if(el.width!==w)el.width=w;
+ if(el.height!==h)el.height=h;
+};
 
 export function App(){
  // Sounds are fired from the real game events (pickup / crash / jump), not from DOM text changes.
@@ -45,11 +64,19 @@ export function App(){
   coin.dataset.origin=`${lane.toFixed(2)},${z.toFixed(3)}`;coin.dataset.from=`${fx.toFixed(3)},${fy.toFixed(3)}`;coin.dataset.fromHow=how;coin.dataset.value=String(value);
   coin.style.left=x+'px';coin.style.top=y+'px';host.appendChild(coin);
   const dx=t.left+t.width/2-b.left-x,dy=t.top+t.height/2-b.top-y;
-  requestAnimationFrame(()=>{coin.style.transform=`translate(${dx}px,${dy}px) scale(.42)`;coin.style.opacity='0';});
+  // Flush the layout before the target is set: without it the first frame can already carry the final
+  // transform, the CSS transition is skipped and the coin teleports instead of flying.
+  void coin.offsetWidth;
+  requestAnimationFrame(()=>{if(!coin.isConnected)return;coin.style.transform=`translate(${dx}px,${dy}px) scale(.42)`;coin.style.opacity='0';});
   setTimeout(()=>coin.remove(),720);
   const stat=document.querySelector<HTMLElement>('.ps-run-stats .ps-gold');if(stat){stat.classList.remove('ps-pop');void stat.offsetWidth;stat.classList.add('ps-pop');setTimeout(()=>stat.classList.remove('ps-pop'),380);}
  };
  const [introReplay,setIntroReplay]=useState(0);
+ // First-run coaching: instead of opening the explainer video on its own, the first run teaches the three
+ // controls (switch lane, jump, duck) one at a time, each tip going away as soon as she does it.
+ const [onboarded,writeOnboarded,onboardSaved]=useLocalState('pink-sprint.onboarding.v1',false);
+ const [tip,setTip]=useState<''|'move'|'jump'|'duck'>('');
+ const tipRef=useRef({move:false,jump:false,duck:false,shown:'',done:false,lane0:0});
  const [stored,writeStored,save]=useLocalState<Profile>('pink-sprint.v1',starter);
  // Old saves can be missing fields (looks/scores for girls bought later); repair them on every read and write.
  const profile=useMemo(()=>normalizeProfile(stored),[stored]);
@@ -93,6 +120,8 @@ export function App(){
  },[]);
  const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0),nearRef=useRef(0),bumpRef=useRef(0),tickRef=useRef(0);
  const [front,setFront]=useState(false),[warnings,setWarnings]=useState('');const viewRef=useRef(false),warningRef=useRef('');
+ // The spoken obstacle call („רכבת — ימין!”) that goes with the lane chips, in both cameras.
+ const [callout,setCallout]=useState('');const callRef=useRef('');
  // The policewoman cut-in (her face, close up) that plays at the start and again after the catch.
  const [cut,setCut]=useState<''|'stare'|'smile'>('');const cutRef=useRef<''|'stare'|'smile'>('');
  // Hidden admin panel: five quick taps on the coin counter, then the admin code.
@@ -111,7 +140,7 @@ export function App(){
  const [loaded,setLoaded]=useState(0);
  const raceRef=useRef<Race|null>(null), canvas=useRef<HTMLCanvasElement>(null), mirror=useRef<HTMLCanvasElement>(null);
  const gameCanvas=useRef<HTMLCanvasElement>(null), gameDialog=useRef<HTMLDialogElement>(null), gameStage=useRef<HTMLDivElement>(null), startRef=useRef<HTMLButtonElement>(null);
- const pointer=useRef<{x:number;y:number;id:number}|null>(null),focusRef=useRef<HTMLButtonElement>(null);
+ const pointer=useRef<{x:number;y:number;id:number;acted:boolean}|null>(null),focusRef=useRef<HTMLButtonElement>(null);
  const mirrorGL=useRef<HTMLCanvasElement>(null);
  const setMirrorGL=useCallback((el:HTMLCanvasElement|null)=>{if(mirrorGL.current&&mirrorGL.current!==el)releaseWardrobe(mirrorGL.current);mirrorGL.current=el;},[]);
  const homeGL=useRef<HTMLCanvasElement>(null), gameGL=useRef<HTMLCanvasElement>(null);
@@ -120,7 +149,10 @@ export function App(){
  const ended=useRef<Race|null>(null), fell=useRef(false);
  const g=getGirl(profile.runner), world=worlds[profile.world]||worlds[0], race=raceRef.current;
  const wardrobeGirl=getGirl(looksId||g.id), look=outfitFor(profile,wardrobeGirl.id);
- const hot=useRef({profile,mode});hot.current={profile,mode};
+ const hot=useRef({profile,mode,onboarded});hot.current={profile,mode,onboarded};
+ // Asks the draw loop for one more frame. A still screen (home preview, pause, result) is not painted on
+ // a loop at all: it is redrawn when something changes, i.e. when React renders (see the effect below).
+ const wakeRef=useRef<()=>void>(()=>{});
  const finish=useCallback((r:Race)=>{
   if(ended.current===r)return;ended.current=r;
   cutRef.current='';setCut('');
@@ -132,11 +164,13 @@ export function App(){
   setMode('end');
  },[write]);
  useEffect(()=>{if(tab!=='track')return;
-  let id=0,then=0,refresh=0,pending=0;
+  let id=0,then=0,refresh=0,pending=0,alive=true;
+  const wake=()=>{if(alive&&!id)id=requestAnimationFrame(frame);};
   // The home preview is a still: build its sample race once per runner/world instead of allocating a
   // fresh one (and a fresh item list) on every animation frame.
   const home={key:'',sample:null as Race|null};
   const frame=(now:number)=>{
+   id=0;
    const elapsed=Math.max(0,(now-(then||now))/1000);then=now;
    const {profile:p,mode:m}=hot.current,ims=imageRefs.current;const r=m==='home'?null:raceRef.current;
    const el=r?gameCanvas.current:canvas.current,c=el?.getContext('2d');
@@ -155,7 +189,7 @@ export function App(){
     // Test-only seam: `window.__psDebug.power = 'chili' | 'magnet'` grants that power now, so a UI test
     // can see its chip / aura / red flash without waiting for the right pickup (the rules themselves
     // are covered by the engine tests).
-    if(DEBUG){const d=dbg();if(d&&d.power){const k=d.power;d.power=0;if(k==='chili'){r.chiliT=POWER_TIME;r.chiliSpeed=r.speed*CHILI_SPEED;}else if(k==='magnet')r.magnetT=POWER_TIME;}}
+    if(DEBUG){const d=dbg();if(d&&d.power){const k=d.power;d.power=0;if(k==='chili'){r.chiliT=POWER_TIME;r.chiliSpeed=tierSpeed(r.tier)*CHILI_SPEED;}else if(k==='magnet')r.magnetT=POWER_TIME;}}
     if(DEBUG&&gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);
      art.dataset.power=powerName(r.magnetT,r.chiliT);art.dataset.powerT=Math.max(r.magnetT,r.chiliT).toFixed(2);
      art.dataset.magnetT=r.magnetT.toFixed(2);art.dataset.chiliT=r.chiliT.toFixed(2);art.dataset.shield=r.shield.toFixed(2);
@@ -175,14 +209,34 @@ export function App(){
     if(beat!==tickRef.current){if(beat>0&&beat<=3)sfx('tick');tickRef.current=beat;}
     if(prev!==r.coins){for(let k=0;k<7;k++)r.sparks.push({x:X(r.visualLane,foot),y:foot-23-height(r),vx:(Math.random()-.5)*108,vy:-20-Math.random()*52,life:.4});const got=r.pickups.splice(0);if(got.length)for(const p of got){flyCoin(p.lane,p.z,p.value,p.special);sfx('coin');}else{flyCoin(r.visualLane,RUNNER_Z);sfx('coin');}}
     if(r.status==='end')finish(r);
-    else if(now-refresh>68){setHud(hudOf(r));if(viewRef.current){const w=[1,0,-1].map(l=>r.items.some(i=>isObstacle(i.type)&&i.lane===l&&i.z>.52&&i.z<(i.type==='train'?1.29:.985))?'1':'0').join('');if(w!==warningRef.current){warningRef.current=w;setWarnings(w);}}
+    else if(now-refresh>68){
+     // First-run coaching: one tip at a time, in order, each one gone the moment she does it.
+     if(!hot.current.onboarded&&r.stare<=0){
+      const t=tipRef.current;
+      // Watched on the race itself, so a swipe, the on-screen buttons and the keyboard all count.
+      if(r.lane!==t.lane0)t.move=true;
+      if(r.air>0)t.jump=true;
+      if(r.crouch>0)t.duck=true;
+      const want=!t.move?'move':!t.jump?'jump':!t.duck?'duck':'' as ''|'move'|'jump'|'duck';
+      if(want!==t.shown){t.shown=want;setTip(want);}
+      if(!want&&!t.done){t.done=true;if(onboardSaved.ready)writeOnboarded(true);}
+     }
+     setHud(hudOf(r));
+     // Obstacle warnings in both cameras: the three lane chips show which lanes are taken, and the
+     // call-out names what is coming and on which side of the screen it is.
+     const window1=(i:any)=>i.z>.52&&i.z<(i.type==='train'?1.29:.985);
+     const w=[1,0,-1].map(l=>r.items.some(i=>isObstacle(i.type)&&i.lane===l&&window1(i))?'1':'0').join('');
+     if(w!==warningRef.current){warningRef.current=w;setWarnings(w);}
+     let hit:any=null;for(const i of r.items)if(isObstacle(i.type)&&window1(i)&&(!hit||i.z>hit.z))hit=i;
+     const call=hit?`${hit.type==='train'?'רכבת':hit.type==='bar'?'קורה':'מכשול'} — ${sideName(hit.lane)}!`:'';
+     if(call!==callRef.current){callRef.current=call;setCallout(call);}
      // The policewoman's face fills the screen while she stares, and again once she has caught you.
      const nextCut:''|'stare'|'smile'=r.stare>0?'stare':(r.catchT>0&&r.catchT/CATCH_TIME>.35?'smile':'');
      if(nextCut!==cutRef.current){cutRef.current=nextCut;setCut(nextCut);}
      refresh=now;}
    }
    if(r){
-    if(r.status!=='running'&&el.dataset.staticFrame===String(r.t)){id=requestAnimationFrame(frame);return;}
+    if(r.status!=='running'&&el.dataset.staticFrame===String(r.t)){then=0;return;}   // nothing changed: wait to be woken
     const gl=gameGL.current&&render3D(gameGL.current,r,p,ims,false,viewRef.current);
     if(gl){if(el.dataset.renderer!=='webgl')el.dataset.renderer='webgl';}
     else {c.setTransform(el.width/VW,0,0,el.height/VH,0,0);immersive(c,r,p,ims);if(el.dataset.renderer!=='canvas')el.dataset.renderer='canvas';}
@@ -201,9 +255,26 @@ export function App(){
      if(homeGL.current&&render3D(homeGL.current,sample,p,ims,true)){el.dataset.renderer='webgl';}else{immersive(c,sample,p,ims,true);el.dataset.renderer='canvas';}el.dataset.homeWorld=key;el.dataset.homeAssets=assets;el.dataset.homeSky=sky;
     }
    }
-   id=requestAnimationFrame(frame);
-  };id=requestAnimationFrame(frame);return()=>cancelAnimationFrame(id);
+   // Keep drawing only while she is running. Home, pause and the result screen stop the loop; any React
+   // render (a new hud value, a mode flip, the button that was pressed) wakes it for a single frame.
+   if(alive&&r&&r.status==='running')id=requestAnimationFrame(frame);else then=0;
+  };
+  wakeRef.current=wake;wake();
+  return()=>{alive=false;cancelAnimationFrame(id);wakeRef.current=()=>{};};
  },[tab,finish]);
+ // Every render is a reason to paint one more frame (the loop itself is only running while she runs).
+ useEffect(()=>{wakeRef.current();});
+ // The canvases follow the size they are shown at (and the screen's pixel ratio) instead of a fixed
+ // 424x628 / 448x936 backing store that a wide screen stretched out of focus.
+ useEffect(()=>{
+  const fit=()=>{fitCanvas(canvas.current);fitCanvas(homeGL.current);fitCanvas(gameCanvas.current);fitCanvas(gameGL.current);fitCanvas(mirror.current);fitCanvas(mirrorGL.current);wakeRef.current();};
+  fit();
+  const els=[canvas.current,homeGL.current,gameCanvas.current,gameGL.current,mirror.current,mirrorGL.current].filter(Boolean) as HTMLCanvasElement[];
+  let ro:ResizeObserver|null=null;
+  if(typeof ResizeObserver!=='undefined'){ro=new ResizeObserver(fit);for(const el of els)ro.observe(el);}
+  window.addEventListener('resize',fit);
+  return()=>{window.removeEventListener('resize',fit);ro?.disconnect();};
+ },[tab,mode,loaded]);
  useEffect(()=>{const el=mirror.current;if(tab!=='wardrobe'||!el)return;const c=el.getContext('2d');
   // The figure turns on its own, slowly; dragging the mirror overrides the spin while the pointer is down.
   let id=0,then=0;
@@ -212,7 +283,7 @@ export function App(){
    if(!dragRef.current)spinRef.current+=dt*.75;
    const gl=mirrorGL.current;
    if(gl&&renderWardrobe(gl,wardrobeGirl.id,look,false,imageRefs.current[wardrobeGirl.id],spinRef.current))el.dataset.renderer='webgl';
-   else if(c){c.setTransform(2,0,0,2,0,0);wardrobeArt(c,imageRefs.current[wardrobeGirl.id],look,wardrobeGirl.tint,hairTraits[wardrobeGirl.id]);el.dataset.renderer='canvas';}
+   else if(c){c.setTransform(el.width/300,0,0,el.height/210,0,0);wardrobeArt(c,imageRefs.current[wardrobeGirl.id],look,wardrobeGirl.tint,hairTraits[wardrobeGirl.id]);el.dataset.renderer='canvas';}
    if(DEBUG)el.dataset.spin=spinRef.current.toFixed(2);
    id=requestAnimationFrame(frame);
   };
@@ -228,7 +299,7 @@ export function App(){
    if(document.fullscreenEnabled && gameStage.current?.requestFullscreen){void gameStage.current.requestFullscreen().catch(()=>{});}
   }
   // Same policewoman every run: she stares you down, then gives chase.
-  const r=makeRace(g.id,cop.id,profile.world);raceRef.current=r;fell.current=false;tierRef.current=0;nearRef.current=0;bumpRef.current=0;tickRef.current=0;setSpeedFlash(0);setHud(hudOf(r));banked.current=0;setContinued(false);setMode('running');
+  const r=makeRace(g.id,cop.id,profile.world);tipRef.current.lane0=r.lane;raceRef.current=r;fell.current=false;tierRef.current=0;nearRef.current=0;bumpRef.current=0;tickRef.current=0;setSpeedFlash(0);setHud(hudOf(r));banked.current=0;setContinued(false);setMode('running');
   requestAnimationFrame(()=>focusRef.current?.focus({preventScroll:true}));
  };
  const pause=useCallback(()=>{const r=raceRef.current;if(!r||r.status!=='running'||r.fall>0)return;r.status='pause';setMode('pause');},[]);
@@ -291,14 +362,33 @@ export function App(){
   }
  };
  const swapTab=(next:Tab)=>{setMessage('');setConfirm(null);setConfirmWorld(null);setPendingFit(null);setMode('home');if(next==='wardrobe'){setLooksId(g.id);setLookCategory('top');}setTab(next);};
+ /** Which side of the picture a lane is on in the camera she is looking through: the front camera
+  *  faces her, so it mirrors the lanes. */
+ const sideName=(lane:number)=>{const s=viewRef.current?-lane:lane;return s<0?'שמאל':s>0?'ימין':'מרכז';};
  const control=(dir:number)=>{const r=raceRef.current;if(r){if(dir===2)crouch(r);else if(dir===0){jump(r);if(r.air>0)sfx('jump');}else move(r,viewRef.current?-dir:dir);}};
  const toggleView=()=>{viewRef.current=!viewRef.current;warningRef.current='';setWarnings('');setFront(viewRef.current);};
+ /** The control a gesture has already asked for while the finger is still down, or null. A swipe is
+  *  the moment the drag passes the threshold (it no longer waits for the finger to lift), so the move
+  *  happens under the finger. */
+ const swipeControl=(dx:number,dy:number)=>{
+  if(Math.abs(dx)>=Math.max(19,Math.abs(dy)*.88))return dx<0?-1:1;
+  if(dy<-19)return 0;
+  if(dy>19)return 2;
+  return null;
+ };
+ const onSwipeMove=(e:React.PointerEvent<HTMLCanvasElement>)=>{
+  const pt=pointer.current;if(!pt||pt.id!==e.pointerId||pt.acted)return;
+  const cmd=swipeControl(e.clientX-pt.x,e.clientY-pt.y);
+  if(cmd===null)return;
+  pt.acted=true;control(cmd);        // one command per gesture, the first time it crosses the line
+ };
  const onSwipeEnd=(e:React.PointerEvent<HTMLCanvasElement>)=>{
-  if(pointer.current?.id!==e.pointerId)return;
-  const dx=e.clientX-pointer.current.x,dy=e.clientY-pointer.current.y;pointer.current=null;
-  if(Math.abs(dx)>=Math.max(19,Math.abs(dy)*.88))control(dx<0?-1:1);
-  else if(dy<-19||Math.hypot(dx,dy)<13)control(0);
-  else if(dy>19)control(2);
+  const pt=pointer.current;if(!pt||pt.id!==e.pointerId)return;
+  pointer.current=null;
+  if(pt.acted)return;                // this gesture was already answered while the finger was down
+  const dx=e.clientX-pt.x,dy=e.clientY-pt.y,cmd=swipeControl(dx,dy);
+  if(cmd!==null)control(cmd);
+  else if(Math.hypot(dx,dy)<13)control(0);   // a tap: jump, on release
  };
  const celebrate=(girl:Girl)=>{setBought(girl);sfx('buy');window.setTimeout(()=>setBought(b=>b&&b.id===girl.id?null:b),2250);};
  const choose=(girl:Girl)=>{
@@ -306,8 +396,18 @@ export function App(){
   else if(profile.coins>=girl.price){setMessage('');setConfirm(girl);}
   else {setConfirm(null);setMessage(`צריך עוד ${fmt(girl.price-profile.coins)} מטבעות כדי לפתוח את ${girl.name}.`);}
  };
- // Admin mode swaps the policewoman's close-up photos for the owner's real portrait.
- const copPhoto=admin?ADMIN_PHOTO:undefined;
+ // Admin mode swaps the policewoman's close-up photos for the owner's real portrait: the inlined one
+ // when the build has it, and otherwise the sibling file the build copies next to the page (checked
+ // with a fetch first, so a build without it keeps the drawn close-up instead of a broken image).
+ const [adminPortrait,setAdminPortrait]=useState(ADMIN_PHOTO||'');
+ useEffect(()=>{
+  if(!admin){setAdminPortrait(ADMIN_PHOTO||'');return;}
+  if(ADMIN_PHOTO){setAdminPortrait(ADMIN_PHOTO);return;}
+  if(!PHOTO_URL){setAdminPortrait('');return;}
+  let live=true;fetch(PHOTO_URL).then(r=>{if(!r.ok)throw 0;if(live)setAdminPortrait(PHOTO_URL);}).catch(()=>{if(live)setAdminPortrait('');});
+  return()=>{live=false;};
+ },[admin]);
+ const copPhoto=admin?(adminPortrait||undefined):undefined;
  const castPhoto=(id:string)=>id===cop.id&&copPhoto?copPhoto:castFor(id).photo;
  // Boards are derived on each render from the stored records: "today" compares the record's local
  // date with today's, so the daily table is empty again right after midnight with no timer.
@@ -325,7 +425,7 @@ export function App(){
    {([['track','⚡','מסלול'],['girls','★','דמויות'],['wardrobe','', 'ארון'],['records','♛','שיאים']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={()=>swapTab(id)} aria-pressed={id===tab}>{id==='wardrobe'?<svg className="ps-cabinet" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none"><rect x="3.5" y="3" width="17" height="16" rx="2.5" fill="#f6c2e1" stroke="currentColor" strokeWidth="1.7"/><path d="M12 3v16m-6.5 0v2m13-2v2M9.5 10v3m5-3v3" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"/></svg>:<span aria-hidden="true">{icon}</span>}{label}</button>)}
   </nav>;
  return <FileCard lang="he" dir="rtl"><div className="ps-app">
-  <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>{assetsRef.current++;setLoaded(n=>n+1);}}/>)}</div>
+  <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].filter(([,src])=>!!src).map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>{assetsRef.current++;setLoaded(n=>n+1);}}/>)}</div>
   <Intro replay={introReplay}/>
   <header className="ps-header">
    <div className="ps-brand"><div className="ps-mini"><i/> מועדון הריצה <i/></div><h1>ספרינט<span> ורוד</span><sup>✦</sup></h1></div>
@@ -337,7 +437,7 @@ export function App(){
     <canvas ref={canvas} className="ps-home-art" width={424} height={628} aria-label="תצוגה מקדימה של המסלול"/>
     <canvas ref={setHomeGL} className="ps-scene3d ps-scene-home" width={424} height={628} aria-hidden="true"/>
     {nav()}
-    <div className="ps-overlayhead"><span className="ps-zone" dir="ltr"><span>✦</span> {world.tag}</span><div className="ps-player" title={g.name}><img src={g.photo} alt=""/>{g.name}</div></div>
+    <div className="ps-overlayhead"><span className="ps-zone" dir="ltr"><span>✦</span> {world.tag}</span><div className="ps-player" title={g.name}><Face src={g.photo} name={g.name} tint={g.tint}/>{g.name}</div></div>
     <div className="ps-home-menu">    <div className="ps-launch"><button ref={startRef} className="ps-primary" type="button" disabled={!save.ready} onClick={play}>יאללה, לרוץ! <span aria-hidden="true">⚡</span></button></div>
     <button type="button" className="ps-secondary ps-records-link" data-nav="records-home" onClick={()=>swapTab('records')}>♛ טבלת שיאים</button>
     <section className="ps-section" aria-label="בחירת עולם"><div className="ps-section-title"><h2>לאן רצות?</h2><span>{worlds.length} עולמות</span></div>
@@ -352,7 +452,7 @@ export function App(){
     {mode!=='home'&&race&&<>
       <div className="ps-playfield">
       <canvas ref={setGameGL} className="ps-scene3d ps-scene-game" width={448} height={936} aria-hidden="true"/>
-      <canvas ref={gameCanvas} width={448} height={936} className="ps-game-art" aria-label="מסלול ריצה עם שלושה נתיבים" onPointerDown={e=>{if(mode!=='running')return;pointer.current={x:e.clientX,y:e.clientY,id:e.pointerId};e.currentTarget.setPointerCapture?.(e.pointerId);}} onPointerUp={onSwipeEnd} onPointerCancel={()=>{pointer.current=null;}}/>
+      <canvas ref={gameCanvas} width={448} height={936} className="ps-game-art" aria-label="מסלול ריצה עם שלושה נתיבים" onPointerDown={e=>{if(mode!=='running')return;pointer.current={x:e.clientX,y:e.clientY,id:e.pointerId,acted:false};e.currentTarget.setPointerCapture?.(e.pointerId);}} onPointerMove={onSwipeMove} onPointerUp={onSwipeEnd} onPointerCancel={()=>{pointer.current=null;}}/>
       {mode==='running'&&hud.chiliT>0&&<div className="ps-chili-flash" aria-hidden="true" style={{opacity:.35+.55*Math.abs(Math.sin(hud.chiliT*9))}}/>}
       {mode==='running'&&hud.magnetT>0&&<div className="ps-magnet-glow" aria-hidden="true" style={{opacity:.35+.45*Math.abs(Math.sin(hud.magnetT*5.5))}}/>}
       {mode==='running'&&hud.nearFlash>0&&<div className="ps-nearflash" role="status" data-near={hud.nearMiss} style={{opacity:Math.min(1,hud.nearFlash*2.2),transform:`scale(${(1+.12*Math.min(1,(NEAR_FLASH-hud.nearFlash)*6)).toFixed(3)})`}}><span aria-hidden="true">😮</span> אופס! כמעט נתפסת!</div>}
@@ -361,12 +461,14 @@ export function App(){
       </div>}
       {cut&&mode==='running'&&<CopCut kind={cut} photo={copPhoto}/>}
       {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עליית מהירות" data-tier={speedFlash}><span aria-hidden="true">⚡</span> מהירות! <b>×{speedFactor(speedFlash).toFixed(1)}</b></div>}
-      {front&&mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{warnings.split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
+      {mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{(front?warnings:warnings.split('').reverse().join('')).split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
+      {mode==='running'&&callout&&<div className="ps-callout" role="status" data-call={callout}><span aria-hidden="true">⚠</span> {callout}</div>}
+      {mode==='running'&&tip&&<div className="ps-coach" role="status" data-tip={tip}><span aria-hidden="true">{tip==='move'?'◀ ▶':tip==='jump'?'⬆':'⬇'}</span> {tip==='move'?'החליקי לצדדים או לחצי על החצים — ככה מחליפים מסלול':tip==='jump'?'לחצי על החץ למעלה או החליקי למעלה — ככה קופצים מעל מכשול':'לחצי על החץ למטה או החליקי למטה — ככה מתכופפים מתחת לקורה'}</div>}
       </div>
       <div className="ps-runfoot">
       <div className="ps-run-tools" dir="rtl">
-      <div className="ps-race-cast" dir="rtl" aria-label="הדמויות בריצה"><div className="ps-cast-runner" data-active-runner={race.runner}><img src={getGirl(race.runner).photo} alt=""/><span><b>{getGirl(race.runner).name}</b><small>את רצה</small></span></div>
-      <div className="ps-chase" data-chaser={race.chaser} data-runner={race.runner}><img src={castPhoto(race.chaser)} alt=""/><span><b>{castFor(race.chaser).name}</b><small>{race.stare>0?'מסתכלת עלייך':'רודפת!'}</small></span></div></div>
+      <div className="ps-race-cast" dir="rtl" aria-label="הדמויות בריצה"><div className="ps-cast-runner" data-active-runner={race.runner}><Face src={getGirl(race.runner).photo} name={getGirl(race.runner).name} tint={getGirl(race.runner).tint}/><span><b>{getGirl(race.runner).name}</b><small>את רצה</small></span></div>
+      <div className="ps-chase" data-chaser={race.chaser} data-runner={race.runner}><Face src={castPhoto(race.chaser)} name={castFor(race.chaser).name} tint={castFor(race.chaser).tint}/><span><b>{castFor(race.chaser).name}</b><small>{race.stare>0?'מסתכלת עלייך':'רודפת!'}</small></span></div></div>
        <button className="ps-view-toggle" type="button" aria-label={front?'מצלמה מאחור':'מצלמה מקדימה'} aria-pressed={front} onClick={toggleView} disabled={mode!=='running'}><span aria-hidden="true">◉</span> {front?'מאחור':'מקדימה'}</button>
        <button className="ps-pause" type="button" ref={focusRef} onClick={pause} disabled={mode!=='running'} aria-label="השהיה">Ⅱ</button>
       </div>
@@ -398,7 +500,7 @@ export function App(){
     </>}
     </div>
    </dialog>
-   {mode==='home'&&<div className="ps-home-help"><p className="ps-tip">החליקי לצדדים כדי לזוז, למעלה כדי לקפוץ ולמטה כדי להתכופף, או השתמשי בחצים שעל המסך. כשרכבת מתקרבת, עִברי לנתיב אחר.</p><button type="button" className="ps-secondary ps-replay" onClick={()=>setIntroReplay(n=>n+1)}>▶ סרטון ההסבר</button></div>}
+   {mode==='home'&&<div className="ps-home-help"><p className="ps-tip">החליקי לצדדים כדי לזוז, למעלה כדי לקפוץ ולמטה כדי להתכופף, או השתמשי בחצים שעל המסך. כשרכבת מתקרבת, עִברי לנתיב אחר.</p><button type="button" className="ps-secondary ps-replay" onClick={()=>setIntroReplay(n=>n+1)}>▶ איך משחקים</button></div>}
   </>}
   {tab==='records'&&<section className="ps-section ps-pages ps-records" aria-label="טבלת שיאים" data-shared={shared==='ok'?'1':shared==='local'?'0':''}>
     <div className="ps-section-title"><h2>שיאים</h2><span>{shared==='ok'?'טבלה משותפת':'שיאים במכשיר הזה'}</span></div>
@@ -406,13 +508,13 @@ export function App(){
     <div className="ps-board" data-board="today">
      <div className="ps-board-head"><h3>שיאי היום</h3><span className="ps-board-date" data-date={todayKey}>{dateLabel(todayKey)}</span></div>
      {todayRows.length
-      ?<ol className="ps-board-rows">{todayRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b></li>)}</ol>
+      ?<ol className="ps-board-rows">{todayRows.map((r,i)=><li key={r.name+'|'+r.date} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b></li>)}</ol>
       :<p className="ps-board-empty">אין עדיין שיאים היום — צאו לרוץ וקבעו שיא!</p>}
     </div>
     <div className="ps-board" data-board="all">
      <div className="ps-board-head"><h3>שיאי כל הזמנים</h3><span className="ps-board-date">{allRows.length?'המובילים':'ריק'}</span></div>
      {allRows.length
-      ?<ol className="ps-board-rows">{allRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b><time className="ps-record-date" dateTime={r.date}>{dateLabel(r.date)}</time></li>)}</ol>
+      ?<ol className="ps-board-rows">{allRows.map((r,i)=><li key={r.name+'|'+r.date} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b><time className="ps-record-date" dateTime={r.date}>{dateLabel(r.date)}</time></li>)}</ol>
       :<p className="ps-board-empty">עוד אין שיאים — הראשונה שתשמור שיא תופיע כאן!</p>}
     </div>
     <p className="ps-records-note" role="status">{shared==='ok'?'השיאים משותפים דרך GitHub. אפשר להמשיך לשחק גם בלי חיבור — השיאים יישמרו במכשיר ויתמזגו בהמשך.':'השיאים נשמרים במכשיר הזה בלבד כשהטבלה המשותפת לא זמינה.'}</p>
@@ -421,7 +523,7 @@ export function App(){
     <div className="ps-girls">{girls.map(k=>{const owned=profile.owned.includes(k.id),active=k.id===g.id;
      return <article className={'ps-girl'+(active?' ps-picked':'')+(k.id==='shaked'?' ps-legend':'')} key={k.id} style={{'--girl':k.tint} as React.CSSProperties} data-girl={k.id} data-buyable={owned?'0':'1'}
       onClick={e=>{if(!save.ready||active)return;if((e.target as HTMLElement).closest('button'))return;choose(k);}}>
-      <div className="ps-portrait"><img src={k.photo} alt={k.name}/>{k.id==='shaked'&&<span className="ps-badge">✦ אגדית</span>}{active&&<span className="ps-badge">✓ נבחרה</span>}</div>
+      <div className="ps-portrait"><Face src={k.photo} name={k.name} tint={k.tint}/>{k.id==='shaked'&&<span className="ps-badge">✦ אגדית</span>}{active&&<span className="ps-badge">✓ נבחרה</span>}</div>
       <div className="ps-girl-info"><h3>{k.name}</h3><small data-val="best">שיא מרחק: <b>{fmt(profile.scores[k.id])}</b></small>
       <button type="button" disabled={!save.ready||active} onClick={e=>{e.stopPropagation();choose(k);}} aria-label={owned?`לבחור את ${k.name}`:`פתיחת ${k.name} ב-${k.price} מטבעות`}>{active?'רצה עכשיו':owned?'לבחור':<><span className="ps-inlinecoin">{nums}</span> {fmt(k.price)}</>}</button></div>
      </article>;
@@ -434,7 +536,7 @@ export function App(){
    <div className="ps-wardrobe"><div className="ps-mirror" aria-label={`סיבוב התלת-ממד של ${wardrobeGirl.name}`}
     onPointerDown={e=>{dragRef.current={x:e.clientX,a:spinRef.current};e.currentTarget.setPointerCapture?.(e.pointerId);}}
     onPointerMove={e=>{const d=dragRef.current;if(!d)return;spinRef.current=d.a+(e.clientX-d.x)*.013;}}
-    onPointerUp={()=>{dragRef.current=null;}} onPointerCancel={()=>{dragRef.current=null;}}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><img src={wardrobeGirl.photo} alt=""/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairTraits[wardrobeGirl.id].label}</small></span></div><span className="ps-spin-hint">גררי לסובב ↻</span></div>
+    onPointerUp={()=>{dragRef.current=null;}} onPointerCancel={()=>{dragRef.current=null;}}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><Face src={wardrobeGirl.photo} name={wardrobeGirl.name} tint={wardrobeGirl.tint}/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairTraits[wardrobeGirl.id].label}</small></span></div><span className="ps-spin-hint">גררי לסובב ↻</span></div>
    <div className="ps-looks"><div className="ps-look-cats" aria-label="סוג פריט">{selections.map(row=><button key={row.key} type="button" aria-pressed={lookCategory===row.key} onClick={()=>{setLookCategory(row.key);setPendingFit(null);setMessage('');}}>{row.key==='pants'?'מכנס':row.label}</button>)}</div>{selections.filter(row=>row.key===lookCategory).map(row=><fieldset key={row.key}><legend>{row.label}</legend><div>{row.items.map((item,i)=>{const owns=fitOwns(profile,row.key,i),price=garmentPrices[row.key][i],wearing=look[row.key]===i;return <button type="button" key={item} className="ps-garment-option" aria-pressed={wearing} disabled={!save.ready} onClick={()=>{setPendingFit(null);setMessage('');if(owns)write(p=>fit(p,wardrobeGirl.id,row.key,i));else if(profile.coins>=price)setPendingFit({kind:row.key,index:i});else setMessage(`צריך עוד ${fmt(price-profile.coins)} מטבעות בשביל ${item}.`);}}><Garment kind={row.key} index={i}/><span>{item}</span><small>{wearing?'✓ נלבש':owns?(price?'נקנה':'חינם'):`✦ ${fmt(price)} מטבעות`}</small></button>;})}</div></fieldset>)}</div></div>
 
    {pendingFit&&<div className="ps-purchase ps-fit-purchase" role="region" aria-label="אישור קנייה בארון"><p>לקנות ולהלביש {selections.find(x=>x.key===pendingFit.kind)?.items[pendingFit.index]} ב־{fmt(garmentPrices[pendingFit.kind][pendingFit.index])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{write(p=>fit(p,wardrobeGirl.id,pendingFit.kind,pendingFit.index,true));setPendingFit(null);setMessage('הפריט בארון כבר לבוש!');}}>לקנות ולהלביש</button><button type="button" className="ps-secondary" onClick={()=>setPendingFit(null)}>ביטול</button></div>}
@@ -450,7 +552,7 @@ export function App(){
    <div className="ps-bought-card">
     <span className="ps-bought-glow" aria-hidden="true"/>
     <i className="ps-bought-table" aria-hidden="true"/>
-    <img className="ps-bought-photo" src={bought.photo} alt=""/>
+    <Face src={bought.photo} name={bought.name} tint={bought.tint}/>
     {Array.from({length:11},(_,i)=><span key={i} className="ps-bought-spark" style={{'--i':i} as React.CSSProperties} aria-hidden="true">✦</span>)}
     <strong className="ps-bought-stamp">נרכש!</strong>
    </div>

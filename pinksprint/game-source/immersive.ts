@@ -3,7 +3,7 @@ import {parisGuest} from './parisGuests';
 import { type C, box, ellipse, line, poly, clamp, themeIcon, blocker, coin, avatar, officer } from './art';
 import {getGirl,worlds,outfitFor,hairTraits,hairOf,starter,skyPhotos,type Profile} from './data';
 import {worldWalkers,type Walker} from './npcs';
-import {height,altitude,crouchAmount,carsOf,FALL_TIME,CATCH_TIME,type Race} from './engine';
+import {height,altitude,crouchAmount,carsOf,FALL_TIME,CATCH_TIME,ROOF_HEIGHT,type Race} from './engine';
 export const VW=360,VH=752,FT=574;
 const mid=180,hor=221,spread=100,reach=1.34;
 const base=[
@@ -454,7 +454,7 @@ export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElemen
  const chaseLane=r.visualLane*.64+Math.cos(t*.86)*.7;
  for(const item of ordered){
   const x=qx(item.lane,item.z,cam),y=qy(item.z),s=qscale(item.z);
-  if(item.type==='coin'){coin(c,x,y-23*s,s*1.18,t+item.z*4);}
+  if(item.type==='coin'){coin(c,x,y-(23+(item.roof?ROOF_HEIGHT*1.65:0))*s,s*1.18,t+item.z*4);}
   else if(item.type==='train'){laneTrain(c,w,item.lane,item.z,cam,carsOf(item));}
   else if(item.type==='bar'){barGate(c,x,y,s);}
   else if(item.type==='magnet'||item.type==='chili'){powerIcon(c,item.type,x,y-42*s,s*1.9,t+item.z*3);}

@@ -1,6 +1,6 @@
 import type { GirlId, ChaserId } from './data';
 import { clamp } from './art';
-export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar'|'magnet'|'chili';cars?:number;checked?:boolean;collected?:boolean;cleared?:boolean;special?:boolean;near?:boolean;drawn?:boolean};
+export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar'|'magnet'|'chili';cars?:number;checked?:boolean;collected?:boolean;cleared?:boolean;special?:boolean;near?:boolean;drawn?:boolean;roof?:boolean};
 export type Power='magnet'|'chili';
 export type Spark={x:number;y:number;vx:number;vy:number;life:number};
 export type Pickup={lane:number;z:number;value:number;special:boolean;power?:Power};
@@ -50,6 +50,16 @@ export const VEHICLE_GAP=.36;
 export const CARS_BUS=1,CARS_TRAIN=3,CARS_LONG=5,ROOF_TAIL_BUS=.11,ROOF_TAIL_LONG=.56;
 export const carsOf=(o:Item)=>o.cars??CARS_TRAIN;
 export const roofTailOf=(o:Item)=>carsOf(o)===CARS_BUS?ROOF_TAIL_BUS:carsOf(o)===CARS_LONG?ROOF_TAIL_LONG:ROOF_TAIL;
+/** Coins rung along a vehicle's walkable roof (`item.roof`): one row per vehicle, as many as fit on
+ *  that roof (a bus has room for one or two, the long five-car train for the full ROOF_COIN_MAX).
+ *  They are only collectable from up there — the prize for jumping onto the roof and staying on it. */
+export const ROOF_COIN_MAX=6;
+/** When a wave has a golden coin at all, this is the share of them that ride a vehicle roof instead
+ *  of the ground line. The chance that a wave carries a golden coin stays exactly GOLDEN_CHANCE:
+ *  the roofs move the golden up, they do not add more of them. */
+export const ROOF_GOLDEN_SHARE=.45;
+/** The z speed of a vehicle and of anything riding on its roof (a train runs 1.23x a block). */
+const paceOf=(e:Item)=>e.type==='train'||e.roof?1.23:1;
 /** Speed tiers: every TIER_POINTS of score the run gets 10% faster (TIER_STEP), up to MAX_TIER. */
 export const BASE_SPEED=.26,TIER_POINTS=500,TIER_STEP=1.10,MAX_TIER=8,TIER_FLASH=1.6;
 export const tierOf=(score:number)=>clamp(Math.floor(score/TIER_POINTS),0,MAX_TIER);
@@ -160,7 +170,7 @@ export const planAt=(world:number,tier:number):WorldPlan=>{
 };
 function wave(r:Race, rng:()=>number){
  const n=r.wave++, first=n===0, lane=first?0:Math.floor(rng()*3)-1, from=r.items.length;
- const add=(l:number,z:number,type:Item['type'],opts:{special?:boolean;cars?:number}={})=>{const it:Item={lane:l,z,type,drawn:true};if(opts.special)it.special=true;if(opts.cars)it.cars=opts.cars;r.items.push(it);return it;};
+ const add=(l:number,z:number,type:Item['type'],opts:{special?:boolean;cars?:number;roof?:boolean}={})=>{const it:Item={lane:l,z,type,drawn:true};if(opts.special)it.special=true;if(opts.cars)it.cars=opts.cars;if(opts.roof)it.roof=true;r.items.push(it);return it;};
  // The first coin line already starts close to the runner, so the run opens with coins in reach.
  if(first){for(let k=0;k<6;k++)add(0,.45-k*COIN_ROW,'coin',{special:k===3});return;}
  const block=n===1?0:lane;
@@ -182,11 +192,28 @@ function wave(r:Race, rng:()=>number){
  if(bar)add(safe,.135,'bar');
  const coins:Item[]=[];
  for(let k=0;k<6;k++){if(bar&&k<2)continue;coins.push(add(safe,.12-k*COIN_ROW,'coin'));}
- // One golden coin at the back of the line, now and then.
- if(coins.length&&rng()<GOLDEN_CHANCE)coins[coins.length-1].special=true;
+ // One golden coin at the back of the line, now and then. The same single roll decides whether this
+ // wave has a golden at all (so the seeded stream is untouched); sometimes it will ride a roof.
+ const gold=rng()<GOLDEN_CHANCE, goldOnRoof=gold&&isTrain&&Math.random()<ROOF_GOLDEN_SHARE;
+ if(coins.length&&gold&&!goldOnRoof)coins[coins.length-1].special=true;
  if(!pair&&n>=4&&n%3===0)add(other??0,.04,'block');
  if(!isTrain&&n%4===3)for(let k=0;k<3;k++)add(block,.01-k*.085,'coin');
  fairWave(r,from);
+ // A run of coins along the roof of each vehicle that survived the fairness repair: the bus, the
+ // train and the long train each get as many as fit on the walkable roof. They are drawn AFTER the
+ // repair so they sit on the roof that is really there, and they roll Math.random (like the
+ // power-ups) so the seeded wave stream — and with it the obstacle mix — stays exactly what it was.
+ let roofGold=false;
+ for(let i=from;i<r.items.length;i++){
+  const e=r.items[i];if(e.type!=='train')continue;
+  const room=Math.max(0,roofTailOf(e)-.03),fare=Math.max(1,Math.min(ROOF_COIN_MAX,Math.ceil(room/COIN_ROW)));
+  const step=fare>1?(room-.02)/(fare-1):0;
+  for(let k=0;k<fare;k++)add(e.lane,e.z+ROOF_NOSE-.05-k*step,'coin',{roof:true});
+  if(goldOnRoof&&!roofGold){r.items[r.items.length-1].special=true;roofGold=true;}
+ }
+ // A golden that was meant for a roof, with every vehicle gone after the repair: it falls back to
+ // the ground line, so the wave still carries its golden coin.
+ if(goldOnRoof&&!roofGold&&coins.length)coins[coins.length-1].special=true;
 }
 /** The obstacles a band is made of: vehicles and blocks. A gate is ducked, never a lane to switch to. */
 const solidItem=(e:Item)=>e.type==='train'||e.type==='block';
@@ -310,7 +337,7 @@ export function tick(r:Race,dt:number,rng=Math.random){
   r.tierFlash=Math.max(0,r.tierFlash-dt);
   r.ride=null;r.roof=Math.max(0,r.roof-DROP_SPEED*dt);
   r.travel+=r.speed*dt;r.scroll=(r.scroll+r.speed*dt)%1;
-  for(const e of r.items)e.z+=r.speed*dt*(e.type==='train'?1.23:1);
+  for(const e of r.items)e.z+=r.speed*dt*paceOf(e);
   for(const p of r.sparks){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=65*dt;}
   r.sparks=r.sparks.filter(p=>p.life>0);
   r.items=r.items.filter(keepItem(r));
@@ -379,11 +406,12 @@ export function tick(r:Race,dt:number,rng=Math.random){
   return true;
  };
  for(const e of r.items){
-  e.z+=v*dt*(e.type==='train'?1.23:1);
+  e.z+=v*dt*paceOf(e);
   // The magnet drags in the coins she is passing: the lane slides toward hers and the depth closes
   // fast until the coin is level with her, where the coin branch below picks it up. Coins still ahead
-  // further down the track are left alone (they are collected normally when she gets there).
-  if(magnet&&e.type==='coin'&&!e.collected&&e.z>=RUNNER_Z-MAGNET_AHEAD&&e.z<=COIN_REACH){
+  // further down the track are left alone (they are collected normally when she gets there). Coins
+  // lying on a vehicle roof stay on it: the magnet only reaches the track.
+  if(magnet&&e.type==='coin'&&!e.roof&&!e.collected&&e.z>=RUNNER_Z-MAGNET_AHEAD&&e.z<=COIN_REACH){
    e.lane+=(r.visualLane-e.lane)*Math.min(1,dt*7);
    if(e.z<RUNNER_Z)e.z=Math.min(COIN_REACH-.002,e.z+MAGNET_PULL*dt);
   }
@@ -439,8 +467,10 @@ export function tick(r:Race,dt:number,rng=Math.random){
    continue;
   }
   // A coin is only in reach while it is still level with the runner; once it has gone past her
-  // (z beyond COIN_REACH) it is behind and must not be collected.
+  // (z beyond COIN_REACH) it is behind and must not be collected. A coin on a vehicle's roof
+  // (`e.roof`) can only be taken while she is up on a roof herself: it is the reward for riding on top.
   if(e.collected||e.z<RUNNER_Z||e.z>COIN_REACH)continue;
+  if(e.roof&&r.roof<=0)continue;
   if(gap>half+COIN_HALF)continue;
   e.collected=true;const value=e.special?SPECIAL_VALUE:COIN_VALUE;r.coins+=value;r.coinFlash=.23;r.pickups.push({lane:e.lane,z:e.z,value,special:!!e.special});
  }

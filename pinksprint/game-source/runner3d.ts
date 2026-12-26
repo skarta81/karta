@@ -2,7 +2,7 @@ import * as T from './vendor/three.js';
 import {outfitFor,runTraits,skyPhotos,hairOf,hairIndex,starter,type Profile} from './data';
 import {makeRaceHuman,moveRaceHuman,disposeRaceHuman,strollHuman,setLowPoly} from './wardrobe3d';
 import {worldWalkers} from './npcs';
-import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,MAX_TIER,type Race} from './engine';
+import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,MAX_TIER,ROOF_HEIGHT,type Race} from './engine';
 import {parisGuest} from './parisGuests';
 import {DEBUG,dbg} from './debug';
 import {quality} from './quality';
@@ -935,11 +935,12 @@ for(let k=0;k<8;k++){
  // billboard edge-on half the time).
  const haloMat=(color:any,opacity:number)=>new T.MeshBasicMaterial({color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
  const goldenHalo=haloMat(0xffe27a,.14),magnetHalo=haloMat(0x7ff2ff,.20),chiliHalo=haloMat(0xff7a3c,.22);
- const coins=Array.from({length:28},()=>{const a=group(sc);const bore=mesh(a,disc,gold,0,0,0,.307,.083,.307);bore.rotation.x=Math.PI/2;for(const s of [-1,1]){const ring=mesh(a,new T.TorusGeometry(.244,.029,9,34),goldCore,0,0,s*.050,1,1,1);box(a,goldCore,0,0,s*.054,.103,.107,.026).rotation.z=Math.PI/4;}return a;});
+ // (44: the ground rows plus the rows that ride on the vehicle roofs — a long train adds six.)
+ const coins=Array.from({length:44},()=>{const a=group(sc);const bore=mesh(a,disc,gold,0,0,0,.307,.083,.307);bore.rotation.x=Math.PI/2;for(const s of [-1,1]){const ring=mesh(a,new T.TorusGeometry(.244,.029,9,34),goldCore,0,0,s*.050,1,1,1);box(a,goldCore,0,0,s*.054,.103,.107,.026).rotation.z=Math.PI/4;}return a;});
 // The golden coin (worth five normal ones): bigger, lit from inside and ringed with a bright halo.
 const goldBright=new T.MeshStandardMaterial({color:0xffd23c,emissive:0xffa800,emissiveIntensity:.9,roughness:.22,metalness:.45,fog:false});
 const goldHalo=soft(0xfff4b8),goldHalo2=soft(0xffcf4a);
-const golden=Array.from({length:6},()=>{const a=group(sc),s=1.62;
+const golden=Array.from({length:8},()=>{const a=group(sc),s=1.62;
  const bore=mesh(a,disc,goldBright,0,0,0,.307*s,.083*s,.307*s);bore.rotation.x=Math.PI/2;
  for(const sd of [-1,1]){const ring=mesh(a,new T.TorusGeometry(.244*s,.030*s,9,34),goldHalo,0,0,sd*.050*s,1,1,1);box(a,goldHalo,0,0,sd*.054*s,.103*s,.107*s,.026*s).rotation.z=Math.PI/4;}
  mesh(a,new T.TorusGeometry(.40*s,.020,8,36),goldHalo,0,0,0,1,1,1);
@@ -1152,7 +1153,7 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
  if(DEBUG){out.dataset.phase=stare?'stare':fallP>0?'fall':catchP>0?'catch':r.status==='end'?'end':'run';out.dataset.fall=fallP.toFixed(3);
   out.dataset.roof=String(Math.round(r.roof));out.dataset.ride=r.ride?'1':'0';out.dataset.altitude=(altitude(r)/48).toFixed(2);
   out.dataset.runnerY=runner.root.position.y.toFixed(3);out.dataset.limp=String(runTraits[r.runner]?.limp||0);
-  const it=r.items.map(e=>[e.type,e.lane,Math.round(e.z*100)/100,e.special?1:0]);const js=JSON.stringify(it);if(out.dataset.items!==js)out.dataset.items=js;}
+  const it=r.items.map(e=>[e.type,e.lane,Math.round(e.z*100)/100,e.special?1:0,e.roof?1:0]);const js=JSON.stringify(it);if(out.dataset.items!==js)out.dataset.items=js;}
  if(chaser){const d=DEBUG?(dbg()||{}):null;
   chaser.root.visible=!d?.hideChaser;runner.root.visible=!d?.hideRunner;
   if(d){out.dataset.chaserY=(chaser.root.position.y||0).toFixed(2);out.dataset.chaserRot=chaser.root.rotation.y.toFixed(2);
@@ -1189,7 +1190,10 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
    continue;
   }
   const a=item.type==='coin'?(item.special?golden[ng++]:coins[nc++]):item.type==='bar'?bars[nr++]:blocks[nb++];if(!a)continue;
-  a.visible=true;a.position.set(item.lane*2.55,item.type==='coin'?(item.special?1.13:1.01)+Math.sin(t*2+item.z*15)*.033:0,z);
+  // A coin lying on a vehicle's roof is lifted by the roof's own height (the same ROOF_HEIGHT/48 that
+  // lifts the runner up there), so the row reads as sitting on the roof instead of floating in it.
+  const lift=item.roof?ROOF_HEIGHT/48:0;
+  a.visible=true;a.position.set(item.lane*2.55,item.type==='coin'?(item.special?1.13:1.01)+lift+Math.sin(t*2+item.z*15)*.033:0,z);
   if(item.type==='coin'){a.rotation.y=t*(item.special?3.6:2)+item.z*3;if(item.special)a.scale.setScalar(1+.07*Math.sin(t*7+item.z*9));}
   else if(nct<contact.length){   // a barrier is grounded too: a wide, short contact shadow under it
    const c=contact[nct++];const bar=item.type==='bar';c.visible=true;c.position.set(item.lane*2.55,.019,z-(bar?.1:.35));c.scale.set(bar?3.1:2.6,bar?1.0:2.7,1);}

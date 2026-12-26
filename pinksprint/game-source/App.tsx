@@ -17,6 +17,9 @@ import {DEBUG,dbg} from './debug';
 import {loadRecords,persistRecords,addRecord,mergeRecords,recordsEqual,boardToday,boardAllTime,dateKey,dateLabel,cleanName,NAME_MAX,type ScoreRecord} from './records';
 import {scoresConfig,sharedConfigured,fetchRemoteScores,pushRemoteScores} from './scores';
 
+/** How long the figure in the designer stays at the angle a drag left her at before the slow automatic
+ *  spin takes over again (the ↻ button brings it back sooner). */
+const SPIN_HOLD_MS=5000;
 type Mode='home'|'running'|'pause'|'end';
 type Tab='track'|'girls'|'wardrobe'|'records';
 const digits=new Intl.NumberFormat('he-IL');
@@ -108,29 +111,48 @@ export function App(){
  // device keeps, so a row the admin deleted cannot be merged back in from localStorage later.
  const applyRecords=useCallback((list:ScoreRecord[])=>setRecords(persistRecords(list)),[]);
  const [shared,setShared]=useState<'idle'|'loading'|'ok'|'local'>('idle');
+ // A refresh the player asked for (the „רענן” button) or the automatic one when the „שיאים” tab is
+ // opened: `refreshing` disables the button, `refreshed` counts the pulls that really landed.
+ const [refreshing,setRefreshing]=useState(false),[refreshed,setRefreshed]=useState(0);
+ const syncBusy=useRef(false),syncAt=useRef(0);
  const [saveOpen,setSaveOpen]=useState(false),[saveName,setSaveName]=useState('');
  const [saved,setSaved]=useState<'idle'|'saving'|'saved'>('idle'),[saveNote,setSaveNote]=useState('');
- useEffect(()=>{
+ // Pull the shared board (a Pantry basket, see scores.ts) and merge it into this device's records.
+ // Pantry allows only a few requests per ~10s window and answers 429 with a body that has no CORS
+ // headers, so in a browser a rate limit simply rejects: fetchRemoteScores waits that out and asks
+ // again. A pull that still fails is NOT an error on screen — the device keeps the records it has and
+ // the note under the tables keeps saying what it said before („משותפים” if it was shared already).
+ const syncShared=useCallback((force=false)=>{
   const cfg=scoresConfig();if(!sharedConfigured(cfg))return;
-  let live=true;setShared('loading');
+  const now=Date.now();
+  // A tap that lands right after a pull would only burn one of those few requests and come back 429:
+  // a pull nobody asked for is skipped when one just ran. The button (force) always goes through.
+  if(syncBusy.current||(!force&&now-syncAt.current<4000))return;
+  syncBusy.current=true;syncAt.current=now;setRefreshing(true);
   // Offline saves are queued in localStorage: when the shared board is reachable again (here or on
   // the next save) the merge is pushed, so nothing saved while offline is lost from the shared table.
   const flush=()=>{
    const merged=persistRecords(loadRecords());
    pushRemoteScores(merged,cfg).then(res=>{
-    if(!live||!res.ok)return;
+    if(!res.ok)return;
     setRecords(persistRecords(mergeRecords(merged,res.records||[])));setShared('ok');
    }).catch(()=>{});
   };
+  const keepLocal=()=>setShared(s=>s==='ok'?'ok':'local');
   fetchRemoteScores(cfg).then(res=>{
-   if(!live)return;
-   if(!res.ok){setShared('local');return;}
+   if(!res.ok){keepLocal();return;}
    const merged=persistRecords(mergeRecords(loadRecords(),res.records));
-   setRecords(merged);setShared('ok');
+   setRecords(merged);setShared('ok');setRefreshed(n=>n+1);
    if(!recordsEqual(merged,res.records))flush();
-  }).catch(()=>{if(live)setShared('local');});
-  return()=>{live=false;};
- },[]);
+  }).catch(keepLocal).finally(()=>{syncBusy.current=false;syncAt.current=Date.now();setRefreshing(false);});
+ },[],);
+ // Once on load, and again every time the „שיאים” tab is opened: a record a friend just saved shows
+ // up without a reload. The tab pull is skipped inside 4s of the last one (see syncShared).
+ useEffect(()=>{
+  if(!sharedConfigured(scoresConfig()))return;
+  setShared('loading');syncShared(true);
+},[]);
+ useEffect(()=>{if(tab==='records')syncShared();},[tab,syncShared]);
  const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0),nearRef=useRef(0),bumpRef=useRef(0),tickRef=useRef(0);
  const [front,setFront]=useState(false),[warnings,setWarnings]=useState('');const viewRef=useRef(false),warningRef=useRef('');
  // The spoken obstacle call („רכבת — ימין!”) that goes with the lane chips, in both cameras.
@@ -146,8 +168,15 @@ export function App(){
  const [admin,setAdminMode]=useState(()=>adminOn());
  const [pendingFit,setPendingFit]=useState<{kind:keyof Outfit;index:number}|null>(null);
  const [looksId,setLooksId]=useState<GirlId|null>(null),[lookCategory,setLookCategory]=useState<keyof Outfit>('top');
- // Three-dimensional turning of the figure in the designer: drag with a pointer, or let it spin on its own.
+ // Three-dimensional turning of the figure in the designer: drag with a pointer, or let it spin on its
+ // own. A drag takes the spin over and stops it — the figure stays at the angle the player chose
+ // (spinHoldRef holds the automatic spin back, and the ↻ button brings it straight back sooner).
  const spinRef=useRef(0),dragRef=useRef<{x:number;a:number}|null>(null);
+ const spinHoldRef=useRef(0),spinAutoRef=useRef(true);
+ const [spinAuto,setSpinAuto]=useState(true);
+ const grabSpin=()=>{spinHoldRef.current=Infinity;if(spinAutoRef.current){spinAutoRef.current=false;setSpinAuto(false);}};
+ const letGoSpin=()=>{dragRef.current=null;spinHoldRef.current=performance.now()+SPIN_HOLD_MS;};
+ const resumeSpin=()=>{spinHoldRef.current=0;if(!spinAutoRef.current){spinAutoRef.current=true;setSpinAuto(true);}};
  const imageRefs=useRef<Record<string,HTMLImageElement>>({});
  const assetsRef=useRef(0);
  const [loaded,setLoaded]=useState(0);
@@ -294,15 +323,17 @@ export function App(){
   return()=>{window.removeEventListener('resize',fit);ro?.disconnect();};
  },[tab,mode,loaded]);
  useEffect(()=>{const el=mirror.current;if(tab!=='wardrobe'||!el)return;const c=el.getContext('2d');
-  // The figure turns on its own, slowly; dragging the mirror overrides the spin while the pointer is down.
+  // The figure turns on its own, slowly; a drag stops that and keeps the angle the player left her at.
   let id=0,then=0;
   const frame=(now:number)=>{
    const dt=Math.min(.06,(now-(then||now))/1000);then=now;
-   if(!dragRef.current)spinRef.current+=dt*.75;
+   const auto=!dragRef.current&&now>=spinHoldRef.current;
+   if(auto)spinRef.current+=dt*.75;
+   if(auto!==spinAutoRef.current){spinAutoRef.current=auto;setSpinAuto(auto);}
    const gl=mirrorGL.current;
    if(gl&&renderWardrobe(gl,wardrobeGirl.id,look,false,imageRefs.current[wardrobeGirl.id],spinRef.current,hairLook))el.dataset.renderer='webgl';
    else if(c){c.setTransform(el.width/300,0,0,el.height/210,0,0);wardrobeArt(c,imageRefs.current[wardrobeGirl.id],look,wardrobeGirl.tint,hairLook);el.dataset.renderer='canvas';}
-   if(DEBUG)el.dataset.spin=spinRef.current.toFixed(2);
+   if(DEBUG){el.dataset.spin=spinRef.current.toFixed(2);el.dataset.spinAuto=auto?'1':'0';}
    id=requestAnimationFrame(frame);
   };
   id=requestAnimationFrame(frame);return()=>cancelAnimationFrame(id);
@@ -520,8 +551,9 @@ export function App(){
    </dialog>
    {mode==='home'&&<div className="ps-home-help"><p className="ps-tip">החליקי לצדדים כדי לזוז, למעלה כדי לקפוץ ולמטה כדי להתכופף, או השתמשי בחצים שעל המסך. כשרכבת מתקרבת, עִברי לנתיב אחר.</p><button type="button" className="ps-secondary ps-replay" onClick={()=>setIntroReplay(n=>n+1)}>▶ איך משחקים</button></div>}
   </>}
-  {tab==='records'&&<section className="ps-section ps-pages ps-records" aria-label="טבלת שיאים" data-shared={shared==='ok'?'1':shared==='local'?'0':''}>
+  {tab==='records'&&<section className="ps-section ps-pages ps-records" aria-label="טבלת שיאים" data-shared={shared==='ok'?'1':shared==='local'?'0':''} data-refreshed={refreshed}>
     <div className="ps-section-title"><h2>שיאים</h2><span>{shared==='ok'?'טבלה משותפת':'שיאים במכשיר הזה'}</span></div>
+    <div className="ps-records-refresh-row"><button type="button" className="ps-secondary ps-records-refresh" data-val="records-refresh" aria-label="רענון טבלת השיאים" aria-busy={refreshing} disabled={refreshing} onClick={()=>syncShared(true)}><span aria-hidden="true">↻</span> {refreshing?'מרענן…':'רענן'}</button>{shared==='local'&&<small className="ps-records-offline" role="status">הטבלה המשותפת לא זמינה כרגע — ננסה שוב ברענון הבא</small>}</div>
     <p className="ps-desc">שיאי היום מתאפסים כל חצות (לפי התאריך במכשיר). {shared==='ok'?'השיאים משותפים לכל מי שפותח את המשחק.':'אין חיבור לטבלה המשותפת — השיאים נשמרים במכשיר הזה ומתמזגים כשהיא זמינה.'}</p>
     <div className="ps-board" data-board="today">
      <div className="ps-board-head"><h3>שיאי היום</h3><span className="ps-board-date" data-date={todayKey}>{dateLabel(todayKey)}</span></div>
@@ -557,9 +589,9 @@ export function App(){
    {/* D32: five hair cuts, the same five for every girl, and each girl keeps her own pick. */}
    <div className="ps-hair" role="group" aria-label={`שיער של ${wardrobeGirl.name}`}><span className="ps-hair-title" aria-hidden="true">שיער</span>{hairStyles.map((h,i)=><button type="button" key={h.id} className="ps-hair-option" data-hair={h.id} data-hair-index={i} aria-pressed={hairIdx===i} onClick={()=>{setMessage('');write(p=>setHair(p,wardrobeGirl.id,i));}}>{h.label}</button>)}</div>
    <div className="ps-wardrobe"><div className="ps-mirror" aria-label={`סיבוב התלת-ממד של ${wardrobeGirl.name}`}
-    onPointerDown={e=>{dragRef.current={x:e.clientX,a:spinRef.current};e.currentTarget.setPointerCapture?.(e.pointerId);}}
+    onPointerDown={e=>{dragRef.current={x:e.clientX,a:spinRef.current};grabSpin();e.currentTarget.setPointerCapture?.(e.pointerId);}}
     onPointerMove={e=>{const d=dragRef.current;if(!d)return;spinRef.current=d.a+(e.clientX-d.x)*.013;}}
-    onPointerUp={()=>{dragRef.current=null;}} onPointerCancel={()=>{dragRef.current=null;}}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><Face src={wardrobeGirl.photo} name={wardrobeGirl.name} tint={wardrobeGirl.tint}/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairLook.label}</small></span></div><span className="ps-spin-hint">גררי לסובב ↻</span></div>
+    onPointerUp={letGoSpin} onPointerCancel={letGoSpin}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><Face src={wardrobeGirl.photo} name={wardrobeGirl.name} tint={wardrobeGirl.tint}/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairLook.label}</small></span></div><span className="ps-spin-hint" data-val="spin-hint">{spinAuto?'גררי לסובב ↻':'הסתובבות עצרה — ↻ ממשיכה'}</span><button type="button" className="ps-spin-resume" data-val="spin-resume" aria-label="חידוש הסיבוב האוטומטי" aria-pressed={spinAuto} disabled={spinAuto} onClick={resumeSpin}><span aria-hidden="true">↻</span></button></div>
    <div className="ps-looks"><div className="ps-look-cats" aria-label="סוג פריט">{selections.map(row=><button key={row.key} type="button" aria-pressed={lookCategory===row.key} onClick={()=>{setLookCategory(row.key);setPendingFit(null);setMessage('');}}>{row.key==='pants'?'מכנס':row.label}</button>)}</div>{selections.filter(row=>row.key===lookCategory).map(row=><fieldset key={row.key}><legend>{row.label}</legend><div>{row.items.map((item,i)=>{const owns=fitOwns(profile,row.key,i),price=garmentPrices[row.key][i],wearing=look[row.key]===i;return <button type="button" key={item} className="ps-garment-option" aria-pressed={wearing} disabled={!save.ready} onClick={()=>{setPendingFit(null);setMessage('');if(owns)write(p=>fit(p,wardrobeGirl.id,row.key,i));else if(profile.coins>=price)setPendingFit({kind:row.key,index:i});else setMessage(`צריך עוד ${fmt(price-profile.coins)} מטבעות בשביל ${item}.`);}}><Garment kind={row.key} index={i}/><span>{item}</span><small>{wearing?'✓ נלבש':owns?(price?'נקנה':'חינם'):`✦ ${fmt(price)} מטבעות`}</small></button>;})}</div></fieldset>)}</div></div>
 
    {pendingFit&&<div className="ps-purchase ps-fit-purchase" role="region" aria-label="אישור קנייה בארון"><p>לקנות ולהלביש {selections.find(x=>x.key===pendingFit.kind)?.items[pendingFit.index]} ב־{fmt(garmentPrices[pendingFit.kind][pendingFit.index])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{write(p=>fit(p,wardrobeGirl.id,pendingFit.kind,pendingFit.index,true));setPendingFit(null);setMessage('הפריט בארון כבר לבוש!');}}>לקנות ולהלביש</button><button type="button" className="ps-secondary" onClick={()=>setPendingFit(null)}>ביטול</button></div>}

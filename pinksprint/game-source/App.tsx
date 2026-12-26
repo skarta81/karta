@@ -72,6 +72,11 @@ export function App(){
   const stat=document.querySelector<HTMLElement>('.ps-run-stats .ps-gold');if(stat){stat.classList.remove('ps-pop');void stat.offsetWidth;stat.classList.add('ps-pop');setTimeout(()=>stat.classList.remove('ps-pop'),380);}
  };
  const [introReplay,setIntroReplay]=useState(0);
+ // First-run coaching: instead of opening the explainer video on its own, the first run teaches the three
+ // controls (switch lane, jump, duck) one at a time, each tip going away as soon as she does it.
+ const [onboarded,writeOnboarded,onboardSaved]=useLocalState('pink-sprint.onboarding.v1',false);
+ const [tip,setTip]=useState<''|'move'|'jump'|'duck'>('');
+ const tipRef=useRef({move:false,jump:false,duck:false,shown:'',done:false,lane0:0});
  const [stored,writeStored,save]=useLocalState<Profile>('pink-sprint.v1',starter);
  // Old saves can be missing fields (looks/scores for girls bought later); repair them on every read and write.
  const profile=useMemo(()=>normalizeProfile(stored),[stored]);
@@ -144,7 +149,7 @@ export function App(){
  const ended=useRef<Race|null>(null), fell=useRef(false);
  const g=getGirl(profile.runner), world=worlds[profile.world]||worlds[0], race=raceRef.current;
  const wardrobeGirl=getGirl(looksId||g.id), look=outfitFor(profile,wardrobeGirl.id);
- const hot=useRef({profile,mode});hot.current={profile,mode};
+ const hot=useRef({profile,mode,onboarded});hot.current={profile,mode,onboarded};
  // Asks the draw loop for one more frame. A still screen (home preview, pause, result) is not painted on
  // a loop at all: it is redrawn when something changes, i.e. when React renders (see the effect below).
  const wakeRef=useRef<()=>void>(()=>{});
@@ -204,7 +209,19 @@ export function App(){
     if(beat!==tickRef.current){if(beat>0&&beat<=3)sfx('tick');tickRef.current=beat;}
     if(prev!==r.coins){for(let k=0;k<7;k++)r.sparks.push({x:X(r.visualLane,foot),y:foot-23-height(r),vx:(Math.random()-.5)*108,vy:-20-Math.random()*52,life:.4});const got=r.pickups.splice(0);if(got.length)for(const p of got){flyCoin(p.lane,p.z,p.value,p.special);sfx('coin');}else{flyCoin(r.visualLane,RUNNER_Z);sfx('coin');}}
     if(r.status==='end')finish(r);
-    else if(now-refresh>68){setHud(hudOf(r));
+    else if(now-refresh>68){
+     // First-run coaching: one tip at a time, in order, each one gone the moment she does it.
+     if(!hot.current.onboarded&&r.stare<=0){
+      const t=tipRef.current;
+      // Watched on the race itself, so a swipe, the on-screen buttons and the keyboard all count.
+      if(r.lane!==t.lane0)t.move=true;
+      if(r.air>0)t.jump=true;
+      if(r.crouch>0)t.duck=true;
+      const want=!t.move?'move':!t.jump?'jump':!t.duck?'duck':'' as ''|'move'|'jump'|'duck';
+      if(want!==t.shown){t.shown=want;setTip(want);}
+      if(!want&&!t.done){t.done=true;if(onboardSaved.ready)writeOnboarded(true);}
+     }
+     setHud(hudOf(r));
      // Obstacle warnings in both cameras: the three lane chips show which lanes are taken, and the
      // call-out names what is coming and on which side of the screen it is.
      const window1=(i:any)=>i.z>.52&&i.z<(i.type==='train'?1.29:.985);
@@ -282,7 +299,7 @@ export function App(){
    if(document.fullscreenEnabled && gameStage.current?.requestFullscreen){void gameStage.current.requestFullscreen().catch(()=>{});}
   }
   // Same policewoman every run: she stares you down, then gives chase.
-  const r=makeRace(g.id,cop.id,profile.world);raceRef.current=r;fell.current=false;tierRef.current=0;nearRef.current=0;bumpRef.current=0;tickRef.current=0;setSpeedFlash(0);setHud(hudOf(r));banked.current=0;setContinued(false);setMode('running');
+  const r=makeRace(g.id,cop.id,profile.world);tipRef.current.lane0=r.lane;raceRef.current=r;fell.current=false;tierRef.current=0;nearRef.current=0;bumpRef.current=0;tickRef.current=0;setSpeedFlash(0);setHud(hudOf(r));banked.current=0;setContinued(false);setMode('running');
   requestAnimationFrame(()=>focusRef.current?.focus({preventScroll:true}));
  };
  const pause=useCallback(()=>{const r=raceRef.current;if(!r||r.status!=='running'||r.fall>0)return;r.status='pause';setMode('pause');},[]);
@@ -446,6 +463,7 @@ export function App(){
       {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עליית מהירות" data-tier={speedFlash}><span aria-hidden="true">⚡</span> מהירות! <b>×{speedFactor(speedFlash).toFixed(1)}</b></div>}
       {mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{(front?warnings:warnings.split('').reverse().join('')).split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
       {mode==='running'&&callout&&<div className="ps-callout" role="status" data-call={callout}><span aria-hidden="true">⚠</span> {callout}</div>}
+      {mode==='running'&&tip&&<div className="ps-coach" role="status" data-tip={tip}><span aria-hidden="true">{tip==='move'?'◀ ▶':tip==='jump'?'⬆':'⬇'}</span> {tip==='move'?'החליקי לצדדים או לחצי על החצים — ככה מחליפים מסלול':tip==='jump'?'לחצי על החץ למעלה או החליקי למעלה — ככה קופצים מעל מכשול':'לחצי על החץ למטה או החליקי למטה — ככה מתכופפים מתחת לקורה'}</div>}
       </div>
       <div className="ps-runfoot">
       <div className="ps-run-tools" dir="rtl">

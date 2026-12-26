@@ -332,3 +332,7 @@ dialog outside the top layer is laid out in the page flow, so pin it over the ga
 /* The spoken obstacle call that goes with the lane chips (both cameras). */
 .ps-callout{position:absolute;top:max(118px,calc(env(safe-area-inset-top) + 98px));left:0;right:0;margin:0 auto;width:max-content;max-width:calc(100% - 24px);padding:4px 11px;border-radius:100px;background:#41164de0;color:#fff3fb;border:1px solid #ffc4e78c;font:800 12.5px/1.25 Arial,sans-serif;letter-spacing:.01em;pointer-events:none;z-index:1;box-shadow:0 2px 9px #34142d38;text-align:center}
 .ps-callout span{color:#ffd35c}
+
+/* First-run coaching tip: one line above the controls, gone as soon as she does the move. */
+.ps-coach{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:14px;background:#fff1fbe6;border:1px solid #ffc4e7;color:#5c1a48;font:800 12.5px/1.3 Arial,sans-serif;box-shadow:0 4px 16px #4a124e33;pointer-events:none;z-index:3;text-align:center}
+.ps-coach span{font-size:15px;line-height:1;color:#c02b83}

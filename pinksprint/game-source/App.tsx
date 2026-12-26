@@ -29,6 +29,14 @@ const tickOf=(t:number)=>t>0?Math.min(10,Math.ceil(t)):0;
 const powerName=(m:number,c:number)=>[m>0?'magnet':'',c>0?'chili':''].filter(Boolean).join('+');
 /** Distance is shown in metres: 1 score unit is 1 m, written "1,234 מ׳". */
 const metres=(v:number)=>`${fmt(v)} מ׳`;
+/** A face chip: the photo when this build has one, and a coloured initial in her own tint when it does
+ *  not. A build without the private photos ships empty strings, and an <img src=""> would draw a
+ *  broken-image icon in the HUD; `onerror` covers a photo that fails to load as well. */
+function Face({src,name,tint}:{src:string;name:string;tint?:string}){
+ const [bad,setBad]=useState(!src);
+ if(src&&!bad)return <img src={src} alt="" onError={()=>setBad(true)}/>;
+ return <span className="ps-face-fallback" style={{'--face':tint||'#ff92d4'} as React.CSSProperties} aria-hidden="true">{Array.from(name)[0]||'✦'}</span>;
+}
 
 export function App(){
  // Sounds are fired from the real game events (pickup / crash / jump), not from DOM text changes.
@@ -325,7 +333,7 @@ export function App(){
    {([['track','⚡','מסלול'],['girls','★','דמויות'],['wardrobe','', 'ארון'],['records','♛','שיאים']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={()=>swapTab(id)} aria-pressed={id===tab}>{id==='wardrobe'?<svg className="ps-cabinet" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none"><rect x="3.5" y="3" width="17" height="16" rx="2.5" fill="#f6c2e1" stroke="currentColor" strokeWidth="1.7"/><path d="M12 3v16m-6.5 0v2m13-2v2M9.5 10v3m5-3v3" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"/></svg>:<span aria-hidden="true">{icon}</span>}{label}</button>)}
   </nav>;
  return <FileCard lang="he" dir="rtl"><div className="ps-app">
-  <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>{assetsRef.current++;setLoaded(n=>n+1);}}/>)}</div>
+  <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].filter(([,src])=>!!src).map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>{assetsRef.current++;setLoaded(n=>n+1);}}/>)}</div>
   <Intro replay={introReplay}/>
   <header className="ps-header">
    <div className="ps-brand"><div className="ps-mini"><i/> מועדון הריצה <i/></div><h1>ספרינט<span> ורוד</span><sup>✦</sup></h1></div>
@@ -337,7 +345,7 @@ export function App(){
     <canvas ref={canvas} className="ps-home-art" width={424} height={628} aria-label="תצוגה מקדימה של המסלול"/>
     <canvas ref={setHomeGL} className="ps-scene3d ps-scene-home" width={424} height={628} aria-hidden="true"/>
     {nav()}
-    <div className="ps-overlayhead"><span className="ps-zone" dir="ltr"><span>✦</span> {world.tag}</span><div className="ps-player" title={g.name}><img src={g.photo} alt=""/>{g.name}</div></div>
+    <div className="ps-overlayhead"><span className="ps-zone" dir="ltr"><span>✦</span> {world.tag}</span><div className="ps-player" title={g.name}><Face src={g.photo} name={g.name} tint={g.tint}/>{g.name}</div></div>
     <div className="ps-home-menu">    <div className="ps-launch"><button ref={startRef} className="ps-primary" type="button" disabled={!save.ready} onClick={play}>יאללה, לרוץ! <span aria-hidden="true">⚡</span></button></div>
     <button type="button" className="ps-secondary ps-records-link" data-nav="records-home" onClick={()=>swapTab('records')}>♛ טבלת שיאים</button>
     <section className="ps-section" aria-label="בחירת עולם"><div className="ps-section-title"><h2>לאן רצות?</h2><span>{worlds.length} עולמות</span></div>
@@ -365,8 +373,8 @@ export function App(){
       </div>
       <div className="ps-runfoot">
       <div className="ps-run-tools" dir="rtl">
-      <div className="ps-race-cast" dir="rtl" aria-label="הדמויות בריצה"><div className="ps-cast-runner" data-active-runner={race.runner}><img src={getGirl(race.runner).photo} alt=""/><span><b>{getGirl(race.runner).name}</b><small>את רצה</small></span></div>
-      <div className="ps-chase" data-chaser={race.chaser} data-runner={race.runner}><img src={castPhoto(race.chaser)} alt=""/><span><b>{castFor(race.chaser).name}</b><small>{race.stare>0?'מסתכלת עלייך':'רודפת!'}</small></span></div></div>
+      <div className="ps-race-cast" dir="rtl" aria-label="הדמויות בריצה"><div className="ps-cast-runner" data-active-runner={race.runner}><Face src={getGirl(race.runner).photo} name={getGirl(race.runner).name} tint={getGirl(race.runner).tint}/><span><b>{getGirl(race.runner).name}</b><small>את רצה</small></span></div>
+      <div className="ps-chase" data-chaser={race.chaser} data-runner={race.runner}><Face src={castPhoto(race.chaser)} name={castFor(race.chaser).name} tint={castFor(race.chaser).tint}/><span><b>{castFor(race.chaser).name}</b><small>{race.stare>0?'מסתכלת עלייך':'רודפת!'}</small></span></div></div>
        <button className="ps-view-toggle" type="button" aria-label={front?'מצלמה מאחור':'מצלמה מקדימה'} aria-pressed={front} onClick={toggleView} disabled={mode!=='running'}><span aria-hidden="true">◉</span> {front?'מאחור':'מקדימה'}</button>
        <button className="ps-pause" type="button" ref={focusRef} onClick={pause} disabled={mode!=='running'} aria-label="השהיה">Ⅱ</button>
       </div>
@@ -421,7 +429,7 @@ export function App(){
     <div className="ps-girls">{girls.map(k=>{const owned=profile.owned.includes(k.id),active=k.id===g.id;
      return <article className={'ps-girl'+(active?' ps-picked':'')+(k.id==='shaked'?' ps-legend':'')} key={k.id} style={{'--girl':k.tint} as React.CSSProperties} data-girl={k.id} data-buyable={owned?'0':'1'}
       onClick={e=>{if(!save.ready||active)return;if((e.target as HTMLElement).closest('button'))return;choose(k);}}>
-      <div className="ps-portrait"><img src={k.photo} alt={k.name}/>{k.id==='shaked'&&<span className="ps-badge">✦ אגדית</span>}{active&&<span className="ps-badge">✓ נבחרה</span>}</div>
+      <div className="ps-portrait"><Face src={k.photo} name={k.name} tint={k.tint}/>{k.id==='shaked'&&<span className="ps-badge">✦ אגדית</span>}{active&&<span className="ps-badge">✓ נבחרה</span>}</div>
       <div className="ps-girl-info"><h3>{k.name}</h3><small data-val="best">שיא מרחק: <b>{fmt(profile.scores[k.id])}</b></small>
       <button type="button" disabled={!save.ready||active} onClick={e=>{e.stopPropagation();choose(k);}} aria-label={owned?`לבחור את ${k.name}`:`פתיחת ${k.name} ב-${k.price} מטבעות`}>{active?'רצה עכשיו':owned?'לבחור':<><span className="ps-inlinecoin">{nums}</span> {fmt(k.price)}</>}</button></div>
      </article>;
@@ -434,7 +442,7 @@ export function App(){
    <div className="ps-wardrobe"><div className="ps-mirror" aria-label={`סיבוב התלת-ממד של ${wardrobeGirl.name}`}
     onPointerDown={e=>{dragRef.current={x:e.clientX,a:spinRef.current};e.currentTarget.setPointerCapture?.(e.pointerId);}}
     onPointerMove={e=>{const d=dragRef.current;if(!d)return;spinRef.current=d.a+(e.clientX-d.x)*.013;}}
-    onPointerUp={()=>{dragRef.current=null;}} onPointerCancel={()=>{dragRef.current=null;}}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><img src={wardrobeGirl.photo} alt=""/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairTraits[wardrobeGirl.id].label}</small></span></div><span className="ps-spin-hint">גררי לסובב ↻</span></div>
+    onPointerUp={()=>{dragRef.current=null;}} onPointerCancel={()=>{dragRef.current=null;}}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><Face src={wardrobeGirl.photo} name={wardrobeGirl.name} tint={wardrobeGirl.tint}/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairTraits[wardrobeGirl.id].label}</small></span></div><span className="ps-spin-hint">גררי לסובב ↻</span></div>
    <div className="ps-looks"><div className="ps-look-cats" aria-label="סוג פריט">{selections.map(row=><button key={row.key} type="button" aria-pressed={lookCategory===row.key} onClick={()=>{setLookCategory(row.key);setPendingFit(null);setMessage('');}}>{row.key==='pants'?'מכנס':row.label}</button>)}</div>{selections.filter(row=>row.key===lookCategory).map(row=><fieldset key={row.key}><legend>{row.label}</legend><div>{row.items.map((item,i)=>{const owns=fitOwns(profile,row.key,i),price=garmentPrices[row.key][i],wearing=look[row.key]===i;return <button type="button" key={item} className="ps-garment-option" aria-pressed={wearing} disabled={!save.ready} onClick={()=>{setPendingFit(null);setMessage('');if(owns)write(p=>fit(p,wardrobeGirl.id,row.key,i));else if(profile.coins>=price)setPendingFit({kind:row.key,index:i});else setMessage(`צריך עוד ${fmt(price-profile.coins)} מטבעות בשביל ${item}.`);}}><Garment kind={row.key} index={i}/><span>{item}</span><small>{wearing?'✓ נלבש':owns?(price?'נקנה':'חינם'):`✦ ${fmt(price)} מטבעות`}</small></button>;})}</div></fieldset>)}</div></div>
 
    {pendingFit&&<div className="ps-purchase ps-fit-purchase" role="region" aria-label="אישור קנייה בארון"><p>לקנות ולהלביש {selections.find(x=>x.key===pendingFit.kind)?.items[pendingFit.index]} ב־{fmt(garmentPrices[pendingFit.kind][pendingFit.index])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{write(p=>fit(p,wardrobeGirl.id,pendingFit.kind,pendingFit.index,true));setPendingFit(null);setMessage('הפריט בארון כבר לבוש!');}}>לקנות ולהלביש</button><button type="button" className="ps-secondary" onClick={()=>setPendingFit(null)}>ביטול</button></div>}
@@ -450,7 +458,7 @@ export function App(){
    <div className="ps-bought-card">
     <span className="ps-bought-glow" aria-hidden="true"/>
     <i className="ps-bought-table" aria-hidden="true"/>
-    <img className="ps-bought-photo" src={bought.photo} alt=""/>
+    <Face src={bought.photo} name={bought.name} tint={bought.tint}/>
     {Array.from({length:11},(_,i)=><span key={i} className="ps-bought-spark" style={{'--i':i} as React.CSSProperties} aria-hidden="true">✦</span>)}
     <strong className="ps-bought-stamp">נרכש!</strong>
    </div>

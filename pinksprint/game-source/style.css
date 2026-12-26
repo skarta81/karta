@@ -316,3 +316,11 @@
 .ps-admin-rec-edit .ps-admin-row{gap:6px}
 .ps-admin-rec-edit .ps-primary,.ps-admin-rec-edit .ps-secondary,.ps-admin-rec-cut .ps-primary,.ps-admin-rec-cut .ps-secondary{flex:1;width:auto}
 .ps-admin-rec-num::-webkit-outer-spin-button,.ps-admin-rec-num::-webkit-inner-spin-button{opacity:.55}
+
+/* A face chip without a photo (a build that ships no private images): her initial in her tint, never
+a broken <img>. Sized to match the photo it replaces in each chip it appears in. */
+.ps-face-fallback{display:grid;place-items:center;flex:none;aspect-ratio:1;width:21px;border-radius:50%;border:1px solid #fabce8;background:var(--face,#ff92d4);color:#fff;font:900 12px/1 Arial,sans-serif;text-shadow:0 1px 2px #6b2a4a55}
+.ps-race-cast .ps-face-fallback{width:41px;height:41px;border-radius:7px;font-size:20px;border:1px solid #ffe7f2bd}
+.ps-portrait .ps-face-fallback{width:min(69%,98px);font-size:38px;border:3px solid #fff7f9;box-shadow:0 3px 8px #6f305640}
+.ps-fitting-id .ps-face-fallback{width:27px;height:27px;font-size:14px;border:0}
+.ps-bought-card .ps-face-fallback{width:124px;height:124px;font-size:56px;border:4px solid #ffe9a6;box-shadow:0 8px 26px #6d3a0866}

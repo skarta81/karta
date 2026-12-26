@@ -1,6 +1,7 @@
 import * as T from './vendor/three.js';
 import {outfitFor,runTraits,skyPhotos,type Profile} from './data';
-import {makeRaceHuman,moveRaceHuman,disposeRaceHuman} from './wardrobe3d';
+import {makeRaceHuman,moveRaceHuman,disposeRaceHuman,strollHuman,setLowPoly} from './wardrobe3d';
+import {worldWalkers} from './npcs';
 import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,MAX_TIER,type Race} from './engine';
 import {parisGuest} from './parisGuests';
 import {DEBUG,dbg} from './debug';
@@ -35,7 +36,41 @@ const heroMat=(color:any,roughness=.3,metalness=0,clearcoat=.6,ccRough=.12)=>{
  const o:any={color,roughness,metalness};
  return PBR?new T.MeshPhysicalMaterial({...o,clearcoat,clearcoatRoughness:ccRough}):new T.MeshStandardMaterial(o);
 };
-function batch(parent:any){const groups=new Map<any,any[]>();for(const o of parent.children.slice()){if(o.geometry!==gbox||Array.isArray(o.material))continue;if(!groups.has(o.material))groups.set(o.material,[]);groups.get(o.material)!.push(o);}for(const [m,items] of groups){if(items.length<4)continue;const merged=new T.InstancedMesh(gbox,m,items.length);items.forEach((o,i)=>{o.updateMatrix();merged.setMatrixAt(i,o.matrix);parent.remove(o);});merged.computeBoundingSphere();if(items.some((o:any)=>o.castShadow))merged.castShadow=true;if(items.some((o:any)=>o.receiveShadow))merged.receiveShadow=true;parent.add(merged);}}
+/** Draw-call economy: every world prop is built out of boxes, spheres, rods, discs, rings and capsules
+ *  that share a handful of materials, so identical pieces are merged into one InstancedMesh per
+ *  geometry+material pair. The walk goes into the prop groups too (a shelf, a palm, a hut, a candy
+ *  pile), which is where the pieces actually live — merging the chunk's direct children only left
+ *  every shelf board and every palm frond as its own draw call. */
+let MERGEABLE:Set<any>|null=null;
+function batch(parent:any){
+ const mergeable=MERGEABLE,groups=new Map<string,{g:any;m:any;items:any[]}>();
+ const walk=(node:any)=>{
+  for(const o of node.children.slice()){
+   if(o.isInstancedMesh)continue;
+   if(o.isMesh&&!Array.isArray(o.material)&&mergeable?.has(o.geometry)&&o.material.transparent!==true){
+    const key=o.geometry.uuid+'|'+o.material.uuid;
+    let e=groups.get(key);if(!e){e={g:o.geometry,m:o.material,items:[]};groups.set(key,e);}
+    e.items.push(o);
+   }else if(o.children&&o.children.length)walk(o);
+  }
+ };
+ walk(parent);
+ for(const {g,m,items} of groups.values()){
+  if(items.length<2)continue;
+  const merged=new T.InstancedMesh(g,m,items.length);
+  let cast=false,recv=false;
+  items.forEach((o:any,i:number)=>{
+   const rel=new T.Matrix4();let n:any=o;
+   while(n&&n!==parent){n.updateMatrix();rel.premultiply(n.matrix);n=n.parent;}
+   merged.setMatrixAt(i,rel);
+   if(o.castShadow)cast=true;if(o.receiveShadow)recv=true;
+   o.parent.remove(o);
+  });
+  merged.castShadow=cast;merged.receiveShadow=recv;
+  if(merged.computeBoundingSphere)merged.computeBoundingSphere();
+  parent.add(merged);
+ }
+}
 const soft=(c:any)=>new T.MeshBasicMaterial({color:c});
 function mesh(parent:any,g:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.scale.set(a,b,c);parent.add(o);return o;}
 function box(parent:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number){return mesh(parent,gbox,m,x,y,z,a,b,c);}
@@ -384,6 +419,7 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
  const storeCream=mat(0xf8ecd4,.72),shelfRed=mat(0xd92f30,.48,.06),storeSteel=mat(0xb9c6d4,.34,.5),tag=soft(0xffd34a),tile=mat(0xf3e3c4,.74,.04);
  const sand=mat(0xe9d29c,.86),thatch=mat(0xe8c86a,.8),bamboo=mat(0xc79a5e,.78),wood=mat(0x8a5a34,.72),leafy=mat(0x1f9d6a,.66),leafy2=mat(0x2fbe80,.64),flame=soft(0xff8a2b),flameMid=soft(0xffb84d),flameCore=soft(0xffe073),sea=mat(0x3cc6ce,.22,.18);
  const ringGeo=new T.TorusGeometry(1,.055,9,30),sweetGeo=new T.TorusGeometry(1,.16,10,30),gumGeo=new T.CapsuleGeometry(1,.55,4,12);
+ MERGEABLE=new Set([gbox,sphere,rod,disc,ringGeo,sweetGeo,gumGeo]);
  // Paris, the supermarket and the island build their sides out of their own materials rather than the
  // shared `wall`, so those get the world's surface too (brick / store tiles / bamboo slats).
  if(w===4){const s4=worldSurface(4,'wall');s4.map.repeat.set(3,3);s4.rough.repeat.set(3,3);parisWall.map=s4.map;parisWall.roughnessMap=s4.rough;parisWall.roughness=.82;parisWall.envMapIntensity=.3;}
@@ -393,6 +429,22 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
  const round=(o:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number,thick=false)=>mesh(o,thick?sweetGeo:ringGeo,m,x,y,z,a,b,c);
  const cld=(o:any,x:number,y:number,z:number,s:number,secondary=false)=>{const m=secondary?ice:snow;for(let j=0;j<5;j++){const a=(j-2)*.67;bulb(o,m,x+a*s,y+s*(.35+Math.cos(j*2.1)*.20),z,s*(.67+random(j)*.19),s*(.26+random(j+22)*.25),s*.68);}};
  const aoGeo=new T.PlaneGeometry(1.30,15),aoMat=new T.MeshBasicMaterial({map:aoTex,transparent:true,depthWrite:false,opacity:.92});
+ // D31: the sparkle/smoke vocabulary the worlds are dressed with. One InstancedMesh of tiny beads per
+ // chunk (a single draw call) carries the glitter of the candy and make-up worlds, the cocoa steam of
+ // the chocolate factory, the chimney smoke of Paris and the fireflies of the island; the material is
+ // shared and its opacity is pulsed once a frame in render3D, so all the glitter twinkles together.
+ const beadGeo=new T.SphereGeometry(1,6,4);
+ const sparkleMat=new T.MeshBasicMaterial({color:0xfff6d2,transparent:true,opacity:.85,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
+ const sparklePink=new T.MeshBasicMaterial({color:0xffc2ee,transparent:true,opacity:.85,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
+ const snowMat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.72,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
+ const smokeMat=new T.MeshBasicMaterial({color:0xf6e7d6,transparent:true,opacity:.26,depthWrite:false,toneMapped:false,fog:false});
+ const fireMat=new T.MeshBasicMaterial({color:0xffe07a,transparent:true,opacity:.55,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
+ const twinkle:any[]=[[sparkleMat,.78,.34,2.6,0],[sparklePink,.80,.30,3.1,1.7],[snowMat,.70,.28,1.9,3.4],[smokeMat,.30,.10,1.1,0.6],[fireMat,.62,.34,3.6,2.2]];
+ /** n beads of one shared material in a chunk: [x,y,z,radius] each — one draw call for the whole lot. */
+ const beads=(parent:any,m:any,n:number,at:(i:number)=>number[])=>{const im=new T.InstancedMesh(beadGeo,m,n),mtx=new T.Matrix4(),v=new T.Vector3(),sc=new T.Vector3(),q=new T.Quaternion();
+  for(let i=0;i<n;i++){const [x,y,z,s2]=at(i);v.set(x,y,z);sc.set(s2,s2,s2);mtx.compose(v,q,sc);im.setMatrixAt(i,mtx);}
+  im.frustumCulled=false;parent.add(im);return im;
+ };
  for(let k=0;k<8;k++){
   const ch=group(sc);chunks.push(ch);const edge=[stripe,bronze,hotPink,ice,zinc,tag,leafy][w],track=[bubble,hazel,navy,blue,zinc,tile,thatch][w];
   rect(ch,themeRoad,0,-.17,-7.5,w===3?7.35:8.65,.26,15);
@@ -410,6 +462,19 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
       const z=-2.7-5*n, x=side*(5.0+(n%2)*1.1),s=[1.15,1.57,.95][(k+n)%3],y=2.05+random(k*11+n)*1.85;
       const color=[bubble,mint,berry,lemon][(k+n+(side<0?1:0))%4];
       bulb(ch,[mint,bubble,berry][(k+n)%3],side*8.8,.08,z,2.5,1.18+random(k+n)*1.15,2.87);
+      if(n===1){
+       // D31: a giant spiral lollipop on a striped pole behind the front row, and a balloon drifting over it.
+       const big=group(ch,side*(11.4+random(k+n)*1.6),0,z-1.2);
+       tube(big,snow,0,2.9,0,.19,5.8);
+       for(let st=0;st<6;st++)tube(big,[hotPink,lemon][st%2],0,.9+st*.85,0,.20,.16);
+       const lolly=mesh(big,disc,[bubble,mint,berry,lemon][(k+n)%4],0,6.55,0,1.62,.40,1.62);lolly.rotation.x=Math.PI*.5;
+       for(let r2=1;r2<=3;r2++)round(big,snow,0,6.55,.19,1.62*r2*.30,1.62*r2*.30,.95);
+       for(let b2=0;b2<7;b2++){const a2=b2*.9;const sl=rect(big,snow,Math.sin(a2)*1.28,6.55+Math.cos(a2)*1.28,.18,.26,.52,.16);sl.rotation.z=-a2+.40;}
+       const by=7.6+random(k*5+n)*1.7;
+       bulb(ch,[bubble,lemon,berry,mint][(k+n+1)%4],side*(9.2+random(k+n*3)*1.5),by,z+1.1,1.05,1.22,1.05);
+       bulb(ch,stripe,side*(9.2+random(k+n*3)*1.5),by+1.16,z+1.1,.30,.22,.30);
+       tube(ch,stripe,side*(9.2+random(k+n*3)*1.5),by-2.0,z+1.1,.03,1.9);
+      }
       if(n%2===0){
        tube(ch,snow,x,y*.45,z,.12,y*1.05);const sweet=group(ch,x,y,z);sweet.rotation.set(.1,side*-.17,side*.1);
        const disk=mesh(sweet,disc,color,0,0,0,s,.31,s);disk.rotation.x=Math.PI*.5;
@@ -432,6 +497,17 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
       rect(ch,furnace,side*9.21,1.86,z,.08,2.22,.58);rect(ch,bronze,side*8.92,2.99,z,.55,.16,1.0);
       tube(ch,bronze,side*8.63,2.94,z-1.38,.132,5.9);
      }
+     // D31: tall copper vats with a glossy chocolate surface, lit portholes and a moulded-bars conveyor.
+     for(let n=0;n<2;n++){
+      const vx=side*(10.3+random(k*3+n+side)*1.3),vz=-3.2-7.4*n;
+      tube(ch,bronze,vx,4.1,vz,1.02,8.2);
+      tube(ch,dark,vx,8.28,vz,1.16,.30);
+      bulb(ch,hazel,vx,8.30,vz,.94,.26,.94);
+      for(let q2=0;q2<3;q2++)bulb(ch,furnace,vx-side*.92,2.3+q2*1.55,vz,.17,.30,.30);
+      rect(ch,bronze,vx,1.02,vz,2.4,.22,2.4);
+      rect(ch,dark,vx-side*1.42,1.15,vz,2.6,.14,.62);
+      for(let b3=0;b3<4;b3++)rect(ch,[hazel,cocoa][b3%2],vx-side*1.42,.35+.42*b3,vz,.34,.34,.52);
+     }
      const p1=tube(ch,bronze,side*7.05,3.88,-7.5,.31,15);p1.rotation.x=Math.PI/2;
      const p2=tube(ch,dark,side*6.91,4.59,-7.5,.39,15);p2.rotation.x=Math.PI/2;
      for(let n=0;n<3;n++){const q=tube(ch,bronze,side*7.05,3.88,-3-5*n,.41,.35);q.rotation.x=Math.PI/2;}
@@ -446,6 +522,16 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
      for(let j=0;j<5;j++)bulb(m,warm,(j-2)*.49,4.12,-.07,.08);
      for(let j=0;j<3;j++){const matl=[hotPink,bubble,berry][j];tube(m,chrome,(j-1)*.57,1.29,.25,.13,.29);tube(m,matl,(j-1)*.57,1.53,.25,.092,.28);}
      const make=group(ch,side*5.02,0,-1.8);make.scale.setScalar(1.79);model(make,2,p,gold,cyan);make.rotation.y=side*-.38;
+     // D31: giant lipsticks and a neon halo behind the vanity mirrors.
+     for(let n=0;n<2;n++){
+      const lx=side*(9.2+random(k*5+n+side)*1.3),lz=-3.4-7.2*n;
+      tube(ch,chrome,lx,2.2,lz,.80,4.4);
+      tube(ch,hotPink,lx,4.90,lz,.58,1.25);
+      const lip=mesh(ch,disc,hotPink,lx,5.70,lz,.58,.34,.58);
+      bulb(ch,cyan,lx,6.02,lz,.30,.24,.30);
+      const halo2=round(ch,cyan,lx,4.30,lz,1.08,1.08,1);halo2.rotation.x=Math.PI/2;
+      const halo3=round(ch,berry,lx,4.30,lz,.78,.78,1);halo3.rotation.x=Math.PI/2;
+     }
      rect(ch,hotPink,side*9.055,2.02,-7.5,.061,.062,15);rect(ch,cyan,side*9.055,5.64,-7.5,.061,.064,15);
      break;}
     case 4:{
@@ -467,6 +553,21 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
       const chimX=(n%2?.48:-.49);rect(roof,brickRed,chimX,1.08,-1.72,.39,.86,.49);rect(roof,limestone,chimX,1.54,-1.72,.49,.11,.60);
       for(let j=0;j<3;j++)rect(roof,slate,side*-2.41,-1.3,-1.5+j*1.5,.055,.18,.97);
       if(n===1){const lamp=group(ch,side*4.31,0,z);tube(lamp,iron,0,1.22,0,.047,2.44);tube(lamp,iron,0,.14,0,.113,.27);bulb(lamp,cafe,0,2.52,0,.119,.16,.116);bulb(lamp,iron,0,2.65,0,.145,.072,.145);}
+     }
+     // D31: a second ring of taller Haussmann blocks with lit windows, a string of café lights over
+     // the gap and a chimney plume.
+     for(let n=0;n<2;n++){
+      const bx=side*(12.6+random(k+side)*2.0),bz=-3.4-7.4*n,bk=group(ch,bx,0,bz);
+      rect(bk,(n+k)%2?parisWall:cream,0,3.5,0,4.8,7.0,5.4);
+      rect(bk,slate,0,7.05,0,5.1,.40,5.7);
+      rect(bk,zinc,0,7.34,0,.18,.18,5.8);
+      for(let j=0;j<3;j++)for(let r3=0;r3<3;r3++)rect(bk,(j+r3)%2?cafe:glass,-side*2.42,.8+r3*2.1,-1.7+j*1.7,.06,1.0,.80);
+      rect(bk,brickRed,side*.9,7.9,-1.2,.5,1.1,.5);
+     }
+     for(let n=0;n<2;n++){
+      const gz=-1.4-7.2*n;
+      tube(ch,iron,side*4.42,3.32,gz+2.2,.045,1.2);
+      for(let j=0;j<5;j++)bulb(ch,cafe,side*(4.62+j*1.5),3.62-Math.sin(j*.9)*.24,gz+2.2,.11,.13,.11);
      }
      if(k%2===0){const marker=group(ch,side*4.62,1.08,-8.4);marker.rotation.y=side*.42;marker.scale.setScalar(.64);model(marker,4,p,gold,warm);}
      break;}
@@ -494,6 +595,19 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
        rect(cart,storeSteel,0,.85,0,1.0,.62,.78);rect(cart,shelfRed,0,1.2,0,1.06,.08,.84);
        for(const sx of [-1,1])for(const sz of [-1,1])bulb(cart,dark,sx*.4,.14,sz*.3,.13,.13,.10);}
      }
+     // D31: hanging sale banners with a price stripe, and a lit freezer chest against the wall.
+     for(let n=0;n<2;n++){
+      const z2=-3.2-7.0*n,bx2=side*6.05;
+      rect(ch,shelfRed,bx2,4.62,z2,.12,1.10,3.2);
+      rect(ch,snow,bx2-side*.07,4.62,z2,.06,.70,2.78);
+      rect(ch,tag,bx2-side*.09,4.94,z2,.05,.26,1.6);
+      for(const zz2 of [-1.35,1.35])tube(ch,storeSteel,bx2,5.62,z2+zz2,.03,.92);
+      const frz=group(ch,side*(11.4+random(k+n+side)*1.3),0,z2-.6);
+      rect(frz,storeCream,0,1.55,0,2.3,3.1,1.7);
+      rect(frz,glass,0,1.80,-side*.86,2.0,1.75,.06);
+      rect(frz,cyan,0,1.80,-side*.90,1.78,1.5,.03);
+      rect(frz,storeSteel,0,1.80,-side*.92,2.2,.12,.04);
+     }
      break;}
     case 6:{
      // Jungle shore: shallow turquoise water beside the track, a sand bank with palms and huts, torches.
@@ -518,7 +632,6 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
        rect(hut,dark,-side*1.47,1.8,0,.08,1.3,1.0);            // the doorway
        for(const wz of [-1.0,1.0])rect(hut,dark,-side*1.45,2.0,wz,.07,.52,.56);   // two dark windows
        for(const wz of [-1.36,1.32])rect(hut,wood,-side*1.45,1.7,wz,.09,1.3,.09);  // door posts
-       batch(hut);
       }else{
        // A coconut palm: a leaning trunk with a crown of eight fronds, each ending in a drooping tip.
        const palm=group(ch,x,-.05,z);
@@ -528,13 +641,28 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
         const fr=rect(palm,f%2?leafy:leafy2,kx,ky,0,2.5,.10,.76);fr.rotation.set(0,a,-tilt);fr.translateX(1.25);
         const tip=rect(palm,f%2?leafy2:leafy,kx,ky,0,1.5,.085,.58);tip.rotation.set(0,a,-tilt-.52);tip.translateX(2.12);}
        bulb(palm,wood,kx+side*.22,ky-.34,0,.30,.28,.30);
-       batch(palm);
       }
       // A festival torch: a bamboo pole with a bound straw head and a tall glowing flame.
       const tx=side*(6.35+random(k+n*3)*.2);
       tube(ch,wood,tx,1.34,z,.085,2.68);
       rect(ch,thatch,tx,2.60,z,.36,.22,.36);
       bulb(ch,flame,tx,2.88,z,.26,.39,.26);bulb(ch,flameMid,tx,2.99,z,.17,.27,.17);bulb(ch,flameCore,tx,3.07,z,.10,.18,.10);
+     }
+     // D31: a second row of palms and bushes on the shoreline, and a beach parasol on the sand.
+     for(let n=0;n<2;n++){
+      const pz=-3.0-7.2*n,px=side*(12.0+random(k*3+n+side)*1.8),pl=group(ch,px,-.06,pz);
+      const tr2=rect(pl,wood,0,3.5,0,.26,7.0,.26);tr2.rotation.z=side*.15;
+      const kx2=-side*.38,ky2=6.88;
+      for(let f2=0;f2<7;f2++){const a3=f2/7*Math.PI*2,tl2=.34+(f2%2)*.17;
+       const fr2=rect(pl,f2%2?leafy:leafy2,kx2,ky2,0,2.9,.10,.82);fr2.rotation.set(0,a3,-tl2);fr2.translateX(1.45);
+       const tp2=rect(pl,f2%2?leafy2:leafy,kx2,ky2,0,1.7,.09,.62);tp2.rotation.set(0,a3,-tl2-.55);tp2.translateX(2.45);}
+      bulb(pl,wood,kx2+side*.24,ky2-.36,0,.30,.28,.30);
+      bulb(ch,leafy,side*(5.95+random(k+n)*.9),-.24,pz+2.2,1.15,.66,1.45);
+      bulb(ch,leafy2,side*(6.95+random(k+n*3)*.8),-.26,pz-2.6,.86,.52,1.10);
+      const um=group(ch,side*(5.4+random(k+n*5)*.7),.0,pz+4.1);um.rotation.z=side*.12;
+      tube(um,wood,0,1.15,0,.05,2.3);
+      for(let j=0;j<6;j++){const a4=j/6*Math.PI*2;const seg=rect(um,j%2?hotPink:stripe,Math.cos(a4)*.62,2.36,Math.sin(a4)*.62,1.35,.10,.92);seg.rotation.y=-a4;seg.rotation.z=.2;}
+      bulb(um,lemon,0,2.62,0,.16);
      }
      break;}
     default:{
@@ -553,8 +681,31 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
        }
       }
      }
+     // D31: a pale moon, floating spotlights and glittering ice platforms in the far row.
+     if(k%2===0){
+      const mx=side*(13.4+random(k+side)*2.0),my=9.2+random(k*3)*2.6;
+      bulb(ch,halo,mx,my,-9.0,2.15,2.15,2.15);
+      bulb(ch,snow,mx,my,-9.0,1.55,1.55,1.55);
+     }
+     for(let n=0;n<2;n++){
+      const sx2=side*(11.2+random(k+n+side)*1.8),sz2=-2.8-7.6*n;
+      tube(ch,navy,sx2,3.6,sz2,.10,7.2);
+      rect(ch,navy,sx2,7.24,sz2,1.6,.42,1.0);
+      bulb(ch,halo,sx2-side*.42,6.94,sz2,.36,.36,.36);
+      rect(ch,ice,sx2-side*1.25,1.15,sz2,2.1,.24,2.1);
+      rect(ch,plank,sx2-side*1.25,1.34,sz2,1.7,.08,1.7);
+     }
      break;}
    }
+   // D31: the world's own air: glitter for the candy/make-up aisles, cocoa steam for the chocolate
+   // factory, ice glitter for the sky studio, chimney smoke for Paris, fireflies over the island.
+   if(w===0)beads(ch,sparkleMat,16,i=>[side*(4.5+random(k*3+i+side)*8.0),1.1+random(k+i*3)*5.8,-1.0-random(k*5+i*3+side)*13.6,.10+random(i*7+k)*.14]);
+   else if(w===1)beads(ch,smokeMat,12,i=>[side*(9.6+random(k+i+side)*3.4),4.9+random(k*3+i)*4.2,-1.5-random(k*7+i*2+side)*12.4,.55+random(i*5+k)*.8]);
+   else if(w===2)beads(ch,sparklePink,18,i=>[side*(4.4+random(k*9+i+side)*6.6),1.2+random(k*3+i*5)*5.6,-1.0-random(k*3+i*9+side)*13.4,.09+random(i*11+k)*.13]);
+   else if(w===3)beads(ch,snowMat,14,i=>[side*(5.0+random(k*3+i*2+side)*8.4),2.2+random(k+i*11)*6.4,-1.0-random(k*7+i*5+side)*13.4,.11+random(i*3+k)*.15]);
+   else if(w===4)beads(ch,smokeMat,12,i=>[side*(8.4+random(k+i*3+side)*3.6),4.5+random(k*5+i)*3.4,-1.5-random(k*11+i*2+side)*12.4,.45+random(i*7+k)*.7]);
+   else if(w===5)beads(ch,sparkleMat,12,i=>[side*(4.9+random(k*5+i+side)*7.2),4.4+random(k+i*7)*2.2,-1.0-random(k*3+i*3+side)*13.6,.08+random(i*5+k)*.10]);
+   else beads(ch,fireMat,14,i=>[side*(4.9+random(k*7+i+side)*7.6),.9+random(k+i*5)*4.2,-1.0-random(k*9+i*7+side)*13.6,.09+random(i*9+k)*.13]);
   }
   for(let lane=-1;lane<=1;lane++){
    const x=lane*2.55;
@@ -747,11 +898,22 @@ const golden=Array.from({length:6},()=>{const a=group(sc),s=1.62;
  // drawn only while the pace is high.
  const lineMat=new T.MeshBasicMaterial({color:0xfff3d0,transparent:true,opacity:.4,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
  const lines=new T.InstancedMesh(gbox,lineMat,20);lines.frustumCulled=false;lines.visible=false;sc.add(lines);
- out.dataset.trainRoof=JSON.stringify(roof);
+ // D30: the decorative walkers of this world ("החיפושית המופלאה" and "הישרדות" only). Each one is a
+// full character on the same rig as the runner, walking on her own path beside the lanes. They are
+// pure scenery: the engine knows nothing about them, so they never collide with the runner, block a
+// lane or end a run.
+setLowPoly(true);
+const walkers=(worldWalkers[w]||[]).map(k=>{
+ const h=makeRaceHuman(sc,k.girl,k.look,false,undefined);
+ h.root.visible=false;h.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});
+ return {h,k};
+});
+setLowPoly(false);
+out.dataset.trainRoof=JSON.stringify(roof);
  out.dataset.quality=quality().tier;
- return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,shadowTex:shadowMap.uuid,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,contact,powers,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0,env,sun,lines,fov:54,prevRoof:0,prevBumps:0,prevAir:0,prevFall:0,shake:0,squash:0,dip:0};
+ return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,shadowTex:shadowMap.uuid,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,contact,powers,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0,env,sun,lines,fov:54,prevRoof:0,prevBumps:0,prevAir:0,prevFall:0,shake:0,squash:0,dip:0,walkers,npcKey:"",twinkle};
 }
-function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();s.renderer.dispose();
+function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);for(const wk of s.walkers||[])disposeRaceHuman(wk.h);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();s.renderer.dispose();
  // The shared shadow material cache is keyed by the stage's shadow texture: once the stage is gone its
  // entries can never be used again, so they are dropped too (each world switch used to leave two).
  if(s.shadowTex)for(const k of [...shadowMats.keys()])if(k.indexOf(s.shadowTex)===0){try{shadowMats.get(k).dispose();}catch{/* already disposed with the scene */}shadowMats.delete(k);}
@@ -808,6 +970,24 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   s.dip=dipP*Math.exp(-dt*7);s.shake=shakeP*Math.exp(-dt*26);
  }
  for(let k=0;k<chunks.length;k++){const ch=chunks[k];ch.position.z=((drift+120-k*15)%120)-90;for(const a of ch.userData.cross??[]){const z=a.position.z+ch.position.z,d=front?z:-z;const opacity=Math.min(1,Math.max(0,(d-3.1)/4.7));a.visible=opacity>.008;for(const m of a.userData.mats)m.opacity=opacity;}}
+ // D30: the walkers stroll beside the track: two walk towards the camera, one walks away towards the
+ // horizon, and one stays on her spot, swaying and waving at the runner. They are scenery only — the
+ // engine has never heard of them, so they cannot block a lane or end a run.
+ const npcState:any[]=[];
+ for(const {h,k} of s.walkers||[]){
+  const span=54,run=((((t*(k.mode==='sway'?.9:k.speed))+k.phase)%span)+span)%span;
+  const z=k.mode==='sway'?-(10+k.phase*.35):k.mode==='away'?3-run:-47+run;
+  const x=k.side*(4.35+(k.near?.32:.86));
+  h.root.visible=z>-70&&z<9.5;
+  h.root.position.set(x,0,z);
+  if(k.mode==='sway')h.root.rotation.set(0,Math.sin(t*.62+k.phase)*.80,Math.sin(t*1.25+k.phase)*.05);
+  else if(k.mode==='away')h.root.rotation.set(0,Math.PI+Math.sin(t*.5+k.phase)*.12,0);
+  else h.root.rotation.set(0,Math.sin(t*.7+k.phase)*.26,0);
+  strollHuman(h,k.mode==='sway'?t*1.15+k.phase:t*(.30+k.speed*.16)+k.phase,
+   k.mode==='away'?Math.sin(t*.6+k.phase)*1.05:Math.sin(t*.55+k.phase)*.32,
+   k.mode==='sway'?Math.max(0,Math.sin(t*1.15+k.phase)):0);
+  if(DEBUG)npcState.push({girl:k.girl,side:k.side,mode:k.mode,x:+x.toFixed(2),z:+z.toFixed(2),on:h.root.visible?1:0});
+ }
  runner.root.position.x=x;runner.root.position.z=preview?-1.8:0;steps.chaser.visible=!preview;
  runner.root.rotation.y=Math.PI+(preview?.20:.08)+(r.lane-r.visualLane)*.13;
  runner.root.rotation.x=-1.30*down*down*(3-2*down);   // she pitches forward, face down the track
@@ -926,11 +1106,15 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   }
  }
  if(DEBUG){const trainState=JSON.stringify(liveTrains);if(out.dataset.trainPositions!==trainState)out.dataset.trainPositions=trainState;out.dataset.trainTheme=trainThemes[r.world].tag;}
+ if(DEBUG){const npcJson=JSON.stringify(npcState);if(out.dataset.npcs!==npcJson)out.dataset.npcs=npcJson;}
  if(DEBUG){const checkKey=`${r.lane}:${Math.round(r.visualLane*10)}:${front}:${r.air>0}:${camera.aspect.toFixed(3)}`;
   if(s.checkKey!==checkKey){s.checkKey=checkKey;camera.updateMatrixWorld();const projected=new T.Vector3();runner.root.updateMatrixWorld(true);const bound=new T.Box3().setFromObject(runner.root);const lo=bound.min,hi=bound.max;
   let left=1,right=-1,bottom=1,upper=-1;for(const X of [lo.x,hi.x])for(const Y of [lo.y,hi.y])for(const Z of [lo.z,hi.z]){projected.set(X,Y,Z).project(camera);left=Math.min(left,projected.x);right=Math.max(right,projected.x);bottom=Math.min(bottom,projected.y);upper=Math.max(upper,projected.y);}
   out.dataset.lane=String(r.lane);out.dataset.view=front?'front':'back';out.dataset.framed=String(left>-.98&&right<.98&&bottom>-.98&&upper<.98);}}
  if(DEBUG){const d=dbg();if(d&&d.cam){camera.position.set(d.cam[0],d.cam[1],d.cam[2]);camera.lookAt(d.cam[3],d.cam[4],d.cam[5]);camera.updateMatrixWorld();}}
+ // D31: the glitter/steam/smoke of the world breathes: one shared material per effect, pulsed here
+ // (no per-instance work, so the whole cloud twinkles for the price of five assignments).
+ for(const [m,base,amp,rate,ph] of s.twinkle||[])m.opacity=base+amp*Math.sin(t*rate+ph);
  // The canvas backing store may have been resized (a wider window, a phone turned): follow it.
  if(s.wPx!==out.width||s.hPx!==out.height){s.wPx=out.width;s.hPx=out.height;renderer.setSize(out.width,out.height,false);}
  // The optional bloom (off unless the knob is on): any failure in the extra passes drops back to the

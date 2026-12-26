@@ -6,10 +6,15 @@ type Ring=[y:number,rx:number,rz:number,x?:number,z?:number];
 const wardrobeState=new WeakMap<HTMLCanvasElement,any>();
 const glWatched=new WeakSet<HTMLCanvasElement>();
 const ell=new T.SphereGeometry(1,26,18), ringGeo=new T.TorusGeometry(1,.045,8,28), deck=new T.PlaneGeometry(25,25);
+// D30: a light version of the same rig for the background walkers: the same shapes, a fifth of the
+// polygons. The hero and the wardrobe keep the full-resolution spheres.
+const ellLow=new T.SphereGeometry(1,12,8);
+let LOWPOLY=false;
+export const setLowPoly=(v:boolean)=>{LOWPOLY=v;};
 const M=(color:number,roughness=.76,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
 function mesh(p:any,g:any,m:any,x=0,y=0,z=0,a=1,b=1,c=1){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.scale.set(a,b,c);p.add(o);return o;}
-const ellipsoid=(p:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number)=>mesh(p,ell,m,x,y,z,a,b,c);
-function line(parent:any,m:any,p:number[][],r=.004){const curve=new T.CatmullRomCurve3(p.map(v=>new T.Vector3(...v)));return mesh(parent,new T.TubeGeometry(curve,Math.min(28,4*p.length),r,7,false),m);}
+const ellipsoid=(p:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number)=>mesh(p,LOWPOLY?ellLow:ell,m,x,y,z,a,b,c);
+function line(parent:any,m:any,p:number[][],r=.004){const curve=new T.CatmullRomCurve3(p.map(v=>new T.Vector3(...v)));return mesh(parent,new T.TubeGeometry(curve,LOWPOLY?Math.min(16,4*p.length):Math.min(28,4*p.length),r,LOWPOLY?4:7,false),m);}
 function surf(parent:any,m:any,rings:Ring[],start=0,end=Math.PI*2,fold=.0){
  const count=42, loops=(rings.length-1)*5;
  const vert:number[]=[],uv:number[]=[],idx:number[]=[];
@@ -104,7 +109,7 @@ function dressHair(h:any,trunk:any,m:any,kind:'straight'|'wavy'|'curls',len:numb
 }
 function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitting=false){
  const p=s.root,m=s.mats, pos=police?-1:Math.max(0,(['mia','adi','noy','shaked'] as string[]).indexOf(id));
- p.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ringGeo)n.geometry.dispose();if(n.userData.fittedPortrait){n.material.map?.dispose();n.material.dispose();}});p.clear();
+ p.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ellLow&&n.geometry!==ringGeo)n.geometry.dispose();if(n.userData.fittedPortrait){n.material.map?.dispose();n.material.dispose();}});p.clear();
  const trunk=new T.Group();p.add(trunk);const arms:any[]=[],legs:any[]=[];
  function lift(nodes:any[],x:number,y:number,z:number){const pivot=new T.Group();pivot.position.set(x,y,z);p.add(pivot);for(const node of nodes){node.position.sub(pivot.position);pivot.add(node);}return pivot;}
  if(police){m.knit.color.set(0x1b1c21);m.black.color.set(0x1b1c21);m.leggings.color.set(0x1d202a);m.cream.color.set(0x6c7286);m.white.color.set(0x2b2e38);}
@@ -357,8 +362,26 @@ export function moveRaceHuman(b:any,t:number,jump:number,tilt:number,police:bool
    b.legs[i].rotation.x=n*(.22+.30*g)-.62*g*(1+.35*i);b.legs[i].rotation.z=n*(.05+.10*g);}
  }
 }
+/** D30: a pedestrian's walk cycle — the same rig as the runner, but slow and easy: a short stride,
+ *  the shoulders sway, the head looks around (and at the camera while `greet` waves). Used for the
+ *  decorative walkers at the side of the track in "החיפושית המופלאה" and "הישרדות". */
+export function strollHuman(b:any,t:number,turn:number,greet:number){
+ const f=t*7.2,v=Math.sin(f),g=Math.min(1,greet);
+ b.root.scale.set(1.34,1.34,1.34);
+ b.root.position.y=Math.abs(v)*.030*(1-.5*g);
+ b.trunk.rotation.set(.028,Math.sin(f*.5)*.030,Math.sin(f)*.052+Math.sin(t*1.3)*.020*g);
+ b.head.rotation.y=turn*(1-.35*g)+Math.sin(t*.75)*.20*(1-g);
+ b.head.rotation.z=Math.sin(f)*.018+.04+Math.sin(t*1.7)*.03*g;
+ for(let i=0;i<2;i++){
+  const n=i?1:-1,swing=v*.40;
+  b.arms[i].rotation.x=n*swing-.10-.10*Math.abs(v)+.05*g;
+  b.arms[i].rotation.z=n*(.10+.05*Math.abs(v))+ (i?1:-1)*.30*g;
+  if(g>0&&i===1){b.arms[1].rotation.x=-1.15-.22*Math.sin(t*7.5);b.arms[1].rotation.z=-.42-.10*Math.sin(t*7.5);}
+  b.legs[i].rotation.x=n*(v*.50)-.03-.10*g;b.legs[i].rotation.z=n*.022;
+ }
+}
 export function disposeRaceHuman(h:any){
- const materials=new Set<any>(Object.values(h.mats));h.root.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ringGeo)n.geometry.dispose();if(n.material)materials.add(n.material);});
+ const materials=new Set<any>(Object.values(h.mats));h.root.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ellLow&&n.geometry!==ringGeo)n.geometry.dispose();if(n.material)materials.add(n.material);});
  for(const m of materials){m.map?.dispose();m.dispose();}h.root.removeFromParent();
 }
 export function renderWardrobe(out:HTMLCanvasElement,id:GirlId,o:Outfit,angle:boolean,im?:HTMLImageElement,spin=0){
@@ -370,4 +393,4 @@ export function renderWardrobe(out:HTMLCanvasElement,id:GirlId,o:Outfit,angle:bo
  R.render(scene,camera);return true;
  }catch(err){console.warn('Wardrobe 3D unavailable',err);if(s?.R)s.R.dispose();wardrobeState.set(out,false);return false;}
 }
-export function releaseWardrobe(out:HTMLCanvasElement){const s=wardrobeState.get(out);if(s){const materials=new Set<any>();s.scene.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ringGeo&&n.geometry!==deck)n.geometry.dispose();if(n.material)materials.add(n.material);});for(const m of [...materials,...Object.values(s.mats)] as any[]){m.map?.dispose();m.dispose();}s.R.dispose();}wardrobeState.delete(out);}
+export function releaseWardrobe(out:HTMLCanvasElement){const s=wardrobeState.get(out);if(s){const materials=new Set<any>();s.scene.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ellLow&&n.geometry!==ringGeo&&n.geometry!==deck)n.geometry.dispose();if(n.material)materials.add(n.material);});for(const m of [...materials,...Object.values(s.mats)] as any[]){m.map?.dispose();m.dispose();}s.R.dispose();}wardrobeState.delete(out);}

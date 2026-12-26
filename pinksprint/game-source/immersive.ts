@@ -2,6 +2,7 @@ import {trainThemes,paintTrainGuest,trainGuests,townLabels,labelsFor} from './tr
 import {parisGuest} from './parisGuests';
 import { type C, box, ellipse, line, poly, clamp, themeIcon, blocker, coin, avatar, officer } from './art';
 import {getGirl,worlds,outfitFor,hairTraits,skyPhotos,type Profile} from './data';
+import {worldWalkers,type Walker} from './npcs';
 import {height,altitude,crouchAmount,carsOf,FALL_TIME,CATCH_TIME,type Race} from './engine';
 export const VW=360,VH=752,FT=574;
 const mid=180,hor=221,spread=100,reach=1.34;
@@ -339,6 +340,40 @@ function powerIcon(c:C,kind:'magnet'|'chili',x:number,y:number,s:number,t:number
  }
  c.restore();
 }
+/** D30: the 2D walkers of "החיפושית המופלאה" and "הישרדות" — a strolling figure beside the lanes with
+ *  a real walk cycle (swinging legs and arms, a bob on every step), the same three behaviours as the
+ *  3D scene: towards the camera, away from it, or swaying and waving on one spot. Decoration only. */
+const walkerTops=['#ff8fc0','#8f7bff','#69dcc4','#ffc45a'],walkerLegs=['#4b4b92','#5c6b8f','#7a5b52','#3d3d63','#46305f'];
+function drawWalker(c:C,x:number,y:number,s:number,t:number,i:number,k:Walker){
+ const hair=hairTraits[k.girl],top=walkerTops[k.look.top%walkerTops.length],legs=walkerLegs[k.look.pants%walkerLegs.length];
+ const back=k.mode==='away',sway=k.mode==='sway';
+ const step=Math.sin(t*(sway?3.2:7.6)+i*1.9),swing=step*.95,bob=Math.abs(step)*1.5*s;
+ const w=9.5*s,h=34*s;
+ ellipse(c,x,y+1,11*s,3.6*s,'#2b163d38');
+ c.save();c.translate(x,y-bob);
+ for(const sg of [-1,1]){c.save();c.translate(sg*3.0*s,0);c.rotate(sg*(sway?1.5:swing)*.32);
+  box(c,-1.9*s,-h*.44,3.8*s,h*.44,1.5*s,legs);c.restore();}
+ box(c,-w*.5,-h*.90,w,h*.50,2.8*s,top);
+ for(const sg of [-1,1]){c.save();c.translate(sg*w*.52,-h*.86);
+  if(sg===1&&sway){c.rotate(-2.25-.28*Math.sin(t*7.4));box(c,-1.4*s,-h*.42,2.9*s,h*.42,1.4*s,top);ellipse(c,0,-h*.45,1.9*s,2.1*s,'#ffd2a5');}
+  else{c.rotate(sg*swing*.30);box(c,-1.4*s,0,2.9*s,h*.40,1.4*s,top);}
+  c.restore();}
+ ellipse(c,0,-h*1.00,5.3*s,5.8*s,'#ffd2a5');
+ ellipse(c,0,-h*1.06,5.8*s,4.9*s,hair.color);
+ ellipse(c,0,-h*.99,5.0*s,4.2*s,back?hair.color:hair.strand);
+ c.restore();
+}
+function walkers2D(c:C,w:number,sc:number,t:number,cam:number){
+ const list=worldWalkers[w]||[];
+ for(let i=0;i<list.length;i++){
+  const k=list[i],sx=k.side*(146+(k.near?0:22));
+  if(k.mode==='sway'){const [x,y]=P(sx,.20,0,cam);if(x>-60&&x<VW+60)drawWalker(c,x,y,qscale(.20)*.72,t,i,k);continue;}
+  const q=((((sc*(k.mode==='away'?-.62:.62)+i*.31+k.phase*.013)%1)+1)%1),z=.07+q*.99;
+  const [x,y]=P(sx,z,0,cam);
+  if(x<-60||x>VW+60)continue;
+  drawWalker(c,x,y,qscale(z)*.66,t,i,k);
+ }
+}
 export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElement>, preview=false){
  const w=r.world,pal=base[w],t=r.t,cam=r.visualLane*8,sc=r.scroll;
  sky(c,w,t,ims.poster);floor(c,pal,w,sc,cam);
@@ -351,6 +386,7 @@ export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElemen
    const s=qscale(z)*(.58+(i%3)*.13);const lift=w===3?40:0;
    ellipse(c,x,y,10*s,3*s,'#2f16483a');c.save();c.translate(x,y-lift*s+4*Math.sin(i+4*t));c.rotate(Math.cos(i+t)*.22);c.scale(s,s);themeIcon(c,w,(i+1)%4);c.restore();
  }
+ walkers2D(c,w,sc,t,cam);
  const ordered=r.items.filter(e=>e.z>=0).slice().sort((a,b)=>a.z-b.z);
  const active=getGirl(r.runner), chase=getGirl(r.chaser), jump=altitude(r)*1.65;
  const chaseLane=r.visualLane*.64+Math.cos(t*.86)*.7;

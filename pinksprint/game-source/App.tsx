@@ -5,6 +5,7 @@ import {X,foot,wardrobeArt,clamp} from './art';
 import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,tierSpeed,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,NEAR_COOLDOWN,POWER_TIME,CHILI_SPEED,type Race} from './engine';
 import {immersive,VW,VH,artSkyLoaded} from './immersive';
 import {render3D,release3D,projectTrack,skyPainted} from './runner3d';
+import {npcCount} from './npcs';
 import {quality,bufferSize} from './quality';
 import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
 import {Garment} from './Garment';
@@ -247,6 +248,9 @@ export function App(){
     const gl=gameGL.current&&render3D(gameGL.current,r,p,ims,false,viewRef.current);
     if(gl){if(el.dataset.renderer!=='webgl')el.dataset.renderer='webgl';}
     else {c.setTransform(el.width/VW,0,0,el.height/VH,0,0);immersive(c,r,p,ims);if(el.dataset.renderer!=='canvas')el.dataset.renderer='canvas';}
+    // D30: how many decorative walkers this world has (0 in the five worlds without them) — both
+    // renderers draw them from the same list, so this is the one number a test needs.
+    const npcs=String(npcCount(r.world));if(el.dataset.npcWorld!==npcs)el.dataset.npcWorld=npcs;
     if(r.status!=='running')el.dataset.staticFrame=String(r.t); else delete el.dataset.staticFrame;
    }
    else {

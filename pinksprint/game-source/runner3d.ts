@@ -4,14 +4,16 @@ import {makeRaceHuman,moveRaceHuman,disposeRaceHuman} from './wardrobe3d';
 import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,type Race} from './engine';
 import {parisGuest} from './parisGuests';
 import {DEBUG,dbg} from './debug';
-import {trainThemes,trainGuests,paintTrainGuest,townLabels,paintTrainSign} from './trainArt';
+import {trainThemes,trainGuests,paintTrainGuest,townLabels,labelsFor,paintTrainSign} from './trainArt';
 
 const palettes=[
  {fog:0xf9d4eb, sky:'#ff88d2', light:0xffe7c3, ground:'#81616a', brick:['#bf6684','#ab526d','#c68a8a','#9d738e','#638a83'], metal:0xb65278, pastel:0xf790b8, theme:0xff408d},
  {fog:0x8a4934, sky:'#261116', light:0xffdcab, ground:'#735a50', brick:['#9c534a','#81594f','#b07558','#9d6672','#a07562'], metal:0x8d4942, pastel:0xfcb379, theme:0x783521},
  {fog:0x6542aa, sky:'#160e31', light:0xffdfce, ground:'#796171', brick:['#94527e','#9876a6','#b06b97','#ae7882','#756492'], metal:0xc17b9d, pastel:0xf1a2d3, theme:0xe42f83},
  {fog:0xb7e8ff, sky:'#458bd5', light:0xffdef5, ground:'#786f91', brick:['#7474aa','#9875bc','#657db0','#a774ad','#756397'], metal:0x947eb5, pastel:0xbdafff, theme:0x74bce9},
- {fog:0xeaa09c, sky:'#54436e', light:0xffcbb0, ground:'#757688', metal:0x57394f, pastel:0xde5f62, theme:0xc93052}
+ {fog:0xeaa09c, sky:'#54436e', light:0xffcbb0, ground:'#757688', metal:0x57394f, pastel:0xde5f62, theme:0xc93052},
+ {fog:0xfadfbb, sky:'#8f2433', light:0xffe8c8, ground:'#a58a70', brick:['#d9b98e','#e9d2ad','#c9a373','#f0dcbb','#b98358'], metal:0xb6c0cb, pastel:0xffd9a6, theme:0xd92f30},
+ {fog:0xcdf3e2, sky:'#146fa8', light:0xfff3cf, ground:'#d3b98a', brick:['#e0c68e','#c9a86a','#8fb98a','#e9d29c','#7fa46a'], metal:0x8a5a34, pastel:0xffb347, theme:0x1f9d6a}
 ];
 const state=new WeakMap<HTMLCanvasElement,any>();
 // Which sign material a vehicle model uses, and which town name a re-labelled clone carries.
@@ -33,7 +35,7 @@ function texture(w:number,h:number,paint:(c:CanvasRenderingContext2D)=>void){con
 function stone(col:string){return texture(256,256,c=>{c.fillStyle=col;c.fillRect(0,0,256,256);
  for(let i=0;i<16000;i++){const x=random(i)*256,y=random(i*1.7)*256,k=random(i*21.19);c.fillStyle=k>.5?`rgba(223,189,170,${k*.32})`:`rgba(20,14,25,${k*.63})`;c.fillRect(x,y,1+4*k,1+2*k);}
  });}
-function sky(host:any,p:any,w:number){const s=texture(768,768,c=>{const grad=c.createLinearGradient(0,0,0,768);grad.addColorStop(0,p.sky);grad.addColorStop(.55,['#ffaee4','#7d4d3d','#373267','#9bdfff','#e394ab'][w]);grad.addColorStop(.75,new T.Color(p.fog).getStyle());grad.addColorStop(1,['#ffe5df','#51271a','#352e65','#d2effd','#ffcc9c'][w]);c.fillStyle=grad;c.fillRect(0,0,768,768);
+function sky(host:any,p:any,w:number){const s=texture(768,768,c=>{const grad=c.createLinearGradient(0,0,0,768);grad.addColorStop(0,p.sky);grad.addColorStop(.55,['#ffaee4','#7d4d3d','#373267','#9bdfff','#e394ab','#ffb498','#7fe3ef'][w]);grad.addColorStop(.75,new T.Color(p.fog).getStyle());grad.addColorStop(1,['#ffe5df','#51271a','#352e65','#d2effd','#ffcc9c','#fff3da','#f6e6b4'][w]);c.fillStyle=grad;c.fillRect(0,0,768,768);
  const sun=c.createRadialGradient(385,428,6,385,428,267);sun.addColorStop(0,'#fff6d7');sun.addColorStop(.16,'#fff1d2aa');sun.addColorStop(1,'#fff2c000');c.fillStyle=sun;c.fillRect(0,0,768,768);
  for(let n=0;n<155;n++){const x=random(n*3)*800,y=randCloud(n),a=30+random(n+27)*95,b=5+random(n*4)*21;c.save();c.translate(x,y);c.scale(1,b/a);const g=c.createRadialGradient(0,0,2,0,0,a);g.addColorStop(0,n%3?'#ffe7e42e':'#fcecf63c');g.addColorStop(.55,'#ffc6d71f');g.addColorStop(1,'#ffe9ef00');c.fillStyle=g;c.fillRect(-a,-a,2*a,2*a);c.restore();}
  });host.style.backgroundColor=new T.Color(p.fog).getStyle();return s;}
@@ -51,6 +53,20 @@ function model(p:any,which:number,palette:any,medal:any,glow:any){const themed=m
  if(which===2){tube(p,metal,0,.23,0,.25,.46);tube(p,wrapper,0,.52,0,.233,.13);tube(p,medal,0,.64,0,.18,.19);tube(p,themed,0,.96,0,.145,.50);bulb(p,themed,.025,1.204,0,.145,.18,.14).rotation.z=-.38;}
  if(which===3){tube(p,metal,0,.16,0,.28,.25);const q=group(p,0,.53,0);q.rotation.x=-.48;const casing=mesh(q,disc,metal,0,0,0,.34,.46,.34);casing.rotation.x=Math.PI/2;bulb(q,glow,0,.025,.25,.25,.25,.048);}
  if(which===4){const red=mat(0xcf274c,.45),ink=mat(0x2e213b,.61);tube(p,metal,0,.55,0,.055,1.18);const body=bulb(p,red,0,1.09,0,.39,.44,.13);const dot=[[.15,1.14,.118],[-.13,1.19,.125],[.04,.97,.138]];for(const q of dot)bulb(p,ink,q[0],q[1],q[2],.067,.068,.017);bulb(p,ink,0,1.49,0,.13,.09,.10);}
+ // Supermarket obstacle: a metal shopping cart with a red handle and a barcode plate.
+ if(which===5){const wire=mat(0xc9d4e0,.34,.5),red=mat(0xd92f30,.5,.08),ink=mat(0x2b1a24,.6,.22),paper=soft(0xfff8ee);
+  box(p,wire,0,.86,0,1.12,.70,.84);box(p,red,0,1.22,0,1.20,.10,.92);box(p,ink,0,.50,0,1.16,.09,.88);
+  for(let j=0;j<4;j++){box(p,wire,-.42+j*.28,.86,.43,.045,.70,.03);box(p,wire,0,.66+j*.17,.44,1.10,.04,.03);}
+  for(const sx of [-1,1])for(const sz of [-1,1])bulb(p,ink,sx*.46,.15,sz*.32,.15,.15,.11);
+  const handle=tube(p,red,-.66,1.24,0,.065,.46);handle.rotation.z=.62;
+  box(p,paper,0,.92,.45,1.0,.58,.035);for(let j=0;j<10;j++)box(p,ink,-.42+j*.093,.92,.47,j%3?0.028:0.045,.42,.012);}
+ // Island obstacle: a carved tiki totem with a burning torch on top.
+ if(which===6){const wood=mat(0x8a5a34,.76),wood2=mat(0xa97648,.7),ink=mat(0x33201a,.72),flame=soft(0xff8a2b),core=soft(0xffe073);
+  box(p,wood,0,.66,0,.80,1.26,.78);box(p,wood2,0,1.34,0,.96,.20,.92);
+  box(p,ink,-.22,.98,.40,.19,.19,.06);box(p,ink,.22,.98,.40,.19,.19,.06);
+  box(p,ink,0,.56,.40,.50,.13,.06);for(let j=0;j<4;j++)box(p,core,-.18+j*.12,.56,.44,.045,.11,.02);
+  tube(p,wood,0,1.55,0,.09,.34);
+  bulb(p,flame,0,1.86,0,.24,.34,.24);bulb(p,core,0,1.93,0,.13,.20,.13);}
 }
 /** Build one vehicle: a one-car bus, a regular three-car train or a long five-car train. Every car
  *  carries a big high-contrast name band along its side, and the cab carries a destination board on
@@ -100,6 +116,17 @@ function buildVehicle(sc:any,w:number,cars:number){
   if(w===2&&cab){tube(v,trim,0,2.74,-.40,.24,.60);const stick=bulb(v,body,0,3.09,-.38,.19,.40,.18);stick.rotation.x=-.38;}
   if(w===3){for(const z of [-2.55,2.55])bulb(v,trim,0,2.64,z,.23,.14,.22);if(cab)for(const x of [-.66,.66])box(v,lamp,x,.32,.45,.24,.084,4.02);}
   if(w===4){box(v,roof,0,1.08,0,2.24,.36,6.1);box(v,body,0,1.07,-3.06,.96,.50,.13);if(cab){tube(v,trim,0,2.82,0,.039,.80).rotation.z=.57;box(v,roof,0,3.16,0,.42,.05,.13);}}
+  // Supermarket delivery train: a red stripe, crates of groceries and a cart basket on the roof.
+  if(w===5){box(v,trim,0,2.30,0,2.28,.14,6.18);
+   for(let j=0;j<4;j++)box(v,j%2?body:roof,0,2.58,-2.28+j*1.52,.78,.32,.86);
+   box(v,soft(0xfff8ee),0,2.80,.30,1.5,.05,.42);
+   if(cab){box(v,body,0,2.64,-2.46,1.34,.52,.52);box(v,roof,0,3.0,-2.46,1.16,.17,.36);}}
+  // Island vehicle: a canoe and a palm frond on the roof, a torch at each end, thatch over the cab.
+  if(w===6){const bamboo=mat(0x8a5a34,.72),hull=mat(0xb07a44,.68),frond=mat(0x1f9d6a,.66);
+   box(v,dark,0,2.50,0,1.0,.14,3.3);box(v,hull,0,2.62,0,.86,.30,3.1);box(v,hull,0,2.80,0,.50,.12,2.3);
+   for(let f=-1;f<=1;f+=1){const lf=box(v,frond,f*1.5,3.06,-.4,.16,.10,2.0);lf.rotation.z=f*.5;}
+   for(const z of [-1.95,1.95]){tube(v,bamboo,0,2.62,z,.06,.36);bulb(v,soft(0xff8a2b),0,2.98,z,.17,.24,.17);bulb(v,soft(0xffe073),0,3.03,z,.085,.13,.085);}
+   if(cab){box(v,soft(0xe8c86a),0,2.62,-1.9,2.2,.16,2.5);}}
   batch(v);
  }
  return train;
@@ -118,23 +145,26 @@ function watchGL(out:HTMLCanvasElement){
  out.addEventListener('webglcontextrestored',()=>{state.delete(out);},false);
 }
 function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=out;const opts={antialias:true,alpha:false,powerPreference:'high-performance' as const};const context=surface.getContext('webgl2',opts);if(!context)throw new Error('WebGL 2 is not available');const p=palettes[w],renderer=new T.WebGLRenderer({canvas:surface,context,antialias:true,alpha:false,powerPreference:'high-performance'});renderer.setSize(out.width,out.height,false);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
- const sc=new T.Scene();sc.fog=new T.FogExp2(p.fog,w===1?.033:w===2?.027:w===4?.013:.0175);sc.background=sky(out,p,w);const camera=new T.PerspectiveCamera(54,out.width/out.height,.18,132);
+ const sc=new T.Scene();sc.fog=new T.FogExp2(p.fog,w===1?.033:w===2?.027:w===4?.013:w===6?.011:.0175);sc.background=sky(out,p,w);const camera=new T.PerspectiveCamera(54,out.width/out.height,.18,132);
  sc.add(new T.HemisphereLight(0xffe8f4,0x604754,1.67));const sun=new T.DirectionalLight(p.light,2.48);sun.position.set(-8,14,-22);sc.add(sun);const bounce=new T.DirectionalLight(0xcfdafa,.57);bounce.position.set(6,4,8);sc.add(bounce);
  const rail=mat(0x9e90a5,.28,.6),metal=mat(p.metal,.34,.28),light=soft(p.light),cream=mat(0xe6c7ab), pink=mat(p.pastel),gold=mat(0xe79e31,.24,.59),goldCore=mat(0xffde72,.26,.36), black=mat(0x332638),rust=mat(0x775664,.81);
  const shadowMap=texture(64,64,c=>{const g=c.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#170e21d9');g.addColorStop(.45,'#170e2180');g.addColorStop(1,'#170e2100');c.fillStyle=g;c.fillRect(0,0,64,64);});
  const chunks:any[]=[];
- const wall=new T.MeshStandardMaterial({map:stone(['#ffd7e9','#503023','#2e174a','#758eac','#726579'][w]),roughness:.68});
+ const wall=new T.MeshStandardMaterial({map:stone(['#ffd7e9','#503023','#2e174a','#758eac','#726579','#f6e8cd','#e2cfa0'][w]),roughness:.68});
  const bubble=mat(0xff73b3,.35),mint=mat(0x62d8bd,.37),lemon=mat(0xffc450,.37),berry=mat(0xc86cf4,.38),snow=mat(0xf7eefd,.83),stripe=mat(0xffdedf,.37);
  const cocoa=mat(0x3d1d12,.29),hazel=mat(0x71402a,.46),bronze=mat(0xc17f49,.37,.50),furnace=soft(0xfda84e),dark=mat(0x2b2121,.72);
  const glass=mat(0x313652,.16,.55),vanity=mat(0x5b2365,.32,.4),hotPink=soft(0xff71db),cyan=soft(0x7cf6ff),warm=soft(0xffeed1),chrome=mat(0xdccce2,.28,.37);
  const slate=mat(0x575b70,.75),zinc=mat(0x8890a3,.71,.13),parisWall=mat(0xc1a391,.92),brickRed=mat(0xa96762,.83),cafe=soft(0xffd790),iron=mat(0x373146,.64);
  const ice=mat(0xbceaf8,.63),blue=mat(0x608eae,.6),plank=mat(0xd4e4f4,.76),navy=mat(0x252f63,.51),halo=soft(0xd7eaff);
+ // Supermarket and island materials: cream shelves with a red header, store tiles, sand, thatch, palms and fire.
+ const storeCream=mat(0xf8ecd4,.72),shelfRed=mat(0xd92f30,.48,.06),storeSteel=mat(0xb9c6d4,.34,.5),tag=soft(0xffd34a),tile=mat(0xf3e3c4,.74,.04);
+ const sand=mat(0xe9d29c,.86),thatch=mat(0xe8c86a,.8),bamboo=mat(0xc79a5e,.78),wood=mat(0x8a5a34,.72),leafy=mat(0x1f9d6a,.66),leafy2=mat(0x2fbe80,.64),flame=soft(0xff8a2b),flameCore=soft(0xffe073),sea=mat(0x3cc6ce,.22,.18);
  const ringGeo=new T.TorusGeometry(1,.055,9,30),sweetGeo=new T.TorusGeometry(1,.16,10,30),gumGeo=new T.CapsuleGeometry(1,.55,4,12);
  const rect=(o:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number)=>box(o,m,x,y,z,a,b,c);
  const round=(o:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number,thick=false)=>mesh(o,thick?sweetGeo:ringGeo,m,x,y,z,a,b,c);
  const cld=(o:any,x:number,y:number,z:number,s:number,secondary=false)=>{const m=secondary?ice:snow;for(let j=0;j<5;j++){const a=(j-2)*.67;bulb(o,m,x+a*s,y+s*(.35+Math.cos(j*2.1)*.20),z,s*(.67+random(j)*.19),s*(.26+random(j+22)*.25),s*.68);}};
  for(let k=0;k<8;k++){
-  const ch=group(sc);chunks.push(ch);const themeRoad=[cream,cocoa,glass,plank,slate][w],edge=[stripe,bronze,hotPink,ice,zinc][w],track=[bubble,hazel,navy,blue,zinc][w];
+  const ch=group(sc);chunks.push(ch);const themeRoad=[cream,cocoa,glass,plank,slate,tile,sand][w],edge=[stripe,bronze,hotPink,ice,zinc,tag,leafy][w],track=[bubble,hazel,navy,blue,zinc,tile,thatch][w];
   rect(ch,themeRoad,0,-.17,-7.5,w===3?7.35:8.65,.26,15);
   for(const side of [-1,1]){
    rect(ch,edge,side*(w===3?3.65:4.18),.018,-7.5,.105,.075,15);
@@ -205,6 +235,57 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
      }
      if(k%2===0){const marker=group(ch,side*4.62,1.08,-8.4);marker.rotation.y=side*.42;marker.scale.setScalar(.64);model(marker,4,p,gold,warm);}
      break;}
+    case 5:{
+     // Supermarket aisle: cream shelf walls with a red header and rows of colourful products.
+     rect(ch,storeCream,side*9.9,-.12,-7.5,4.4,.34,15);
+     for(let n=0;n<3;n++){
+      const z=-2.45-4.95*n, x=side*(6.3+random(k+n+side)*.42);
+      const shelf=group(ch,x,0,z);shelf.rotation.y=-side*.07;
+      rect(shelf,storeCream,0,2.4,0,.72,4.8,4.5);
+      rect(shelf,shelfRed,0,4.72,0,.90,.46,4.62);
+      rect(shelf,storeSteel,0,4.44,0,.86,.10,4.56);
+      for(let j=0;j<4;j++)rect(shelf,tag,-side*.46,4.70,-1.7+j*1.15,.05,.30,.26);
+      for(let row=0;row<4;row++){
+       const y=.40+row*1.02;
+       rect(shelf,storeSteel,-side*.46,y,0,.90,.09,4.46);
+       for(let j=0;j<7;j++){
+        const zz=-1.86+j*.62;if((k+n+row+j)%5===0)continue;
+        const hh=.40+random(k*3+j+n*5+row)*.38;
+        rect(shelf,[bubble,lemon,mint,berry,hotPink][(k+j+row)%5],-side*.42,y+.06+hh*.5,zz,.40,hh,.46);
+       }
+      }
+      // A parked cart in the aisle.
+      if(n===1&&(k+(side<0?1:0))%2===0){const cart=group(ch,side*4.86,0,z-1.2);cart.rotation.y=side*.5;
+       rect(cart,storeSteel,0,.85,0,1.0,.62,.78);rect(cart,shelfRed,0,1.2,0,1.06,.08,.84);
+       for(const sx of [-1,1])for(const sz of [-1,1])bulb(cart,dark,sx*.4,.14,sz*.3,.13,.13,.10);}
+     }
+     break;}
+    case 6:{
+     // Jungle shore: shallow turquoise water beside the track, a sand bank with palms and huts, torches.
+     rect(ch,sand,side*9.9,-.30,-7.5,6.6,.44,15);
+     rect(ch,sea,side*5.5,-.26,-7.5,2.6,.34,15);
+     rect(ch,snow,side*4.36,-.16,-7.5,.52,.30,15);
+     for(let n=0;n<3;n++){
+      const z=-2.5-4.95*n, x=side*(7.7+random(k+n+side)*1.1);
+      if((k+n+(side<0?1:0))%3===0){
+       const hut=group(ch,x,0,z);hut.rotation.y=-side*.14;
+       for(const zz of [-1.35,1.35])rect(hut,wood,0,.72,zz,.22,1.44,.22);
+       rect(hut,bamboo,0,1.85,0,2.9,1.4,3.3);
+       rect(hut,wood,0,1.06,0,3.0,.18,3.42);
+       rect(hut,dark,0,2.4,0,2.94,.12,3.34);
+       const r1=rect(hut,thatch,0,3.0,0,.9,1.5,3.9);r1.rotation.z=side*.58;
+       const r2=rect(hut,thatch,0,3.0,0,.9,1.5,3.9);r2.rotation.z=-side*.58;
+       rect(hut,dark,-side*1.47,1.8,0,.08,1.3,1.0);
+      }else{
+       const palm=group(ch,x,-.05,z);
+       const trunk=rect(palm,wood,0,3.1,0,.30,6.2,.30);trunk.rotation.z=side*.10;
+       for(let f=0;f<7;f++){const a=f/7*Math.PI*2;const lf=rect(palm,f%2?leafy:leafy2,side*.9+Math.cos(a)*1.35,6.25+Math.sin(f*1.7)*.22,Math.sin(a)*1.45,2.7,.10,.82);lf.rotation.y=a;lf.rotation.z=-side*.36;}
+       bulb(palm,wood,side*1.5,5.88,0,.34,.30,.34);
+      }
+      const tx=side*(6.35+random(k+n*3)*.2);
+      tube(ch,wood,tx,1.34,z,.085,2.68);bulb(ch,flame,tx,2.78,z,.23,.32,.23);bulb(ch,flameCore,tx,2.86,z,.12,.19,.12);
+     }
+     break;}
     default:{
      for(let n=0;n<3;n++){
       const z=-2.7-n*5.0,x=side*(6.0+random(k+n+side)*1.9);
@@ -239,6 +320,14 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
     rect(ch,zinc,x,.028,-7.5,2.40,.13,15);
     for(let j=0;j<10;j++){rect(ch,slate,x,.100,-j*1.5-.72,2.35,.028,1.47);rect(ch,zinc,x,.118,-j*1.5-.72,2.35,.02,.036);}
     for(const side of [-1,1])rect(ch,cafe,x+side*1.07,.114,-7.5,.036,.020,15);
+   }else if(w===5){
+    rect(ch,tile,x,.0,-7.5,2.34,.16,15);
+    for(let j=0;j<11;j++)rect(ch,j%2?storeCream:snow,x,.088,-j*1.37-.68,2.2,.032,1.24);
+    for(const side of [-1,1])rect(ch,shelfRed,x+side*1.10,.10,-7.5,.075,.045,15);
+   }else if(w===6){
+    rect(ch,sand,x,-.01,-7.5,2.4,.16,15);
+    for(let j=0;j<10;j++)rect(ch,j%2?thatch:cream,x,.068,-j*1.5-.72,2.28,.032,1.34);
+    for(const side of [-1,1])rect(ch,wood,x+side*1.12,.11,-7.5,.085,.05,15);
    }else{
     rect(ch,themeRoad,x,.0,-7.5,2.28,.16,15);for(let j=0;j<11;j++)rect(ch,j%3?ice:plank,x,.095,-j*1.365-.67,2.14,.04,1.30);
     for(const side of [-1,1])rect(ch,track,x+side*1.06,.114,-7.5,.105,.07,15);
@@ -250,6 +339,8 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
    if(w===1){const a=cross(0,4.8,-11.7);rect(a,dark,0,0,0,12.8,.45,.64);rect(a,bronze,0,-.23,.19,12.8,.11,.42);for(const x of [-5.9,5.9])rect(a,hazel,x,-2.25,0,.42,4.6,.67);for(let j=-3;j<=3;j++)bulb(a,furnace,j*1.6,-.26,.31,.101);}
    if(w===2){const a=cross(0,5.35,-12.8);rect(a,vanity,0,0,0,10.7,.29,.53);rect(a,hotPink,0,.155,.13,10.7,.052,.17);for(const x of [-5.15,5.15]){rect(a,vanity,x,-2.53,0,.27,5.33,.53);rect(a,hotPink,x,-2.24,.295,.053,4.2,.054);}}
    if(w===3){const a=cross(0,4.63,-13.25);rect(a,navy,0,0,0,8.1,.103,.19);for(let j=-4;j<=4;j++){const o=group(a,j*.85,-.22,.1);bulb(o,navy,0,0,0,.24,.13,.17);bulb(o,halo,0,-.067,.105,.135,.044,.065);}}
+   if(w===5){const a=cross(0,5.05,-11.2);rect(a,shelfRed,0,0,0,10.6,.44,.62);rect(a,storeCream,0,.42,.12,10.6,.08,.42);for(let j=-4;j<=4;j++)bulb(a,light,j*1.15,-.30,.28,.115);}
+   if(w===6){const a=cross(0,5.2,-11.6);rect(a,leafy,0,0,0,10.8,.22,.44);for(let j=-5;j<=5;j++){const o=group(a,j*1.02,-.28,.05);bulb(o,j%2?leafy2:leafy,0,0,0,.52,.15,.34);}for(const x of [-4.9,4.9]){bulb(a,flame,x,-.1,.2,.2,.26,.2);bulb(a,flameCore,x,-.06,.2,.1,.14,.1);}}
   }
   for(const a of ch.userData.cross??[]){const use=new Map<any,any>();a.traverse((o:any)=>{if(!o.material)return;if(!use.has(o.material)){const clone=o.material.clone();clone.transparent=true;clone.depthWrite=false;use.set(o.material,clone);}o.material=use.get(o.material);});a.userData.mats=[...use.values()];}
   batch(ch);
@@ -263,7 +354,7 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
   for(let i=1;i<4;i++){const copy=base.clone(true);signMats.set(copy,signs);sc.add(copy);pool.push(copy);}
   if(signs.side)for(let i=0;i<4;i++){
    if(i===1)continue;
-   const label=townLabels[(w*2+1+i)%townLabels.length];
+   const label=labelsFor(w)[(w*2+1+i)%labelsFor(w).length];
    const named=new T.MeshBasicMaterial({map:texture(1024,128,c=>paintTrainSign(c,theme.glass,theme.trim,label)),toneMapped:false,fog:false});
    const namedFront=new T.MeshBasicMaterial({map:texture(512,128,c=>paintTrainSign(c,theme.glass,theme.trim,label,512,128)),toneMapped:false,fog:false});
    pool[i].traverse((o:any)=>{if(o.material===signs.side)o.material=named;else if(o.material===signs.front)o.material=namedFront;});
@@ -304,6 +395,32 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
    guest.rotation.y=-.24;
   }
   batch(tower);
+ }
+ if(w===5){
+  // The supermarket at the end of the aisle: a cream store front under a huge red sign with its name.
+  const front=mat(0xf7e9cd,.74),red=mat(0xd92f30,.5,.06),glassM=mat(0x9fc6d4,.28,.4),win=mat(0xc8e4ee,.3,.45);
+  const store=group(horizon,0,0,0);
+  box(store,front,0,3.3,-1.0,14.6,6.6,3.6);
+  box(store,red,0,6.4,.9,14.8,2.1,.6);
+  const signTex=texture(1024,160,c=>{c.fillStyle='#d92f30';c.fillRect(0,0,1024,160);c.fillStyle='#fff6e6';c.textAlign='center';c.textBaseline='middle';c.font='900 104px Arial,sans-serif';c.fillText('קופה ראשית',512,84,940);});
+  mesh(store,new T.PlaneGeometry(12.2,1.86),new T.MeshBasicMaterial({map:signTex,toneMapped:false,fog:false}),0,6.4,1.24,1,1,1);
+  for(const x of [-5.0,-1.7,1.7,5.0]){box(store,glassM,x,2.3,.85,2.5,3.2,.14);box(store,win,x,2.3,1.0,2.2,2.9,.05);}
+  for(const x of [-7.4,7.4])box(store,storeSteel,x,1.4,1.5,1.2,2.8,1.2);
+  box(store,storeSteel,0,.5,2.2,7.4,.9,2.0);
+  batch(store);
+ }
+ if(w===6){
+  // A karst island at the horizon with the carved stone sign and two palms.
+  const rock=mat(0x4f8a62,.82,.02),rock2=mat(0x3d7554,.82,.02),sandM=mat(0xe9d29c,.86),palmW=mat(0x8a5a34,.72),palmL=mat(0x1f9d6a,.66),palmL2=mat(0x2fbe80,.64);
+  const isl=group(horizon,0,0,0);
+  for(let j=0;j<6;j++)bulb(isl,j%2?rock:rock2,(j-2.5)*4.0,4.2+Math.sin(j*1.7)*1.1,-1.2,4.2,4.8+Math.cos(j)*.7,3.4);
+  box(isl,sandM,0,.5,1.6,20,1.0,3.2);
+  const stoneTex=texture(1024,320,c=>{c.fillStyle='#e9d7a4';c.fillRect(0,0,1024,320);
+   c.fillStyle='#d6c08c';for(let i=0;i<220;i++)c.fillRect(random(i)*1024,random(i*1.7)*320,3+random(i*3)*16,2+random(i*5)*9);
+   c.fillStyle='#8a7343';c.textAlign='center';c.textBaseline='middle';c.font='900 176px Arial,sans-serif';c.fillText('הישרדות',512,168,900);});
+  mesh(isl,new T.PlaneGeometry(12.6,3.94),new T.MeshBasicMaterial({map:stoneTex,toneMapped:false,fog:false}),0,9.3,2.6,1,1,1);
+  for(const [px,pz] of [[-6.4,2.2],[6.4,2.2]]){tube(isl,palmW,px,2.7,pz,.14,4.6);
+   for(let f=0;f<6;f++){const a=f/6*Math.PI*2;const lf=box(isl,f%2?palmL:palmL2,px+Math.cos(a)*1.5,5.2,pz+Math.sin(a)*1.5,2.6,.16,.8);lf.rotation.y=a;}}
  }
  const bill=group(sc,0,7.3,-33);if(w===3){box(bill,pink,0,0,0,9.7,5.97,.23);const pic=mesh(bill,new T.PlaneGeometry(9.35,5.62),new T.MeshBasicMaterial({color:0xffffff}),0,0,.14,1,1,1);bill.userData.pic=pic;for(const x of [-4.3,4.3])tube(bill,rail,x,-4.14,0,.09,3.2);}
  const steps={runner:shadow(sc,shadowMap,0,0,1.39,1.38,.8),chaser:shadow(sc,shadowMap,0,0,1.40,1.33,.70)};

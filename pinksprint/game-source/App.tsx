@@ -5,6 +5,7 @@ import {X,foot,wardrobeArt,clamp} from './art';
 import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,tierSpeed,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,NEAR_COOLDOWN,POWER_TIME,CHILI_SPEED,type Race} from './engine';
 import {immersive,VW,VH,artSkyLoaded} from './immersive';
 import {render3D,release3D,projectTrack,skyPainted} from './runner3d';
+import {quality,bufferSize} from './quality';
 import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
 import {Garment} from './Garment';
 import {Intro} from './Intro';
@@ -38,15 +39,21 @@ function Face({src,name,tint}:{src:string;name:string;tint?:string}){
  return <span className="ps-face-fallback" style={{'--face':tint||'#ff92d4'} as React.CSSProperties} aria-hidden="true">{Array.from(name)[0]||'✦'}</span>;
 }
 
-/** Match a canvas's backing store to the pixels it really covers on this screen: the device pixel ratio,
- *  capped at 2. A 448 px canvas stretched across a wide monitor was the blurry "pixelated" look; the
- *  drawing code scales by el.width/VW, so a bigger backing store only sharpens it. */
-const fitCanvas=(el:HTMLCanvasElement|null,maxDpr=2)=>{
+/** Match a canvas's backing store to the pixels it really covers on this screen: the CSS size times the
+ *  device pixel ratio, capped by the quality tier's renderScale (2 / 1.5 / 1.0) and pixel ceiling.
+ *  A 448 px canvas stretched across a wide monitor was the blurry "pixelated" look; the drawing code
+ *  scales by el.width/VW and the 3D renderer is resized to the same pixels, so a bigger backing store
+ *  only sharpens it. A canvas that is not laid out right now (a closed dialog, another tab) keeps the
+ *  store it has: reading a zero width and multiplying it would grow the buffer on every resize. */
+const fitCanvas=(el:HTMLCanvasElement|null)=>{
  if(!el)return;
- const dpr=Math.min(maxDpr,Math.max(1,window.devicePixelRatio||1));
- const w=Math.max(1,Math.round((el.clientWidth||el.width)*dpr)),h=Math.max(1,Math.round((el.clientHeight||el.height)*dpr));
+ const cssW=el.clientWidth,cssH=el.clientHeight;
+ if(cssW<2||cssH<2)return;
+ const q=quality(),dpr=window.devicePixelRatio||1;
+ const [w,h]=bufferSize(cssW,cssH,dpr,q);
  if(el.width!==w)el.width=w;
  if(el.height!==h)el.height=h;
+ if(DEBUG){const note=`${w}x${h}/${cssW}x${cssH}@${q.tier}`;if(el.dataset.buffer!==note)el.dataset.buffer=note;}
 };
 
 export function App(){

@@ -1,9 +1,10 @@
 import * as T from './vendor/three.js';
 import {outfitFor,runTraits,skyPhotos,type Profile} from './data';
 import {makeRaceHuman,moveRaceHuman,disposeRaceHuman} from './wardrobe3d';
-import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,type Race} from './engine';
+import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,MAX_TIER,type Race} from './engine';
 import {parisGuest} from './parisGuests';
 import {DEBUG,dbg} from './debug';
+import {quality} from './quality';
 import {trainThemes,trainGuests,paintTrainGuest,townLabels,labelsFor,paintTrainSign} from './trainArt';
 
 const palettes=[
@@ -22,7 +23,19 @@ const signMats=new WeakMap<any,any>(), trainLabels=new WeakMap<any,string>();
 const trainSlots=new WeakMap<any,{slot:number}>();
 const gbox=new T.BoxGeometry(1,1,1), sphere=new T.SphereGeometry(1,20,14), disc=new T.CylinderGeometry(1,1,1,32), rod=new T.CylinderGeometry(1,1,1,12);
 const mat=(color:any,roughness=.72,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
-function batch(parent:any){const groups=new Map<any,any[]>();for(const o of parent.children.slice()){if(o.geometry!==gbox||Array.isArray(o.material))continue;if(!groups.has(o.material))groups.set(o.material,[]);groups.get(o.material)!.push(o);}for(const [m,items] of groups){if(items.length<4)continue;const merged=new T.InstancedMesh(gbox,m,items.length);items.forEach((o,i)=>{o.updateMatrix();merged.setMatrixAt(i,o.matrix);parent.remove(o);});merged.computeBoundingSphere();parent.add(merged);}}
+// ---- quality knobs the stage reads (set once in makeStage from the quality tier) ----
+let ANISO=4;    // anisotropic filtering for the world textures, from the renderer's real maximum
+let PBR=false;  // hero glossy surfaces use MeshPhysicalMaterial (clearcoat), not MeshStandardMaterial
+let GLOW=false; // additive glow billboards on coins, power-ups, headlights and neon
+/** A hero surface: the glossy candy, coins, windows and power-up rings. With the physical material the
+ *  clearcoat gives them a second, sharper highlight on top of the diffuse response; on a low tier the
+ *  same colours come from the cheap standard material. */
+let ENVMAP:any=null;   // the stage's pre-filtered environment, given to the hero surfaces only
+const heroMat=(color:any,roughness=.3,metalness=0,clearcoat=.6,ccRough=.12)=>{
+ const o:any={color,roughness,metalness};
+ return PBR?new T.MeshPhysicalMaterial({...o,clearcoat,clearcoatRoughness:ccRough}):new T.MeshStandardMaterial(o);
+};
+function batch(parent:any){const groups=new Map<any,any[]>();for(const o of parent.children.slice()){if(o.geometry!==gbox||Array.isArray(o.material))continue;if(!groups.has(o.material))groups.set(o.material,[]);groups.get(o.material)!.push(o);}for(const [m,items] of groups){if(items.length<4)continue;const merged=new T.InstancedMesh(gbox,m,items.length);items.forEach((o,i)=>{o.updateMatrix();merged.setMatrixAt(i,o.matrix);parent.remove(o);});merged.computeBoundingSphere();if(items.some((o:any)=>o.castShadow))merged.castShadow=true;if(items.some((o:any)=>o.receiveShadow))merged.receiveShadow=true;parent.add(merged);}}
 const soft=(c:any)=>new T.MeshBasicMaterial({color:c});
 function mesh(parent:any,g:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.scale.set(a,b,c);parent.add(o);return o;}
 function box(parent:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number){return mesh(parent,gbox,m,x,y,z,a,b,c);}
@@ -31,10 +44,89 @@ function tube(parent:any,m:any,x:number,y:number,z:number,a:number,b:number,c=a)
 const group=(p:any,x=0,y=0,z=0)=>{const g=new T.Group();g.position.set(x,y,z);p.add(g);return g;};
 const fract=(x:number)=>x-Math.floor(x);
 const random=(x:number)=>fract(Math.sin(x*7.1371+26.91)*43758.5453);
-function texture(w:number,h:number,paint:(c:CanvasRenderingContext2D)=>void){const el=document.createElement('canvas');el.width=w;el.height=h;paint(el.getContext('2d')!);const t=new T.CanvasTexture(el);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
-function stone(col:string){return texture(256,256,c=>{c.fillStyle=col;c.fillRect(0,0,256,256);
- for(let i=0;i<16000;i++){const x=random(i)*256,y=random(i*1.7)*256,k=random(i*21.19);c.fillStyle=k>.5?`rgba(223,189,170,${k*.32})`:`rgba(20,14,25,${k*.63})`;c.fillRect(x,y,1+4*k,1+2*k);}
- });}
+function texture(w:number,h:number,paint:(c:CanvasRenderingContext2D)=>void,aniso=ANISO){const el=document.createElement('canvas');el.width=w;el.height=h;paint(el.getContext('2d')!);const t=new T.CanvasTexture(el);t.colorSpace=T.SRGBColorSpace;t.anisotropy=aniso;return t;}
+type Ctx=CanvasRenderingContext2D;
+/** A colour mixed towards its own grey by `f`. The busy worlds' walls and road lose ~18% of their
+ *  saturation so the runner, the coins and the obstacles in front of them read (figure-ground). */
+const soften=(hex:string|number,f=.18)=>{const c=new T.Color(hex);const g=(c.r+c.g+c.b)/3;c.r+=(g-c.r)*f;c.g+=(g-c.g)*f;c.b+=(g-c.b)*f;return '#'+c.getHexString();};
+const tint=(hex:string,k:number)=>'#'+new T.Color(hex).multiplyScalar(k).getHexString();
+/** ---- procedural world surfaces (graphics upgrade, step 5) ----
+ *  Lightweight CanvasTexture generators, one per world, replacing the single shared stone noise that
+ *  every world used to stretch over its walls: candy tiles, cocoa slabs, pale marble, ice panels,
+ *  Parisian brick, supermarket tiles, bamboo slats — and, for the road under her feet, worn asphalt
+ *  and tiled floors. Each surface comes with a matching roughness map (light = rough), so the sun
+ *  breaks up over it instead of one flat polished sheet. */
+function grid(c:Ctx,base:string,grout:string,nx:number,ny:number,seed:number,jit=.10,lit=true){
+ const w=256/nx,h=256/ny;c.fillStyle=grout;c.fillRect(0,0,256,256);
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+  c.fillStyle=tint(base,1+(random(seed+i*7+j*13)-.5)*2*jit);c.fillRect(i*w+1,j*h+1,w-2,h-2);
+  if(lit){c.fillStyle='rgba(255,255,255,.09)';c.fillRect(i*w+1,j*h+1,w-2,Math.max(1,h*.15));}
+ }
+}
+function bands(c:Ctx,base:string,gap:string,n:number,seed:number,jit=.09){
+ const h=256/n;
+ for(let j=0;j<n;j++){
+  c.fillStyle=tint(base,1+(random(seed+j*5)-.5)*2*jit);c.fillRect(0,j*h,256,h-1);
+  c.fillStyle=gap;c.fillRect(0,j*h+h-2,256,2);c.fillStyle='rgba(0,0,0,.12)';c.fillRect(0,j*h+h*.62,256,1);
+  for(let i=0;i<2;i++){c.fillStyle=gap;c.fillRect(random(seed+j*11+i)*256,j*h,1.6,h-2);}
+ }
+}
+function bricks(c:Ctx,base:string,mortar:string,rows:number,cols:number,seed:number,jit=.09){
+ c.fillStyle=mortar;c.fillRect(0,0,256,256);const h=256/rows,w=256/cols;
+ for(let j=0;j<rows;j++){const off=(j%2)*w/2;
+  for(let i=-1;i<cols;i++){c.fillStyle=tint(base,1+(random(seed+i*9+j*17)-.5)*2*jit);c.fillRect(i*w+off+1.2,j*h+1.2,w-2.4,h-2.4);}}
+}
+function speckle(c:Ctx,seed:number,n:number,light:string,dark:string,amp=.5){
+ for(let i=0;i<n;i++){const x=random(seed+i)*256,y=random(seed+i*1.7)*256,k=random(seed+i*3.1)*amp;
+  c.fillStyle=k>.5?`rgba(${light},${(k-.5)*.5})`:`rgba(${dark},${k*.7})`;c.fillRect(x,y,1+2*k,1+1.5*k);}
+}
+function cracks(c:Ctx,seed:number,n:number,col:string,lw=.8){
+ c.strokeStyle=col;c.lineWidth=lw;
+ for(let i=0;i<n;i++){let x=random(seed+i)*256,y=random(seed+i*2.3)*256;c.beginPath();c.moveTo(x,y);
+  for(let s=0;s<4;s++){x+=(random(seed+i*7+s)-.5)*52;y+=(random(seed+i*11+s)-.5)*52;c.lineTo(x,y);}c.stroke();}
+}
+function swirl(c:Ctx,x:number,y:number,r:number,col:string){c.strokeStyle=col;c.lineWidth=3;for(let k=0;k<3;k++){c.beginPath();c.arc(x,y,r-k*3,0,Math.PI*1.60);c.stroke();}}
+function wallFace(w:number,c:Ctx){
+ if(w===0){grid(c,soften('#ffd7e9',.18),'#f3bfda',5,5,11,.09);for(let i=0;i<9;i++)swirl(c,random(i*3)*256,random(i*5)*256,13+random(i)*9,'rgba(255,255,255,.40)');speckle(c,71,1400,'255,246,251','120,80,110',.5);}
+ else if(w===1){bricks(c,soften('#503023',.16),'#2a1a17',5,4,17,.16);speckle(c,19,1500,'200,150,120','30,18,14',.7);}
+ else if(w===2){grid(c,'#2e174a','#3d2360',3,3,5,.16);cracks(c,33,7,'rgba(255,222,150,.34)');speckle(c,7,900,'255,240,220','20,12,40',.4);}
+ else if(w===3){grid(c,'#758eac','#5b7796',4,4,9,.10);cracks(c,13,9,'rgba(255,255,255,.42)',1.1);}
+ else if(w===4){bricks(c,'#d8c4ae','#b7a08d',9,5,23,.07);speckle(c,29,1200,'255,248,235','90,70,60',.35);}
+ else if(w===5){grid(c,soften('#f6e8cd',.14),'#e0cba6',6,6,41,.006);}
+ else{bands(c,'#e2cfa0','#b79a68',9,37,.10);cracks(c,5,6,'rgba(90,64,30,.20)');}
+}
+function roadFace(w:number,c:Ctx){
+ if(w===0){grid(c,soften('#e6c7ab',.18),'#d9b7a0',2,2,3,.07);speckle(c,53,2200,'255,240,250','110,80,95',.55);}
+ else if(w===1){grid(c,'#3d1d12','#2a1410',2,2,7,.10);speckle(c,17,2600,'190,140,110','20,12,10',.8);}
+ else if(w===2){grid(c,'#313652','#242940',3,3,13,.12);cracks(c,7,10,'rgba(255,220,240,.16)');}
+ else if(w===3){grid(c,'#d4e4f4','#aec6e2',3,3,19,.07);cracks(c,23,8,'rgba(255,255,255,.35)',.9);}
+ else if(w===4){grid(c,'#575b70','#4a4d61',3,3,29,.10);speckle(c,41,2400,'230,225,240','20,18,30',.45);}
+ else if(w===5){grid(c,soften('#f3e3c4',.15),'#e3cda6',4,4,31,.05);}
+ else{bands(c,'#e9d29c','#d3b581',10,43,.06);}
+}
+/** A roughness map for a world's surface: soft blotches, light = rough. */
+function roughFace(w:number){return (c:Ctx)=>{
+ c.fillStyle='#dcdcdc';c.fillRect(0,0,128,128);
+ for(let i=0;i<180;i++){const x=random(w*97+i)*128,y=random(w*31+i*1.7)*128,r=5+random(i*3)*22;
+  const v=Math.round(118+random(w+i*5)*118);
+  const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${v},${v},${v},.5)`);g.addColorStop(1,`rgba(${v},${v},${v},0)`);
+  c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);}
+};}
+/** The colour map + roughness map of one world surface ("wall" or "road"). */
+function worldSurface(w:number,kind:'wall'|'road'){
+ const map=texture(256,256,c=>kind==='wall'?wallFace(w,c):roadFace(w,c),ANISO);map.wrapS=map.wrapT=T.RepeatWrapping;
+ const rough=texture(128,128,roughFace(w),ANISO);rough.colorSpace=T.NoColorSpace;rough.wrapS=rough.wrapT=T.RepeatWrapping;
+ return {map,rough};
+}
+/** Yellow/black hazard stripes: the one high-contrast front cue every low bar and block shares. */
+const hazardTex=texture(128,32,c=>{c.fillStyle='#26141f';c.fillRect(0,0,128,32);c.fillStyle='#ffd23c';
+ for(let x=-32;x<128;x+=32){c.beginPath();c.moveTo(x,0);c.lineTo(x+16,0);c.lineTo(x+48,32);c.lineTo(x+32,32);c.closePath();c.fill();}});
+hazardTex.wrapS=T.RepeatWrapping;
+/** A soft additive glow, drawn as a billboard: the cheap half of the glow (no extra render pass). */
+const glowTex=texture(64,64,c=>{const g=c.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#ffffff');g.addColorStop(.35,'#ffffffb0');g.addColorStop(.7,'#ffffff30');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,64,64);});
+const glowMat=(color:any,opacity=.55)=>new T.MeshBasicMaterial({map:glowTex,color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
+/** An ambient-occlusion strip: dark where a wall or a rail meets the track, clear a step away. */
+const aoTex=texture(64,16,c=>{const g=c.createLinearGradient(0,0,64,0);g.addColorStop(0,'rgba(30,14,36,.40)');g.addColorStop(.55,'rgba(30,14,36,.14)');g.addColorStop(1,'rgba(30,14,36,0)');c.fillStyle=g;c.fillRect(0,0,64,16);});
 // A world's sky: the painted gradient, which is the look of the five original worlds and the fallback
 // for the other two, plus — when the world has one — the owner's own picture, drawn as a horizon
 // backdrop across the top of the sky and faded into the world's haze at the bottom. The picture is
@@ -44,37 +136,94 @@ function stone(col:string){return texture(256,256,c=>{c.fillStyle=col;c.fillRect
  *  still frame, so it watches this to draw itself again once the picture has arrived. */
 export let skyPainted=0;
 const SKY_BAND=.66;   // the photo covers the top 66% of the sky; below that it melts into the fog
-function sky(host:any,p:any,w:number){const el=document.createElement('canvas');el.width=768;el.height=768;const c=el.getContext('2d')!;
+// The sky canvas is drawn at 1280² instead of 768²: on a fullscreen desktop the backdrop covers
+// several thousand device pixels, and a 768 px texture upscaled across it was the single most
+// visibly "pixelated" thing on the screen.
+function sky(host:any,p:any,w:number){const S=1280,el=document.createElement('canvas');el.width=S;el.height=S;const c=el.getContext('2d')!;
  const fog=new T.Color(p.fog).getStyle(),frgb=(fog.match(/\d+/g)||['0','0','0']).join(',');   // getStyle() is an rgb(...) string
+ const k=S/768;
  const paint=(img?:any)=>{
-  c.clearRect(0,0,768,768);
+  c.clearRect(0,0,S,S);
   if(DEBUG)host.dataset.sky=img&&img.naturalWidth?'photo':'painted';
-  const grad=c.createLinearGradient(0,0,0,768);grad.addColorStop(0,p.sky);grad.addColorStop(.55,['#ffaee4','#7d4d3d','#373267','#9bdfff','#e394ab','#ffb498','#7fe3ef'][w]);grad.addColorStop(.75,fog);grad.addColorStop(1,['#ffe5df','#51271a','#352e65','#d2effd','#ffcc9c','#fff3da','#f6e6b4'][w]);c.fillStyle=grad;c.fillRect(0,0,768,768);
+  const grad=c.createLinearGradient(0,0,0,S);grad.addColorStop(0,p.sky);grad.addColorStop(.55,['#ffaee4','#7d4d3d','#373267','#9bdfff','#e394ab','#ffb498','#7fe3ef'][w]);grad.addColorStop(.75,fog);grad.addColorStop(1,['#ffe5df','#51271a','#352e65','#d2effd','#ffcc9c','#fff3da','#f6e6b4'][w]);c.fillStyle=grad;c.fillRect(0,0,S,S);
   if(img&&img.naturalWidth){
-   const iw=img.naturalWidth,ih=img.naturalHeight,bottom=768*SKY_BAND,sc=Math.max(768/iw,bottom/ih),dw=iw*sc,dh=ih*sc;
-   c.save();c.beginPath();c.rect(0,0,768,bottom);c.clip();
-   c.drawImage(img,(768-dw)/2,bottom-dh,dw,dh);   // cover-crop: the horizon of the picture sits on the band edge
+   const iw=img.naturalWidth,ih=img.naturalHeight,bottom=S*SKY_BAND,sc=Math.max(S/iw,bottom/ih),dw=iw*sc,dh=ih*sc;
+   c.save();c.beginPath();c.rect(0,0,S,bottom);c.clip();
+   c.drawImage(img,(S-dw)/2,bottom-dh,dw,dh);   // cover-crop: the horizon of the picture sits on the band edge
    c.restore();
    const fade=c.createLinearGradient(0,bottom*.62,0,bottom*1.05);fade.addColorStop(0,`rgba(${frgb},0)`);fade.addColorStop(1,`rgba(${frgb},1)`);
-   c.fillStyle=fade;c.fillRect(0,bottom*.62,768,bottom*.45);
+   c.fillStyle=fade;c.fillRect(0,bottom*.62,S,bottom*.45);
   }else{
-   const sun=c.createRadialGradient(385,428,6,385,428,267);sun.addColorStop(0,'#fff6d7');sun.addColorStop(.16,'#fff1d2aa');sun.addColorStop(1,'#fff2c000');c.fillStyle=sun;c.fillRect(0,0,768,768);
-   for(let n=0;n<155;n++){const x=random(n*3)*800,y=randCloud(n),a=30+random(n+27)*95,b=5+random(n*4)*21;c.save();c.translate(x,y);c.scale(1,b/a);const g=c.createRadialGradient(0,0,2,0,0,a);g.addColorStop(0,n%3?'#ffe7e42e':'#fcecf63c');g.addColorStop(.55,'#ffc6d71f');g.addColorStop(1,'#ffe9ef00');c.fillStyle=g;c.fillRect(-a,-a,2*a,2*a);c.restore();}
+   const sun=c.createRadialGradient(385*k,428*k,6*k,385*k,428*k,267*k);sun.addColorStop(0,'#fff6d7');sun.addColorStop(.16,'#fff1d2aa');sun.addColorStop(1,'#fff2c000');c.fillStyle=sun;c.fillRect(0,0,S,S);
+   for(let n=0;n<155;n++){const x=random(n*3)*800*k,y=randCloud(n)*k,a=(30+random(n+27)*95)*k,b=(5+random(n*4)*21)*k;c.save();c.translate(x,y);c.scale(1,b/a);const g=c.createRadialGradient(0,0,2*k,0,0,a);g.addColorStop(0,n%3?'#ffe7e42e':'#fcecf63c');g.addColorStop(.55,'#ffc6d71f');g.addColorStop(1,'#ffe9ef00');c.fillStyle=g;c.fillRect(-a,-a,2*a,2*a);c.restore();}
   }};
  paint();
- const s=new T.CanvasTexture(el);s.colorSpace=T.SRGBColorSpace;s.anisotropy=4;
+ const s=new T.CanvasTexture(el);s.colorSpace=T.SRGBColorSpace;s.anisotropy=ANISO;
  host.style.backgroundColor=fog;
  const src=skyPhotos[w];
  if(src){const img=new Image();img.onload=()=>{try{paint(img);s.needsUpdate=true;skyPainted++;}catch{/* a dead context cannot be repainted */}};img.src=src;}
  return s;}
 const randCloud=(n:number)=>160+random(n+13)*500;
+/** One-time PMREM environment for a world: a tiny equirectangular canvas painted with the same sky
+ *  gradient the backdrop uses (and the ground colour below the horizon), pre-filtered into the
+ *  roughness mips so every glossy surface reflects the world it sits in. The source texture and the
+ *  generator are thrown away at once; only the render target is kept, and it is disposed with the
+ *  stage — this is step 3 of the graphics upgrade, and it costs nothing per frame. */
+function envFor(renderer:any,w:number,p:any){
+ const pm=new T.PMREMGenerator(renderer);try{pm.compileEquirectangularShader?.();}catch{/* optional in older builds */}
+ const tex=texture(256,128,c=>{
+  const g=c.createLinearGradient(0,0,0,128);
+  g.addColorStop(0,p.sky);g.addColorStop(.42,['#ffaee4','#7d4d3d','#373267','#9bdfff','#e394ab','#ffb498','#7fe3ef'][w]);
+  g.addColorStop(.52,new T.Color(p.fog).getStyle());
+  g.addColorStop(.58,['#d9b9a6','#6b4633','#40305e','#b9d7e8','#a08a96','#e2cba2','#e2c693'][w]);
+  g.addColorStop(1,new T.Color(p.ground).getStyle());
+  c.fillStyle=g;c.fillRect(0,0,256,128);
+  const s=c.createRadialGradient(86,26,0,86,26,64);s.addColorStop(0,'#ffffffcc');s.addColorStop(.35,'#fff3d855');s.addColorStop(1,'#ffffff00');c.fillStyle=s;c.fillRect(0,0,256,128);
+ });
+ tex.mapping=T.EquirectangularReflectionMapping;
+ let rt:any=null;
+ try{rt=pm.fromEquirectangular(tex);}catch{rt=null;}
+ tex.dispose();pm.dispose();
+ return rt;
+}
 // One shared plane and one material per (shadow map, opacity): a shadow is geometry-free of new
 // allocations, so re-staging a scene no longer leaks a fresh PlaneGeometry + material each call.
 const shadowGeo=new T.PlaneGeometry(1,1), shadowMats=new Map<string,any>();
+/** ---- optional lightweight bloom (graphics upgrade, step 6) ----
+ *  Four small passes with hand-written shaders instead of EffectComposer: the scene is drawn into a
+ *  multisampled target, the bright part of it is thresholded at half resolution, blurred
+ *  horizontally and vertically, and added back. It is off by default and only ever runs when the
+ *  bloom knob is on (?bloom=1, localStorage pink-sprint.quality.v1.bloom=1, or window.__psBloom),
+ *  because it is the one thing here that costs real GPU time on a phone. */
+function makeBloom(renderer:any,scene:any,camera:any,w:number,h:number){
+ const rt=(tw:number,th:number,extra:any={})=>new T.WebGLRenderTarget(Math.max(2,tw),Math.max(2,th),{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,stencilBuffer:false,...extra});
+ const sceneRT=rt(w,h,{depthBuffer:true,samples:4});
+ const bright=rt(w>>1,h>>1),blurA=rt(w>>1,h>>1),blurB=rt(w>>1,h>>1);
+ const cam=new T.OrthographicCamera(-1,1,1,-1,0,1),geo=new T.PlaneGeometry(2,2);
+ const vs='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+ const mkMat=(fs:string,uniforms:any)=>new T.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms,depthTest:false,depthWrite:false});
+ const brightMat=mkMat('uniform sampler2D tD;uniform float th;varying vec2 vUv;void main(){vec4 c=texture2D(tD,vUv);float l=max(c.r,max(c.g,c.b));float k=max(0.,l-th)/max(1e-4,1.-th);gl_FragColor=vec4(c.rgb*k,1.);}',{tD:{value:sceneRT.texture},th:{value:.72}});
+ const blurMat=mkMat('uniform sampler2D tD;uniform vec2 dir;varying vec2 vUv;void main(){vec4 s=texture2D(tD,vUv)*.227;s+=texture2D(tD,vUv+dir*1.3846)*.316;s+=texture2D(tD,vUv-dir*1.3846)*.316;s+=texture2D(tD,vUv+dir*3.2308)*.070;s+=texture2D(tD,vUv-dir*3.2308)*.070;gl_FragColor=s;}',{tD:{value:null},dir:{value:new T.Vector2()}});
+ const compMat=mkMat('uniform sampler2D tS;uniform sampler2D tB;uniform float k;varying vec2 vUv;void main(){vec4 c=texture2D(tS,vUv);vec3 b=texture2D(tB,vUv).rgb;gl_FragColor=vec4(pow(c.rgb+b*k,vec3(.4545)),1.);}',{tS:{value:sceneRT.texture},tB:{value:blurA.texture},k:{value:.85}});
+ const quad=new T.Mesh(geo,brightMat),qs=new T.Scene();qs.add(quad);
+ const pass=(m:any,target:any)=>{quad.material=m;renderer.setRenderTarget(target);renderer.render(qs,cam);};
+ return {
+  setSize(nw:number,nh:number){sceneRT.setSize(Math.max(2,nw),Math.max(2,nh));bright.setSize(Math.max(2,nw>>1),Math.max(2,nh>>1));blurA.setSize(Math.max(2,nw>>1),Math.max(2,nh>>1));blurB.setSize(Math.max(2,nw>>1),Math.max(2,nh>>1));w=nw;h=nh;},
+  render(){
+   renderer.setRenderTarget(sceneRT);renderer.render(scene,camera);        // the whole scene, once
+   pass(brightMat,bright);                                                // threshold + half-res
+   blurMat.uniforms.tD.value=bright.texture;blurMat.uniforms.dir.value.set(1/Math.max(2,w>>1),0);pass(blurMat,blurA);
+   blurMat.uniforms.tD.value=blurA.texture;blurMat.uniforms.dir.value.set(0,1/Math.max(2,h>>1));pass(blurMat,blurB);
+   compMat.uniforms.tB.value=blurB.texture;pass(compMat,null);            // scene + glow, sRGB out
+   renderer.setRenderTarget(null);
+  },
+  dispose(){for(const r of [sceneRT,bright,blurA,blurB])try{r.dispose();}catch{/* gone with the context */}geo.dispose();for(const m of [brightMat,blurMat,compMat])m.dispose();}
+ };
+}
 function shadow(p:any,tex:any,x:number,z:number,a:number,b:number,opacity=.45){const key=(tex?.uuid||'')+'|'+opacity;let m=shadowMats.get(key);
  if(!m){m=new T.MeshBasicMaterial({map:tex,transparent:true,opacity,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});shadowMats.set(key,m);}
  const o=mesh(p,shadowGeo,m,x,.019,z,a,b,1);o.rotation.x=-Math.PI/2;return o;}
-function model(p:any,which:number,palette:any,medal:any,glow:any){const themed=mat(palette.theme,.33,.05), wrapper=mat(palette.pastel,.39,.15), ivory=mat(0xf6dec6,.6), metal=mat(palette.metal,.29,.56);
+function model(p:any,which:number,palette:any,medal:any,glow:any){const themed=heroMat(palette.theme,.32,.06,.55), wrapper=heroMat(palette.pastel,.35,.12,.5), ivory=mat(0xf6dec6,.6), metal=heroMat(palette.metal,.26,.55,.4);
  if(which===0){tube(p,ivory,0,.83,0,.065,1.65);const body=mesh(p,disc,themed,0,1.76,0,.42,.19,.42);body.rotation.x=Math.PI/2;const spiral=mesh(p,new T.TorusGeometry(.28,.033,9,42),ivory,0,1.76,.10,1,1,1);spiral.rotation.z=.2;bulb(p,wrapper,-.13,1.9,.13,.09,.052,.042);}
  if(which===1){const chocolate=mat(0x5e2c23,.43), almond=mat(0x965344,.56);const p2=group(p,0,.7,0);p2.rotation.set(-.35,0,.25);box(p2,metal,0,.0,0,1.15,.28,.22);box(p2,chocolate,0,.55,0,.99,1.25,.18);
  for(let i=-1;i<2;i++)for(let j=0;j<4;j++){const o=box(p2,(i+j)%3?chocolate:almond,i*.32,j*.29+.095,.12,.275,.243,.10);o.rotation.z=.02;}}
@@ -105,7 +254,9 @@ function model(p:any,which:number,palette:any,medal:any,glow:any){const themed=m
  *  carries a big high-contrast name band along its side, and the cab carries a destination board on
  *  the roof, so the town name is readable from across the track. */
 function buildVehicle(sc:any,w:number,cars:number){
- const theme=trainThemes[w],body=mat(theme.body,.52,.16),roof=mat(theme.roof,.63,.22),trim=soft(theme.trim),glass=mat(theme.glass,.45,.20),undercar=mat(0x39283e,.69,.26),lamp=soft(0xffecd6),dark=mat(0x3a2a40,.74,.3);
+ const theme=trainThemes[w],body=heroMat(theme.body,.5,.18,.28,.3),roof=mat(theme.roof,.63,.22),trim=soft(theme.trim),glass=heroMat(theme.glass,.12,.34,.92,.06),undercar=mat(0x39283e,.69,.26),lamp=soft(0xffecd6),dark=mat(0x3a2a40,.74,.3);
+ if(ENVMAP){glass.envMap=ENVMAP;glass.envMapIntensity=1.0;}
+ const hazard=new T.MeshBasicMaterial({map:hazardTex,toneMapped:false,fog:false});
  for(const m of [body,roof,trim,glass,undercar,lamp])m.fog=false;
  // Wheels meet the existing lane rails. The cab is closest to the player.
  const train=group(sc,0,.06,0);train.scale.set(.86,.70,.48);train.rotation.y=Math.PI;
@@ -132,6 +283,11 @@ function buildVehicle(sc:any,w:number,cars:number){
    box(v,undercar,0,3.42,-2.72,2.16,.52,.12);
    const board=mesh(v,new T.PlaneGeometry(2.08,.46),frontMat,0,3.42,-2.79,1,1,1);board.rotation.y=Math.PI;
    for(const x of [-.66,.66])bulb(v,lamp,x,1.02,-3.08,.13,.12,.06);
+   // The front cue every vehicle shares (figure-ground): a hazard-striped skirt under the windscreen
+   // and a soft additive glow around the two headlights, so a train reads against a busy wall from far
+   // down the track. Both are flat billboards — no extra render pass.
+   box(v,hazard,0,.42,-3.10,1.98,.14,.05);
+   if(GLOW){const gl=mesh(v,new T.PlaneGeometry(2.5,.95),glowMat(0xfff1d2,.5),0,1.0,-3.17,1,1,1);gl.rotation.y=Math.PI;gl.renderOrder=1;}
   }
   if(faces.length&&cars>1&&i===cars-1){
    for(let k=0;k<3;k++)for(const sx of [-1,1]){const q=mesh(v,new T.PlaneGeometry(1.61,1.62),faces[k],sx*1.146,1.89,(1-k)*2.05,1,1,1);q.rotation.y=sx*Math.PI/2;}
@@ -162,6 +318,9 @@ function buildVehicle(sc:any,w:number,cars:number){
    if(cab){box(v,soft(0xe8c86a),0,2.62,-1.9,2.2,.16,2.5);}}
   batch(v);
  }
+ // Vehicles cast a real shadow on the track when the tier has shadows on. Every copy in the pool is an
+ // Object3D.clone() of this model, and clone() carries the flag with it.
+ train.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});
  return train;
 }
 // A lost WebGL context (GPU reset, driver eviction, tab backgrounded too long) must not freeze the
@@ -177,14 +336,46 @@ function watchGL(out:HTMLCanvasElement){
  },false);
  out.addEventListener('webglcontextrestored',()=>{state.delete(out);},false);
 }
-function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=out;const opts={antialias:true,alpha:false,powerPreference:'high-performance' as const};const context=surface.getContext('webgl2',opts);if(!context)throw new Error('WebGL 2 is not available');const p=palettes[w],renderer=new T.WebGLRenderer({canvas:surface,context,antialias:true,alpha:false,powerPreference:'high-performance'});renderer.setSize(out.width,out.height,false);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
+function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=out;const q=quality();ANISO=Math.max(2,q.anisotropy);PBR=q.physical;ENVMAP=null;GLOW=q.glow;
+ const opts={antialias:true,alpha:false,powerPreference:'high-performance' as const};const context=surface.getContext('webgl2',opts);if(!context)throw new Error('WebGL 2 is not available');const p=palettes[w],renderer=new T.WebGLRenderer({canvas:surface,context,antialias:true,alpha:false,powerPreference:'high-performance'});
+ // Native MSAA comes from `antialias:true` above (the WebGL2 default context is multisampled): the
+ // sharpness budget is spent on the drawing buffer, not on a post-process pass. The world textures get
+ // the device's real anisotropic filtering — at a grazing angle along the track that is the
+ // difference between a tiled road and a smear.
+ ANISO=Math.min(ANISO,renderer.capabilities.getMaxAnisotropy());
+ renderer.setSize(out.width,out.height,false);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
+ // Hybrid shadows: a real shadow map on the sun with a frustum tight around the runner and the
+ // obstacles near her (1024² on the high tier), on top of the pooled soft contact shadows that ground
+ // every vehicle and barrier.
+ renderer.shadowMap.enabled=q.shadows;renderer.shadowMap.type=T.PCFSoftShadowMap;
  const sc=new T.Scene();sc.fog=new T.FogExp2(p.fog,w===1?.033:w===2?.027:w===4?.013:w===6?.011:.0175);sc.background=sky(out,p,w);const camera=new T.PerspectiveCamera(54,out.width/out.height,.18,132);
  sc.add(new T.HemisphereLight(0xffe8f4,0x604754,1.67));const sun=new T.DirectionalLight(p.light,2.48);sun.position.set(-8,14,-22);sc.add(sun);const bounce=new T.DirectionalLight(0xcfdafa,.57);bounce.position.set(6,4,8);sc.add(bounce);
- const rail=mat(0x9e90a5,.28,.6),metal=mat(p.metal,.34,.28),light=soft(p.light),cream=mat(0xe6c7ab), pink=mat(p.pastel),gold=mat(0xe79e31,.24,.59),goldCore=mat(0xffde72,.26,.36), black=mat(0x332638),rust=mat(0x775664,.81);
+ if(q.shadows){
+  sun.castShadow=true;sun.shadow.mapSize.set(q.shadowSize,q.shadowSize);
+  const sc2=sun.shadow.camera;sc2.left=-8;sc2.right=8;sc2.top=9;sc2.bottom=-7;sc2.near=2;sc2.far=46;sc2.updateProjectionMatrix();
+  sun.shadow.bias=-.0009;sun.shadow.normalBias=.024;sun.target.position.set(0,1,-3);sc.add(sun.target);
+ }
+ // One-time PMREM environment from the world's own sky gradient, so the candy, the coins, the windows
+ // and the chrome reflect the world they are in instead of a flat black.
+ const env=q.physical?envFor(renderer,w,p):null;ENVMAP=env?env.texture:null;
+ // The environment is handed to the small, sharp, metallic surfaces only (coins, chrome, glass,
+ // vehicle trim). Sampling it on every lit pixel of the big candy props and the road is what makes a
+ // weak GPU cough, and those surfaces are diffuse anyway.
+ const rail=mat(0x9e90a5,.28,.6),metal=heroMat(p.metal,.26,.52,.35),light=soft(p.light),cream=mat(0xe6c7ab), pink=mat(p.pastel),gold=heroMat(0xe79e31,.22,.55,.45),goldCore=heroMat(0xffde72,.24,.35,.35), black=mat(0x332638),rust=mat(0x775664,.81);
+ // The coins glow a little from the inside: emissive costs no draw call, and it is what makes a coin
+ // row read against a busy world's wall.
+ gold.emissive=new T.Color(0x4d2400);gold.emissiveIntensity=.35;goldCore.emissive=new T.Color(0x6b3c00);goldCore.emissiveIntensity=.40;
+ if(env)for(const m of [metal,gold,goldCore] as any[]){m.envMap=env.texture;m.envMapIntensity=.9;}
  const shadowMap=texture(64,64,c=>{const g=c.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#170e21d9');g.addColorStop(.45,'#170e2180');g.addColorStop(1,'#170e2100');c.fillStyle=g;c.fillRect(0,0,64,64);});
  const chunks:any[]=[];
- const wall=new T.MeshStandardMaterial({map:stone(['#ffd7e9','#503023','#2e174a','#758eac','#726579','#f6e8cd','#e2cfa0'][w]),roughness:.68});
- const bubble=mat(0xff73b3,.35),mint=mat(0x62d8bd,.37),lemon=mat(0xffc450,.37),berry=mat(0xc86cf4,.38),snow=mat(0xf7eefd,.83),stripe=mat(0xffdedf,.37);
+ const wallS=worldSurface(w,'wall');wallS.map.repeat.set(1,2);wallS.rough.repeat.set(1,2);
+ const wall=new T.MeshStandardMaterial({map:wallS.map,roughnessMap:wallS.rough,roughness:.62,envMapIntensity:.3});
+ const roadS=worldSurface(w,'road');roadS.map.repeat.set(2,4);roadS.rough.repeat.set(2,4);
+ const themeRoad=new T.MeshStandardMaterial({color:[0xe6c7ab,0x3d1d12,0x313652,0xd4e4f4,0x575b70,0xf3e3c4,0xe9d29c][w],map:roadS.map,roughnessMap:roadS.rough,roughness:.84,envMapIntensity:.28});
+ // The hazard-stripe material the low bars and the blocks share: one unlit high-contrast band, the
+ // front cue that says "jump me / duck under me" in every world.
+ const hazardM=new T.MeshBasicMaterial({map:hazardTex,toneMapped:false});
+ const bubble=heroMat(0xff73b3,.32,.04,.55),mint=heroMat(0x62d8bd,.34,.04,.55),lemon=heroMat(0xffc450,.34,.04,.55),berry=heroMat(0xc86cf4,.35,.04,.55),snow=mat(0xf7eefd,.83),stripe=mat(0xffdedf,.37);
  const cocoa=mat(0x3d1d12,.29),hazel=mat(0x71402a,.46),bronze=mat(0xc17f49,.37,.50),furnace=soft(0xfda84e),dark=mat(0x2b2121,.72);
  const glass=mat(0x313652,.16,.55),vanity=mat(0x5b2365,.32,.4),hotPink=soft(0xff71db),cyan=soft(0x7cf6ff),warm=soft(0xffeed1),chrome=mat(0xdccce2,.28,.37);
  const slate=mat(0x575b70,.75),zinc=mat(0x8890a3,.71,.13),parisWall=mat(0xc1a391,.92),brickRed=mat(0xa96762,.83),cafe=soft(0xffd790),iron=mat(0x373146,.64);
@@ -193,12 +384,23 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
  const storeCream=mat(0xf8ecd4,.72),shelfRed=mat(0xd92f30,.48,.06),storeSteel=mat(0xb9c6d4,.34,.5),tag=soft(0xffd34a),tile=mat(0xf3e3c4,.74,.04);
  const sand=mat(0xe9d29c,.86),thatch=mat(0xe8c86a,.8),bamboo=mat(0xc79a5e,.78),wood=mat(0x8a5a34,.72),leafy=mat(0x1f9d6a,.66),leafy2=mat(0x2fbe80,.64),flame=soft(0xff8a2b),flameMid=soft(0xffb84d),flameCore=soft(0xffe073),sea=mat(0x3cc6ce,.22,.18);
  const ringGeo=new T.TorusGeometry(1,.055,9,30),sweetGeo=new T.TorusGeometry(1,.16,10,30),gumGeo=new T.CapsuleGeometry(1,.55,4,12);
+ // Paris, the supermarket and the island build their sides out of their own materials rather than the
+ // shared `wall`, so those get the world's surface too (brick / store tiles / bamboo slats).
+ if(w===4){const s4=worldSurface(4,'wall');s4.map.repeat.set(3,3);s4.rough.repeat.set(3,3);parisWall.map=s4.map;parisWall.roughnessMap=s4.rough;parisWall.roughness=.82;parisWall.envMapIntensity=.3;}
+ if(w===5){const s5=worldSurface(5,'wall');s5.map.repeat.set(2,3);s5.rough.repeat.set(2,3);storeCream.map=s5.map;storeCream.roughnessMap=s5.rough;storeCream.roughness=.68;}
+ if(w===6){const s6=worldSurface(6,'wall');s6.map.repeat.set(1,2);s6.rough.repeat.set(1,2);bamboo.map=s6.map;bamboo.roughnessMap=s6.rough;}
  const rect=(o:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number)=>box(o,m,x,y,z,a,b,c);
  const round=(o:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number,thick=false)=>mesh(o,thick?sweetGeo:ringGeo,m,x,y,z,a,b,c);
  const cld=(o:any,x:number,y:number,z:number,s:number,secondary=false)=>{const m=secondary?ice:snow;for(let j=0;j<5;j++){const a=(j-2)*.67;bulb(o,m,x+a*s,y+s*(.35+Math.cos(j*2.1)*.20),z,s*(.67+random(j)*.19),s*(.26+random(j+22)*.25),s*.68);}};
+ const aoGeo=new T.PlaneGeometry(1.30,15),aoMat=new T.MeshBasicMaterial({map:aoTex,transparent:true,depthWrite:false,opacity:.92});
  for(let k=0;k<8;k++){
-  const ch=group(sc);chunks.push(ch);const themeRoad=[cream,cocoa,glass,plank,slate,tile,sand][w],edge=[stripe,bronze,hotPink,ice,zinc,tag,leafy][w],track=[bubble,hazel,navy,blue,zinc,tile,thatch][w];
+  const ch=group(sc);chunks.push(ch);const edge=[stripe,bronze,hotPink,ice,zinc,tag,leafy][w],track=[bubble,hazel,navy,blue,zinc,tile,thatch][w];
   rect(ch,themeRoad,0,-.17,-7.5,w===3?7.35:8.65,.26,15);
+  // An AO strip along each side of the track: the road goes dark where it meets the wall or the rail,
+  // which is what makes the track read as a surface with depth instead of a floating slab.
+  for(const side of [-1,1]){
+   const strip=mesh(ch,aoGeo,aoMat,side*(w===3?3.05:3.58),-.02,-7.5,1,1,1);strip.rotation.x=-Math.PI/2;strip.rotation.z=side<0?Math.PI:0;
+  }
   for(const side of [-1,1]){
    rect(ch,edge,side*(w===3?3.65:4.18),.018,-7.5,.105,.075,15);
    switch(w){
@@ -392,6 +594,9 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
    if(w===6){const a=cross(0,5.2,-11.6);rect(a,leafy,0,0,0,10.8,.22,.44);for(let j=-5;j<=5;j++){const o=group(a,j*1.02,-.28,.05);bulb(o,j%2?leafy2:leafy,0,0,0,.52,.15,.34);}for(const x of [-4.9,4.9]){bulb(a,flame,x,-.1,.2,.2,.26,.2);bulb(a,flameCore,x,-.06,.2,.1,.14,.1);}}
   }
   for(const a of ch.userData.cross??[]){const use=new Map<any,any>();a.traverse((o:any)=>{if(!o.material)return;if(!use.has(o.material)){const clone=o.material.clone();clone.transparent=true;clone.depthWrite=false;use.set(o.material,clone);}o.material=use.get(o.material);});a.userData.mats=[...use.values()];}
+  // Casters and receivers inside a chunk: the tall props (walls, huts, palms, shelves) throw a shadow
+  // and the road takes it. The flags ride into the merged InstancedMeshes (see batch()).
+  ch.traverse((o:any)=>{if(!o.isMesh)return;if(o.material===themeRoad||o.material===aoMat)o.receiveShadow=true;else if(o.position.y>.55)o.castShadow=true;});
   batch(ch);
  }
  const modelTrain=buildVehicle(sc,w,CARS_TRAIN);const trainPools:Record<number,any[]>={};let roof:any={};
@@ -473,17 +678,25 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
  }
  const bill=group(sc,0,7.3,-33);if(w===3){box(bill,pink,0,0,0,9.7,5.97,.23);const pic=mesh(bill,new T.PlaneGeometry(9.35,5.62),new T.MeshBasicMaterial({color:0xffffff}),0,0,.14,1,1,1);bill.userData.pic=pic;for(const x of [-4.3,4.3])tube(bill,rail,x,-4.14,0,.09,3.2);}
  const steps={runner:shadow(sc,shadowMap,0,0,1.39,1.38,.8),chaser:shadow(sc,shadowMap,0,0,1.40,1.33,.70)};
+ // Pooled contact shadows for the vehicles and the barriers (step 4): one soft rectangle of the shared
+ // shadow texture under each visible train/bus/bar, so every obstacle is grounded on the track.
+ const contact=Array.from({length:20},()=>{const o=shadow(sc,shadowMap,0,-99,1,1,.52);o.visible=false;return o;});
+ // A soft additive halo ball: cheap glow that reads from every angle (the coin spin would turn a flat
+ // billboard edge-on half the time).
+ const haloMat=(color:any,opacity:number)=>new T.MeshBasicMaterial({color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
+ const goldenHalo=haloMat(0xffe27a,.20),magnetHalo=haloMat(0x7ff2ff,.22),chiliHalo=haloMat(0xff7a3c,.24);
  const coins=Array.from({length:28},()=>{const a=group(sc);const bore=mesh(a,disc,gold,0,0,0,.307,.083,.307);bore.rotation.x=Math.PI/2;for(const s of [-1,1]){const ring=mesh(a,new T.TorusGeometry(.244,.029,9,34),goldCore,0,0,s*.050,1,1,1);box(a,goldCore,0,0,s*.054,.103,.107,.026).rotation.z=Math.PI/4;}return a;});
- // The golden coin (worth five normal ones): bigger, lit from inside and ringed with a bright halo.
- const goldBright=new T.MeshStandardMaterial({color:0xffd23c,emissive:0xffa800,emissiveIntensity:.9,roughness:.22,metalness:.45,fog:false});
- const goldHalo=soft(0xfff4b8),goldHalo2=soft(0xffcf4a);
- const golden=Array.from({length:6},()=>{const a=group(sc),s=1.62;
-  const bore=mesh(a,disc,goldBright,0,0,0,.307*s,.083*s,.307*s);bore.rotation.x=Math.PI/2;
-  for(const sd of [-1,1]){const ring=mesh(a,new T.TorusGeometry(.244*s,.030*s,9,34),goldHalo,0,0,sd*.050*s,1,1,1);box(a,goldHalo,0,0,sd*.054*s,.103*s,.107*s,.026*s).rotation.z=Math.PI/4;}
-  mesh(a,new T.TorusGeometry(.40*s,.020,8,36),goldHalo,0,0,0,1,1,1);
-  mesh(a,new T.TorusGeometry(.50*s,.012,8,30),goldHalo2,0,0,0,1,1,1);
-  for(let k=0;k<4;k++){const ang=k*Math.PI/2+.4;bulb(a,goldHalo,Math.cos(ang)*.56*s,Math.sin(ang)*.56*s,0,.048,.048,.03);}
-  return a;});
+// The golden coin (worth five normal ones): bigger, lit from inside and ringed with a bright halo.
+const goldBright=new T.MeshStandardMaterial({color:0xffd23c,emissive:0xffa800,emissiveIntensity:.9,roughness:.22,metalness:.45,fog:false});
+const goldHalo=soft(0xfff4b8),goldHalo2=soft(0xffcf4a);
+const golden=Array.from({length:6},()=>{const a=group(sc),s=1.62;
+ const bore=mesh(a,disc,goldBright,0,0,0,.307*s,.083*s,.307*s);bore.rotation.x=Math.PI/2;
+ for(const sd of [-1,1]){const ring=mesh(a,new T.TorusGeometry(.244*s,.030*s,9,34),goldHalo,0,0,sd*.050*s,1,1,1);box(a,goldHalo,0,0,sd*.054*s,.103*s,.107*s,.026*s).rotation.z=Math.PI/4;}
+ mesh(a,new T.TorusGeometry(.40*s,.020,8,36),goldHalo,0,0,0,1,1,1);
+ mesh(a,new T.TorusGeometry(.50*s,.012,8,30),goldHalo2,0,0,0,1,1,1);
+ for(let k=0;k<4;k++){const ang=k*Math.PI/2+.4;bulb(a,goldHalo,Math.cos(ang)*.56*s,Math.sin(ang)*.56*s,0,.048,.048,.03);}
+ if(GLOW)bulb(a,goldenHalo,0,0,0,.80*s,.80*s,.34,);
+ return a;});
  // Power-up pickups: a horseshoe magnet (cyan ring) and a chilli pepper (red ring), drawn on a
  // billboard so the icon reads from either camera, floating in a glowing ring above the track.
  const magnetTex=texture(128,128,c=>{
@@ -499,13 +712,15 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
   c.strokeStyle='#3f9b4a';c.lineWidth=9;c.lineCap='round';c.beginPath();c.moveTo(50,40);c.bezierCurveTo(56,27,69,23,80,25);c.stroke();
   c.fillStyle='#ffffff4d';c.beginPath();c.ellipse(44,52,2.6,6,-.5,0,6.3);c.fill();
  });
- const powerObj=(tex:any,ring:any,halo:any)=>{const a=group(sc);
+ const powerObj=(tex:any,ring:any,halo:any,haloM:any)=>{const a=group(sc);
   const pic=mesh(a,new T.PlaneGeometry(1.42,1.42),new T.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.12,side:T.DoubleSide,toneMapped:false,fog:false}),0,0,0,1,1,1);
   a.userData.pic=pic;
   const r1=mesh(a,new T.TorusGeometry(.62,.034,9,34),soft(ring),0,0,0,1,1,1);
   const r2=mesh(a,new T.TorusGeometry(.83,.016,8,30),soft(halo),0,0,0,1,1,1);
+  // A soft additive halo behind the ring: the pickup glows in the dark of a busy world.
+  if(GLOW)bulb(a,haloM,0,0,-.02,.95,.95,.30);
   a.userData.rings=[r1,r2];return a;};
- const powers={magnet:Array.from({length:4},()=>powerObj(magnetTex,0x7ff2ff,0x4fd8ff)),chili:Array.from({length:4},()=>powerObj(chiliTex,0xffbe4a,0xff5a2e))};
+ const powers={magnet:Array.from({length:4},()=>powerObj(magnetTex,0x7ff2ff,0x4fd8ff,magnetHalo)),chili:Array.from({length:4},()=>powerObj(chiliTex,0xffbe4a,0xff5a2e,chiliHalo))};
  // Aura rings that follow the runner: a cyan ring for the magnet, a red burning ring for the chilli.
  const auraOf=(color:any,glowColor:any)=>{const g=group(sc);const m=soft(color);
   for(let k=0;k<3;k++){const ring=mesh(g,new T.TorusGeometry(1.02+k*.33,.030+k*.008,8,38),m,0,0,0,1,1,1);ring.rotation.x=Math.PI/2;}
@@ -518,21 +733,35 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
   c.font='800 46px Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('להתכופף',168,52,170);});
  const bars=Array.from({length:5},()=>{
   const a=group(sc);
-  for(const side of [-1,1]){box(a,metal,side*1.0,.86,0,.15,1.72,.15);box(a,black,side*1.0,.09,0,.26,.18,.34);}
+  for(const side of [-1,1]){box(a,metal,side*1.0,.86,0,.15,1.72,.15);box(a,black,side*1.0,.09,0,.26,.18,.34);box(a,hazardM,side*1.0,.92,.077,.15,1.56,.02);}
   box(a,pink,0,1.74,0,2.16,.30,.16);
   box(a,stripe,0,1.60,0,2.14,.055,.17);
+  box(a,hazardM,0,1.585,.086,2.14,.10,.02);
   const plate=mesh(a,new T.PlaneGeometry(1.86,.46),new T.MeshBasicMaterial({map:gateSign,toneMapped:false,fog:false}),0,1.74,.092,1,1,1);
   plate.renderOrder=2;
+  a.traverse((o:any)=>{if(o.isMesh&&!o.material.transparent)o.castShadow=true;});
   return a;
  });
- const blocks=Array.from({length:9},()=>{const a=group(sc);box(a,rust,0,.78,0,1.79,1.4,1.91);box(a,pink,0,1.48,0,1.85,.15,1.96);box(a,black,0,.15,0,1.88,.21,1.92);box(a,metal,0,.49,.989,1.84,.15,.032);for(const k of [-1,1])bulb(a,soft(0xffd285),k*.61,.48,1.014,.117,.096,.053);const pr=group(a,0,1.50,0);pr.scale.setScalar(.58);model(pr,w,p,goldCore,light);return a;});
+ const blocks=Array.from({length:9},()=>{const a=group(sc);box(a,rust,0,.78,0,1.79,1.4,1.91);box(a,pink,0,1.48,0,1.85,.15,1.96);box(a,black,0,.15,0,1.88,.21,1.92);box(a,metal,0,.49,.989,1.84,.15,.032);box(a,hazardM,0,1.16,.962,1.80,.22,.02);for(const k of [-1,1])bulb(a,soft(0xffd285),k*.61,.48,1.014,.117,.096,.053);const pr=group(a,0,1.50,0);pr.scale.setScalar(.58);model(pr,w,p,goldCore,light);a.traverse((o:any)=>{if(o.isMesh&&!o.material.transparent)o.castShadow=true;});return a;});
+ // Pooled speed lines for the top tiers and the chilli (step 7): 20 thin streaks on one InstancedMesh,
+ // drawn only while the pace is high.
+ const lineMat=new T.MeshBasicMaterial({color:0xfff3d0,transparent:true,opacity:.4,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
+ const lines=new T.InstancedMesh(gbox,lineMat,20);lines.frustumCulled=false;lines.visible=false;sc.add(lines);
  out.dataset.trainRoof=JSON.stringify(roof);
- return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,shadowTex:shadowMap.uuid,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,powers,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0};
+ out.dataset.quality=quality().tier;
+ return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,shadowTex:shadowMap.uuid,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,contact,powers,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0,env,sun,lines,fov:54,prevRoof:0,prevBumps:0,prevAir:0,prevFall:0,shake:0,squash:0,dip:0};
 }
 function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();s.renderer.dispose();
  // The shared shadow material cache is keyed by the stage's shadow texture: once the stage is gone its
  // entries can never be used again, so they are dropped too (each world switch used to leave two).
  if(s.shadowTex)for(const k of [...shadowMats.keys()])if(k.indexOf(s.shadowTex)===0){try{shadowMats.get(k).dispose();}catch{/* already disposed with the scene */}shadowMats.delete(k);}
+ // The pre-filtered environment and the roughness maps of the world surfaces are not reachable from
+ // the material walk above (a roughnessMap is a second texture, and the env is a render target), so
+ // they are released here — one PMREM target per stage would otherwise sit on the GPU forever.
+ if(s.env?.dispose)try{s.env.dispose();}catch{/* gone with the context */}
+ if(s.bloom?.dispose)try{s.bloom.dispose();}catch{/* gone with the context */}
+ s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat())m.roughnessMap?.dispose?.();});
+ if(s.lines?.geometry&&s.lines.geometry!==gbox)try{s.lines.geometry.dispose();}catch{/* shared */ }
 }
 /** Where a track position (lane,z) sits on screen, 0..1 in the 3D canvas. Used so a collected coin
  *  flies out of the exact spot on the track where it was picked up. */
@@ -545,10 +774,12 @@ export function release3D(out:HTMLCanvasElement){const s=state.get(out);if(s)fre
 export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<string,HTMLImageElement>,preview=false,front=false){
  let s=state.get(out);if(s===false)return false;
  try{if(!s||s.w!==r.world){if(s)free(s);s=null;s=makeStage(out,r.world);state.set(out,s);}
- const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trainPools,trainList,powers,aura,burn}=s;
+ const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trainPools,trainList,powers,aura,burn,contact,lines}=s;
  const key=[r.runner,preview?'':r.chaser,Number(!!images[r.runner]?.naturalWidth),Number(!!images[r.chaser]?.naturalWidth),...Object.values(outfitFor(p,r.runner))].join('.');
  if(s.humanKey!==key){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);
- s.runner=makeRaceHuman(sc,r.runner,outfitFor(p,r.runner),false,images[r.runner]);s.chaser=preview?null:makeRaceHuman(sc,r.chaser,outfitFor(p,r.runner),true,undefined);s.humanKey=key;}
+ s.runner=makeRaceHuman(sc,r.runner,outfitFor(p,r.runner),false,images[r.runner]);s.chaser=preview?null:makeRaceHuman(sc,r.chaser,outfitFor(p,r.runner),true,undefined);s.humanKey=key;
+ // Both figures cast a real shadow on the track (step 4). Set once, when the figure is built.
+ for(const h of [s.runner,s.chaser])if(h)h.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});}
  const {runner,chaser}=s;
  if(bill.userData.pic&&images.poster?.naturalWidth&&!s.poster){s.poster=new T.Texture(images.poster);s.poster.colorSpace=T.SRGBColorSpace;s.poster.needsUpdate=true;bill.userData.pic.material.map=s.poster;bill.userData.pic.material.needsUpdate=true;const aspect=images.poster.naturalWidth/images.poster.naturalHeight;bill.userData.pic.scale.y=(9.35/aspect)/5.62;}
  const t=r.t, drift=preview?t*7.28:r.travel*28,x=r.visualLane*2.55,j=height(r)/48;
@@ -557,14 +788,52 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
  const stare=!preview&&r.stare>0, fallP=r.fall>0?1-r.fall/FALL_TIME:0, catchP=r.catchT>0?Math.min(1,r.catchT/CATCH_TIME):0, dt=Math.min(.05,Math.max(0,r.t-(s.pt||r.t)));s.pt=r.t;
  const down=fallP>0?fallP:(catchP>0?1:0);
  const aspect=out.clientWidth/out.clientHeight; if(aspect>0 && Math.abs(camera.aspect-aspect)>.005){camera.aspect=aspect;camera.updateProjectionMatrix();}
+ // ---- camera juice (step 7) ----
+ // The lens opens up with the pace (54° at a stroll, ~60° at the top tier) and a little more while the
+ // chilli is burning, eased rather than snapped, so the frame itself says the speed went up.
+ const speedT=Math.min(1,Math.max(0,(r.tier-3)/(MAX_TIER-3))),wantFov=54+6.4*speedT+(r.chiliT>0?2.4:0);
+ s.fov=(s.fov||54)+(wantFov-(s.fov||54))*Math.min(1,dt*5);
+ if(Math.abs(s.fov-camera.fov)>.02){camera.fov=s.fov;camera.updateProjectionMatrix();}
+ const bank=Math.max(-1,Math.min(1,r.lane-r.visualLane));
  const vz=Math.max(preview?8.35:10.0,(preview?5.5:7.05)/Math.max(.30,camera.aspect));
  if(front){camera.position.set(0,4.25,-vz);camera.lookAt(0,1.75,7.5);}
  else {camera.position.set(0,preview?4.55:5.75,vz);camera.lookAt(0,1.60,-13.4);}
+ // A roof landing springs the camera down (s.dip, set below), a bump or a crash kicks it for ~120 ms
+ // (s.shake), and a lane switch rolls the horizon ~2° into the cut.
+ if(!preview){
+  const dipP=s.dip||0,shakeP=s.shake||0;
+  camera.position.y-=.26*dipP;
+  if(shakeP>0.001){camera.position.x+=(Math.sin(t*97)*.075+Math.sin(t*61)*.035)*shakeP;camera.position.y+=Math.cos(t*83)*.055*shakeP;}
+  camera.rotateZ(-bank*.035);
+  s.dip=dipP*Math.exp(-dt*7);s.shake=shakeP*Math.exp(-dt*26);
+ }
  for(let k=0;k<chunks.length;k++){const ch=chunks[k];ch.position.z=((drift+120-k*15)%120)-90;for(const a of ch.userData.cross??[]){const z=a.position.z+ch.position.z,d=front?z:-z;const opacity=Math.min(1,Math.max(0,(d-3.1)/4.7));a.visible=opacity>.008;for(const m of a.userData.mats)m.opacity=opacity;}}
  runner.root.position.x=x;runner.root.position.z=preview?-1.8:0;steps.chaser.visible=!preview;
  runner.root.rotation.y=Math.PI+(preview?.20:.08)+(r.lane-r.visualLane)*.13;
  runner.root.rotation.x=-1.30*down*down*(3-2*down);   // she pitches forward, face down the track
+ runner.root.rotation.z=preview?0:-bank*.15;         // her body banks into the lane switch
  moveRaceHuman(runner,t,j,r.lane-r.visualLane,false,preview,front,crouchAmount(r),0,down,0,runTraits[r.runner]?.limp||0);
+ // Squash and stretch: the body stretches off the launch and squashes for a beat on the landing.
+ if(!preview){
+  const airNow=r.air;
+  if(s.prevAir>0&&airNow<=0)s.squash=1;else if(s.prevAir<=0&&airNow>0)s.squash=-.7;
+  s.prevAir=airNow;
+  const sk=s.squash||0;s.squash=sk*Math.exp(-dt*15);
+  if(Math.abs(sk)>.012){runner.root.scale.y*=1-.15*sk;runner.root.scale.x*=1+.10*sk;runner.root.scale.z*=1+.10*sk;}
+  // A roof landing (roof back to 0 from above) springs the camera down.
+  if(s.prevRoof>0&&r.roof<=0)s.dip=1;
+  s.prevRoof=r.roof;
+  // A bump (side brush) or the start of the fall: a short micro-shake.
+  if(r.bumps!==s.prevBumps){s.prevBumps=r.bumps;s.shake=1;}
+  if(fallP>0&&s.prevFall<=0)s.shake=Math.max(s.shake||0,.9);
+  s.prevFall=fallP;
+ }
+ // The shadow frustum is tight around the runner: the sun rides with her, so the same 1024² map covers
+ // the stretch of track she can actually see instead of the whole world.
+ if(s.sun&&s.sun.castShadow){
+  s.sun.position.set(x-6,13.5,-16);
+  s.sun.target.position.set(x*.55,.6,-4.5);s.sun.target.updateMatrixWorld();
+ }
  runner.root.position.y+=r.roof/48;   // up on a train roof she runs along the roof, not on the track
  steps.runner.position.x=x;steps.runner.position.z=runner.root.position.z;steps.runner.material.opacity=.77-j*.19;
  // Power-up auras: the magnet ring spins around her, the chilli pepper burns red around her.
@@ -606,8 +875,8 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   if(d){out.dataset.chaserY=(chaser.root.position.y||0).toFixed(2);out.dataset.chaserRot=chaser.root.rotation.y.toFixed(2);
    const cb=new T.Box3().setFromObject(chaser.root);out.dataset.chaserBox=[cb.min.x,cb.max.x,cb.max.y].map(v=>v.toFixed(2)).join(',');
    const rb=new T.Box3().setFromObject(runner.root);out.dataset.runnerBox=[rb.min.x,rb.max.x,rb.max.y].map(v=>v.toFixed(2)).join(',');}}
- let nc=0,nb=0,nr=0,ng=0,nm=0,nch=0;const liveTrains=[],usedTrains=new Set<any>();
- for(const row of [coins,golden,blocks,bars,trainList,powers.magnet,powers.chili])for(const a of row)a.visible=false;
+ let nc=0,nb=0,nr=0,ng=0,nm=0,nch=0,nct=0;const liveTrains=[],usedTrains=new Set<any>();
+ for(const row of [coins,golden,blocks,bars,trainList,powers.magnet,powers.chili,contact])for(const a of row)a.visible=false;
  for(const item of r.items){
   const z=(item.z-1)*28;
   if(item.type==='train'){
@@ -621,6 +890,8 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
    if(!a||usedTrains.has(a)){const k=pool.findIndex((m:any)=>!usedTrains.has(m));if(k<0)continue;sl.slot=k;a=pool[k];}
    usedTrains.add(a);
    a.visible=true;a.position.set(item.lane*2.55,.06,z);
+   // A pooled contact shadow under the whole train (the cab is the nose; the cars trail behind it).
+   if(nct<contact.length){const c=contact[nct++];const span=cars*3.216;c.visible=true;c.position.set(item.lane*2.55,.019,z-.5-span*.5);c.scale.set(2.95,span*1.10,1);}
    if(DEBUG)liveTrains.push({lane:item.lane,z:+item.z.toFixed(3),y:a.position.y,label:trainLabels.get(a)||'',cars,kind:cars===CARS_BUS?'bus':cars===CARS_LONG?'long':'train'});
    continue;
   }
@@ -637,6 +908,22 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   const a=item.type==='coin'?(item.special?golden[ng++]:coins[nc++]):item.type==='bar'?bars[nr++]:blocks[nb++];if(!a)continue;
   a.visible=true;a.position.set(item.lane*2.55,item.type==='coin'?(item.special?1.13:1.01)+Math.sin(t*2+item.z*15)*.033:0,z);
   if(item.type==='coin'){a.rotation.y=t*(item.special?3.6:2)+item.z*3;if(item.special)a.scale.setScalar(1+.07*Math.sin(t*7+item.z*9));}
+  else if(nct<contact.length){   // a barrier is grounded too: a wide, short contact shadow under it
+   const c=contact[nct++];const bar=item.type==='bar';c.visible=true;c.position.set(item.lane*2.55,.019,z-(bar?.1:.35));c.scale.set(bar?3.1:2.6,bar?1.0:2.7,1);}
+ }
+ // Speed lines (step 7): thin additive streaks that rush at the camera at the top tiers and while the
+ // chilli burns. One InstancedMesh, nothing allocated per frame.
+ if(lines){
+  const hot=!preview&&(r.chiliT>0||r.tier>=MAX_TIER-2);
+  lines.visible=!!hot;
+  if(hot){
+   const n=lines.count;for(let i=0;i<n;i++){
+    const ph=(t*(1.7+((i*37)%9)/6)+i*.137)%1;                  // 0 → near the horizon, 1 → past the camera
+    const zz=8-ph*34, side=i%2?1:-1, lx=side*(3.2+((i*53)%7)*.42), ly=.5+((i*29)%5)*.55;
+    lines.setMatrixAt(i,new T.Matrix4().compose(new T.Vector3(lx,ly,zz),new T.Quaternion(),new T.Vector3(.06,.06,2.4+ph*3.2)));
+   }
+   lines.instanceMatrix.needsUpdate=true;
+  }
  }
  if(DEBUG){const trainState=JSON.stringify(liveTrains);if(out.dataset.trainPositions!==trainState)out.dataset.trainPositions=trainState;out.dataset.trainTheme=trainThemes[r.world].tag;}
  if(DEBUG){const checkKey=`${r.lane}:${Math.round(r.visualLane*10)}:${front}:${r.air>0}:${camera.aspect.toFixed(3)}`;
@@ -646,7 +933,15 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
  if(DEBUG){const d=dbg();if(d&&d.cam){camera.position.set(d.cam[0],d.cam[1],d.cam[2]);camera.lookAt(d.cam[3],d.cam[4],d.cam[5]);camera.updateMatrixWorld();}}
  // The canvas backing store may have been resized (a wider window, a phone turned): follow it.
  if(s.wPx!==out.width||s.hPx!==out.height){s.wPx=out.width;s.hPx=out.height;renderer.setSize(out.width,out.height,false);}
- renderer.render(sc,camera);
+ // The optional bloom (off unless the knob is on): any failure in the extra passes drops back to the
+ // plain single render rather than losing the frame.
+ if(quality().bloom){
+  try{
+   if(!s.bloom)s.bloom=makeBloom(renderer,sc,camera,out.width,out.height);
+   else if(s.bloomW!==out.width||s.bloomH!==out.height)s.bloom.setSize(out.width,out.height);
+   s.bloomW=out.width;s.bloomH=out.height;s.bloom.render();
+  }catch(err){if(DEBUG)console.warn('bloom off:',err);try{s.bloom?.dispose();}catch{/* ignore */}s.bloom=null;renderer.render(sc,camera);}
+ }else{renderer.render(sc,camera);}
  // Test-only: the draw calls and triangles of the frame just rendered, so a harness can prove a new
  // piece of scenery did not cost more than it is worth (renderer.info resets on every render()).
  if(DEBUG){const n=String(renderer.info.render.calls);if(out.dataset.draws!==n)out.dataset.draws=n;const q=String(renderer.info.render.triangles);if(out.dataset.tris!==q)out.dataset.tris=q;

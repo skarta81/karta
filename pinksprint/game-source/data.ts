@@ -1,4 +1,4 @@
-import {doron,mia,adi,noy,shaked,poster} from './privatePhotos';
+import {doron,mia,adi,noy,shaked,poster,skyKupa,skyIsland} from './privatePhotos';
 import {copAvatar} from './copArt';
 export { poster, copAvatar };
 export const girls = [
@@ -22,6 +22,10 @@ export const hairTraits:Record<'doron'|'mia'|'adi'|'noy'|'shaked',{kind:'straigh
  noy:{kind:'curls',len:.56,color:'#4a2c1d',strand:'#7c5033',label:'תלתלים חומים ארוכים'},
  shaked:{kind:'curls',len:.30,color:'#3a2520',strand:'#664229',label:'תלתלים עד הכתפיים'},
 };
+/** The two worlds that come from the owner's own pictures ("קופה ראשית" — the film poster, "הישרדות" —
+ *  the tropical island): the picture is cropped to its horizon band and used as the sky behind the
+ *  track. Empty strings when a build has no pictures, and then the painted sky is used as before. */
+export const skyPhotos:Record<number,string>={5:skyKupa,6:skyIsland};
 export type GirlId = Girl['id'];
 /** Price of each world in the background shop (world 0 is free). A world is bought once and then
  *  selected like a look; the purchase is stored in the profile (`worlds`). */
@@ -70,6 +74,14 @@ export function fittingOwned(p:Profile){return p.garments??[...new Set((p.owned|
 export function garmentsWith(p:Profile,owned:GirlId[]){return [...new Set([...fittingOwned(p),...owned.flatMap(id=>selections.map(({key})=>piece(key,looksOf(p,id)[key])))])];}
 export function fitOwns(p:Profile,kind:keyof Outfit,index:number){return garmentPrices[kind]?.[index]===0||fittingOwned(p).includes(piece(kind,index));}
 const defaultLook:Outfit={top:0,coat:0,pants:0,socks:1,shoes:1};
+/** A stored look, repaired: only real indexes of the listed garments survive and anything else
+ *  (a missing piece, a hand-edited string, an index past the end of a list) falls back to the
+ *  default piece, so the wardrobe can always trust what it reads. */
+export function cleanLook(raw:any):Outfit {
+ const out:any={...defaultLook};
+ if(raw&&typeof raw==='object')for(const {key,items} of selections){const v=raw[key];if(Number.isInteger(v)&&v>=0&&v<(items as readonly string[]).length)out[key]=v;}
+ return out as Outfit;
+}
 /** A girl's look, or the default one if an older save never stored her (never throws). */
 export const looksOf=(p:Profile,id:GirlId):Outfit=>({...(p.looks?.[id]||defaultLook)});
 export function outfitFor(p:Profile,id:GirlId):Outfit {const l=looksOf(p,id);return Object.fromEntries(selections.map(({key})=>[key,fitOwns(p,key,l[key])?l[key]:0])) as Outfit;}
@@ -78,7 +90,14 @@ export function outfitFor(p:Profile,id:GirlId):Outfit {const l=looksOf(p,id);ret
 export function normalizeProfile(raw:any):Profile {
  const r=(raw&&typeof raw==='object')?raw:{};
  const looks:any={},scores:any={};
- for(const g of girls){looks[g.id]={...defaultLook,...(r.looks&&r.looks[g.id]?r.looks[g.id]:{})};scores[g.id]=Number(r.scores&&r.scores[g.id])||0;}
+ // D17: every girl dresses on her own — one outfit she picked for herself. A save from before that
+ // (a single outfit for the whole cast, kept as `looks:{top,coat,...}` or `look:{...}`) is handed to
+ // every girl, so an old player keeps the clothes she chose and each girl can then be changed alone.
+ const flat=(r.looks&&typeof r.looks==='object'&&!girls.some(g=>r.looks[g.id]))?r.looks:(r.look&&typeof r.look==='object'?r.look:null);
+ for(const g of girls){
+  const own=(r.looks&&typeof r.looks==='object'&&r.looks[g.id]&&typeof r.looks[g.id]==='object')?r.looks[g.id]:flat;
+  looks[g.id]=cleanLook(own);scores[g.id]=Number(r.scores&&r.scores[g.id])||0;
+ }
  const owned:string[]=Array.isArray(r.owned)?r.owned.filter((id:string)=>girls.some(g=>g.id===id)):['doron'];
  if(!owned.length)owned.push('doron');
  const runner=owned.includes(r.runner)?r.runner:owned[0];

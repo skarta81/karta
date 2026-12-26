@@ -1,5 +1,5 @@
 import * as T from './vendor/three.js';
-import {outfitFor,runTraits,type Profile} from './data';
+import {outfitFor,runTraits,skyPhotos,type Profile} from './data';
 import {makeRaceHuman,moveRaceHuman,disposeRaceHuman} from './wardrobe3d';
 import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,type Race} from './engine';
 import {parisGuest} from './parisGuests';
@@ -35,10 +35,38 @@ function texture(w:number,h:number,paint:(c:CanvasRenderingContext2D)=>void){con
 function stone(col:string){return texture(256,256,c=>{c.fillStyle=col;c.fillRect(0,0,256,256);
  for(let i=0;i<16000;i++){const x=random(i)*256,y=random(i*1.7)*256,k=random(i*21.19);c.fillStyle=k>.5?`rgba(223,189,170,${k*.32})`:`rgba(20,14,25,${k*.63})`;c.fillRect(x,y,1+4*k,1+2*k);}
  });}
-function sky(host:any,p:any,w:number){const s=texture(768,768,c=>{const grad=c.createLinearGradient(0,0,0,768);grad.addColorStop(0,p.sky);grad.addColorStop(.55,['#ffaee4','#7d4d3d','#373267','#9bdfff','#e394ab','#ffb498','#7fe3ef'][w]);grad.addColorStop(.75,new T.Color(p.fog).getStyle());grad.addColorStop(1,['#ffe5df','#51271a','#352e65','#d2effd','#ffcc9c','#fff3da','#f6e6b4'][w]);c.fillStyle=grad;c.fillRect(0,0,768,768);
- const sun=c.createRadialGradient(385,428,6,385,428,267);sun.addColorStop(0,'#fff6d7');sun.addColorStop(.16,'#fff1d2aa');sun.addColorStop(1,'#fff2c000');c.fillStyle=sun;c.fillRect(0,0,768,768);
- for(let n=0;n<155;n++){const x=random(n*3)*800,y=randCloud(n),a=30+random(n+27)*95,b=5+random(n*4)*21;c.save();c.translate(x,y);c.scale(1,b/a);const g=c.createRadialGradient(0,0,2,0,0,a);g.addColorStop(0,n%3?'#ffe7e42e':'#fcecf63c');g.addColorStop(.55,'#ffc6d71f');g.addColorStop(1,'#ffe9ef00');c.fillStyle=g;c.fillRect(-a,-a,2*a,2*a);c.restore();}
- });host.style.backgroundColor=new T.Color(p.fog).getStyle();return s;}
+// A world's sky: the painted gradient, which is the look of the five original worlds and the fallback
+// for the other two, plus — when the world has one — the owner's own picture, drawn as a horizon
+// backdrop across the top of the sky and faded into the world's haze at the bottom. The picture is
+// loaded from its data URI here, so the stage never waits for it: the gradient is on screen at once
+// and the photo is painted in when it arrives.
+/** Bumped whenever a world's backdrop picture has been painted into its sky. The home preview draws one
+ *  still frame, so it watches this to draw itself again once the picture has arrived. */
+export let skyPainted=0;
+const SKY_BAND=.66;   // the photo covers the top 66% of the sky; below that it melts into the fog
+function sky(host:any,p:any,w:number){const el=document.createElement('canvas');el.width=768;el.height=768;const c=el.getContext('2d')!;
+ const fog=new T.Color(p.fog).getStyle(),frgb=(fog.match(/\d+/g)||['0','0','0']).join(',');   // getStyle() is an rgb(...) string
+ const paint=(img?:any)=>{
+  c.clearRect(0,0,768,768);
+  if(DEBUG)host.dataset.sky=img&&img.naturalWidth?'photo':'painted';
+  const grad=c.createLinearGradient(0,0,0,768);grad.addColorStop(0,p.sky);grad.addColorStop(.55,['#ffaee4','#7d4d3d','#373267','#9bdfff','#e394ab','#ffb498','#7fe3ef'][w]);grad.addColorStop(.75,fog);grad.addColorStop(1,['#ffe5df','#51271a','#352e65','#d2effd','#ffcc9c','#fff3da','#f6e6b4'][w]);c.fillStyle=grad;c.fillRect(0,0,768,768);
+  if(img&&img.naturalWidth){
+   const iw=img.naturalWidth,ih=img.naturalHeight,bottom=768*SKY_BAND,sc=Math.max(768/iw,bottom/ih),dw=iw*sc,dh=ih*sc;
+   c.save();c.beginPath();c.rect(0,0,768,bottom);c.clip();
+   c.drawImage(img,(768-dw)/2,bottom-dh,dw,dh);   // cover-crop: the horizon of the picture sits on the band edge
+   c.restore();
+   const fade=c.createLinearGradient(0,bottom*.62,0,bottom*1.05);fade.addColorStop(0,`rgba(${frgb},0)`);fade.addColorStop(1,`rgba(${frgb},1)`);
+   c.fillStyle=fade;c.fillRect(0,bottom*.62,768,bottom*.45);
+  }else{
+   const sun=c.createRadialGradient(385,428,6,385,428,267);sun.addColorStop(0,'#fff6d7');sun.addColorStop(.16,'#fff1d2aa');sun.addColorStop(1,'#fff2c000');c.fillStyle=sun;c.fillRect(0,0,768,768);
+   for(let n=0;n<155;n++){const x=random(n*3)*800,y=randCloud(n),a=30+random(n+27)*95,b=5+random(n*4)*21;c.save();c.translate(x,y);c.scale(1,b/a);const g=c.createRadialGradient(0,0,2,0,0,a);g.addColorStop(0,n%3?'#ffe7e42e':'#fcecf63c');g.addColorStop(.55,'#ffc6d71f');g.addColorStop(1,'#ffe9ef00');c.fillStyle=g;c.fillRect(-a,-a,2*a,2*a);c.restore();}
+  }};
+ paint();
+ const s=new T.CanvasTexture(el);s.colorSpace=T.SRGBColorSpace;s.anisotropy=4;
+ host.style.backgroundColor=fog;
+ const src=skyPhotos[w];
+ if(src){const img=new Image();img.onload=()=>{try{paint(img);s.needsUpdate=true;skyPainted++;}catch{/* a dead context cannot be repainted */}};img.src=src;}
+ return s;}
 const randCloud=(n:number)=>160+random(n+13)*500;
 // One shared plane and one material per (shadow map, opacity): a shadow is geometry-free of new
 // allocations, so re-staging a scene no longer leaks a fresh PlaneGeometry + material each call.
@@ -53,20 +81,25 @@ function model(p:any,which:number,palette:any,medal:any,glow:any){const themed=m
  if(which===2){tube(p,metal,0,.23,0,.25,.46);tube(p,wrapper,0,.52,0,.233,.13);tube(p,medal,0,.64,0,.18,.19);tube(p,themed,0,.96,0,.145,.50);bulb(p,themed,.025,1.204,0,.145,.18,.14).rotation.z=-.38;}
  if(which===3){tube(p,metal,0,.16,0,.28,.25);const q=group(p,0,.53,0);q.rotation.x=-.48;const casing=mesh(q,disc,metal,0,0,0,.34,.46,.34);casing.rotation.x=Math.PI/2;bulb(q,glow,0,.025,.25,.25,.25,.048);}
  if(which===4){const red=mat(0xcf274c,.45),ink=mat(0x2e213b,.61);tube(p,metal,0,.55,0,.055,1.18);const body=bulb(p,red,0,1.09,0,.39,.44,.13);const dot=[[.15,1.14,.118],[-.13,1.19,.125],[.04,.97,.138]];for(const q of dot)bulb(p,ink,q[0],q[1],q[2],.067,.068,.017);bulb(p,ink,0,1.49,0,.13,.09,.10);}
- // Supermarket obstacle: a metal shopping cart with a red handle and a barcode plate.
- if(which===5){const wire=mat(0xc9d4e0,.34,.5),red=mat(0xd92f30,.5,.08),ink=mat(0x2b1a24,.6,.22),paper=soft(0xfff8ee);
-  box(p,wire,0,.86,0,1.12,.70,.84);box(p,red,0,1.22,0,1.20,.10,.92);box(p,ink,0,.50,0,1.16,.09,.88);
-  for(let j=0;j<4;j++){box(p,wire,-.42+j*.28,.86,.43,.045,.70,.03);box(p,wire,0,.66+j*.17,.44,1.10,.04,.03);}
-  for(const sx of [-1,1])for(const sz of [-1,1])bulb(p,ink,sx*.46,.15,sz*.32,.15,.15,.11);
-  const handle=tube(p,red,-.66,1.24,0,.065,.46);handle.rotation.z=.62;
-  box(p,paper,0,.92,.45,1.0,.58,.035);for(let j=0;j<10;j++)box(p,ink,-.42+j*.093,.92,.47,j%3?0.028:0.045,.42,.012);}
+ // Supermarket obstacle: a real shopping cart — a wire basket with a red rim, a red handle standing
+ // up at the back and four casters — so it can never be mistaken for a checkout counter from afar.
+ if(which===5){const wire=mat(0xd8e0ea,.31,.55),red=mat(0xd92f30,.46,.10),ink=mat(0x2b1a24,.6,.22),frame=mat(0xa6b4c4,.36,.5);
+  box(p,wire,0,1.02,0,1.10,.60,.80);                       // the basket
+  box(p,red,0,1.35,.01,1.20,.09,.90);                      // red rim around the basket
+  box(p,wire,0,.72,0,1.04,.08,.74);                        // the wire floor
+  for(let j=0;j<5;j++)box(p,wire,-.44+j*.22,1.02,.405,.035,.58,.03);
+  for(let j=0;j<3;j++)box(p,wire,0,.82+j*.20,.412,1.06,.032,.03);
+  for(const sx of [-1,1])box(p,frame,sx*.51,1.45,-.38,.075,.28,.075);   // handle struts
+  box(p,red,0,1.61,-.38,1.28,.11,.15);                    // the red grip
+  box(p,frame,0,.60,0,1.08,.085,.82);                     // chassis rail
+  for(const sx of [-1,1])for(const sz of [-1,1])bulb(p,ink,sx*.45,.17,sz*.31,.145,.145,.11);}
  // Island obstacle: a carved tiki totem with a burning torch on top.
- if(which===6){const wood=mat(0x8a5a34,.76),wood2=mat(0xa97648,.7),ink=mat(0x33201a,.72),flame=soft(0xff8a2b),core=soft(0xffe073);
+ if(which===6){const wood=mat(0x8a5a34,.76),wood2=mat(0xa97648,.7),ink=mat(0x33201a,.72),glow=soft(0xff8a2b),mid=soft(0xffb84d),core=soft(0xffe073);
   box(p,wood,0,.66,0,.80,1.26,.78);box(p,wood2,0,1.34,0,.96,.20,.92);
   box(p,ink,-.22,.98,.40,.19,.19,.06);box(p,ink,.22,.98,.40,.19,.19,.06);
   box(p,ink,0,.56,.40,.50,.13,.06);for(let j=0;j<4;j++)box(p,core,-.18+j*.12,.56,.44,.045,.11,.02);
-  tube(p,wood,0,1.55,0,.09,.34);
-  bulb(p,flame,0,1.86,0,.24,.34,.24);bulb(p,core,0,1.93,0,.13,.20,.13);}
+  tube(p,wood,0,1.55,0,.09,.34);tube(p,wood2,0,1.82,0,.14,.20);
+  bulb(p,glow,0,2.06,0,.25,.40,.25);bulb(p,mid,0,2.14,0,.16,.27,.16);bulb(p,core,0,2.21,0,.10,.18,.10);}
 }
 /** Build one vehicle: a one-car bus, a regular three-car train or a long five-car train. Every car
  *  carries a big high-contrast name band along its side, and the cab carries a destination board on
@@ -158,7 +191,7 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
  const ice=mat(0xbceaf8,.63),blue=mat(0x608eae,.6),plank=mat(0xd4e4f4,.76),navy=mat(0x252f63,.51),halo=soft(0xd7eaff);
  // Supermarket and island materials: cream shelves with a red header, store tiles, sand, thatch, palms and fire.
  const storeCream=mat(0xf8ecd4,.72),shelfRed=mat(0xd92f30,.48,.06),storeSteel=mat(0xb9c6d4,.34,.5),tag=soft(0xffd34a),tile=mat(0xf3e3c4,.74,.04);
- const sand=mat(0xe9d29c,.86),thatch=mat(0xe8c86a,.8),bamboo=mat(0xc79a5e,.78),wood=mat(0x8a5a34,.72),leafy=mat(0x1f9d6a,.66),leafy2=mat(0x2fbe80,.64),flame=soft(0xff8a2b),flameCore=soft(0xffe073),sea=mat(0x3cc6ce,.22,.18);
+ const sand=mat(0xe9d29c,.86),thatch=mat(0xe8c86a,.8),bamboo=mat(0xc79a5e,.78),wood=mat(0x8a5a34,.72),leafy=mat(0x1f9d6a,.66),leafy2=mat(0x2fbe80,.64),flame=soft(0xff8a2b),flameMid=soft(0xffb84d),flameCore=soft(0xffe073),sea=mat(0x3cc6ce,.22,.18);
  const ringGeo=new T.TorusGeometry(1,.055,9,30),sweetGeo=new T.TorusGeometry(1,.16,10,30),gumGeo=new T.CapsuleGeometry(1,.55,4,12);
  const rect=(o:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number)=>box(o,m,x,y,z,a,b,c);
  const round=(o:any,m:any,x:number,y:number,z:number,a:number,b:number,c:number,thick=false)=>mesh(o,thick?sweetGeo:ringGeo,m,x,y,z,a,b,c);
@@ -268,22 +301,38 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
      for(let n=0;n<3;n++){
       const z=-2.5-4.95*n, x=side*(7.7+random(k+n+side)*1.1);
       if((k+n+(side<0?1:0))%3===0){
-       const hut=group(ch,x,0,z);hut.rotation.y=-side*.14;
-       for(const zz of [-1.35,1.35])rect(hut,wood,0,.72,zz,.22,1.44,.22);
+       // A thatched hut on stilts: bamboo walls with poles, a dark doorway with windows, and a wide
+       // thatch roof — two slabs that really meet at a ridge and reach past the walls, so it reads as
+       // a hut from the track (before, the two slabs crossed at the middle and covered half a wall).
+       const hut=group(ch,side*(8.75+random(k+n+side)*1.0),0,z);hut.rotation.y=-side*.14;
+       for(const zz of [-1.15,1.15])rect(hut,wood,0,.70,zz,.22,1.40,.22);
        rect(hut,bamboo,0,1.85,0,2.9,1.4,3.3);
-       rect(hut,wood,0,1.06,0,3.0,.18,3.42);
-       rect(hut,dark,0,2.4,0,2.94,.12,3.34);
-       const r1=rect(hut,thatch,0,3.0,0,.9,1.5,3.9);r1.rotation.z=side*.58;
-       const r2=rect(hut,thatch,0,3.0,0,.9,1.5,3.9);r2.rotation.z=-side*.58;
-       rect(hut,dark,-side*1.47,1.8,0,.08,1.3,1.0);
+       for(const bz of [-1.02,0,1.02])rect(hut,bamboo,-side*1.44,1.85,bz,.10,1.36,.13);
+       rect(hut,wood,0,1.06,0,3.0,.20,3.42);
+       rect(hut,dark,0,2.44,0,2.94,.16,3.34);
+       for(const s2 of [-1,1]){const sl=rect(hut,thatch,s2*.975,3.07,0,.52,2.36,3.98);sl.rotation.z=s2*side*.983;}
+       rect(hut,thatch,0,3.98,0,.95,.34,4.20);                 // the thatch ridge cap
+       for(const s2 of [-1,1])rect(hut,thatch,s2*1.83,2.30,0,.34,.26,4.04);   // the eave fringe
+       rect(hut,dark,-side*1.47,1.8,0,.08,1.3,1.0);            // the doorway
+       for(const wz of [-1.0,1.0])rect(hut,dark,-side*1.45,2.0,wz,.07,.52,.56);   // two dark windows
+       for(const wz of [-1.36,1.32])rect(hut,wood,-side*1.45,1.7,wz,.09,1.3,.09);  // door posts
+       batch(hut);
       }else{
+       // A coconut palm: a leaning trunk with a crown of eight fronds, each ending in a drooping tip.
        const palm=group(ch,x,-.05,z);
        const trunk=rect(palm,wood,0,3.1,0,.30,6.2,.30);trunk.rotation.z=side*.10;
-       for(let f=0;f<7;f++){const a=f/7*Math.PI*2;const lf=rect(palm,f%2?leafy:leafy2,side*.9+Math.cos(a)*1.35,6.25+Math.sin(f*1.7)*.22,Math.sin(a)*1.45,2.7,.10,.82);lf.rotation.y=a;lf.rotation.z=-side*.36;}
-       bulb(palm,wood,side*1.5,5.88,0,.34,.30,.34);
+       const kx=-side*.28,ky=6.14;
+       for(let f=0;f<8;f++){const a=f/8*Math.PI*2,tilt=.30+(f%2)*.15;
+        const fr=rect(palm,f%2?leafy:leafy2,kx,ky,0,2.5,.10,.76);fr.rotation.set(0,a,-tilt);fr.translateX(1.25);
+        const tip=rect(palm,f%2?leafy2:leafy,kx,ky,0,1.5,.085,.58);tip.rotation.set(0,a,-tilt-.52);tip.translateX(2.12);}
+       bulb(palm,wood,kx+side*.22,ky-.34,0,.30,.28,.30);
+       batch(palm);
       }
+      // A festival torch: a bamboo pole with a bound straw head and a tall glowing flame.
       const tx=side*(6.35+random(k+n*3)*.2);
-      tube(ch,wood,tx,1.34,z,.085,2.68);bulb(ch,flame,tx,2.78,z,.23,.32,.23);bulb(ch,flameCore,tx,2.86,z,.12,.19,.12);
+      tube(ch,wood,tx,1.34,z,.085,2.68);
+      rect(ch,thatch,tx,2.60,z,.36,.22,.36);
+      bulb(ch,flame,tx,2.88,z,.26,.39,.26);bulb(ch,flameMid,tx,2.99,z,.17,.27,.17);bulb(ch,flameCore,tx,3.07,z,.10,.18,.10);
      }
      break;}
     default:{
@@ -591,6 +640,10 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   let left=1,right=-1,bottom=1,upper=-1;for(const X of [lo.x,hi.x])for(const Y of [lo.y,hi.y])for(const Z of [lo.z,hi.z]){projected.set(X,Y,Z).project(camera);left=Math.min(left,projected.x);right=Math.max(right,projected.x);bottom=Math.min(bottom,projected.y);upper=Math.max(upper,projected.y);}
   out.dataset.lane=String(r.lane);out.dataset.view=front?'front':'back';out.dataset.framed=String(left>-.98&&right<.98&&bottom>-.98&&upper<.98);}}
  if(DEBUG){const d=dbg();if(d&&d.cam){camera.position.set(d.cam[0],d.cam[1],d.cam[2]);camera.lookAt(d.cam[3],d.cam[4],d.cam[5]);camera.updateMatrixWorld();}}
- renderer.render(sc,camera);return true;
- }catch(err){if(s&&s.renderer)free(s);state.set(out,false);return false;}
+ renderer.render(sc,camera);
+ // Test-only: the draw calls and triangles of the frame just rendered, so a harness can prove a new
+ // piece of scenery did not cost more than it is worth (renderer.info resets on every render()).
+ if(DEBUG){const n=String(renderer.info.render.calls);if(out.dataset.draws!==n)out.dataset.draws=n;const q=String(renderer.info.render.triangles);if(out.dataset.tris!==q)out.dataset.tris=q;}
+ return true;
+ }catch(err){if(DEBUG)console.warn('render3D fell back to 2D:',err);if(s&&s.renderer)free(s);state.set(out,false);return false;}
 }

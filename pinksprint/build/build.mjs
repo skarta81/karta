@@ -38,6 +38,17 @@ const ADMIN_DIGEST = adminCode ? adminDigest(adminCode) : '0';
 const photoSrc = join(src, 'photos', 'policewoman.jpg');
 const PHOTO_URL = existsSync(photoSrc) ? 'policewoman.jpg' : '';
 
+// ---- shared leaderboard (GitHub-hosted scores.json) ----
+// The shared board lives in its own repo (default skarta81/pinksprint-scores). The page reads
+// scores.json through raw.githubusercontent.com and appends through the Contents API (PUT with sha).
+// The write token is never committed: PS_SCORES_TOKEN, or the gitignored game-source/scoresToken.local.
+// Without a token the shared board is read-only and saves stay in localStorage.
+const SCORES_REPO = (process.env.PS_SCORES_REPO || 'skarta81/pinksprint-scores').trim();
+const SCORES_BRANCH = (process.env.PS_SCORES_BRANCH || 'main').trim();
+const SCORES_PATH = (process.env.PS_SCORES_PATH || 'scores.json').trim();
+const scoresTokenPath = join(src, 'scoresToken.local');
+const SCORES_TOKEN = (process.env.PS_SCORES_TOKEN || (existsSync(scoresTokenPath) ? readFileSync(scoresTokenPath, 'utf8') : '')).trim();
+
 await build({
   entryPoints: [join(src, 'main.tsx')],
   bundle: true,
@@ -50,7 +61,8 @@ await build({
   alias: { '@instinct/files': join(here, 'offline-files.tsx') },
   nodePaths: [join(here, 'node_modules')],
   absWorkingDir: here,
-  define: { 'process.env.NODE_ENV': '"production"', __PS_ADMIN_DIGEST__: JSON.stringify(ADMIN_DIGEST), __PS_ADMIN_PHOTO_URL__: JSON.stringify(PHOTO_URL) },
+  define: { 'process.env.NODE_ENV': '"production"', __PS_ADMIN_DIGEST__: JSON.stringify(ADMIN_DIGEST), __PS_ADMIN_PHOTO_URL__: JSON.stringify(PHOTO_URL),
+    __PS_SCORES_REPO__: JSON.stringify(SCORES_REPO), __PS_SCORES_BRANCH__: JSON.stringify(SCORES_BRANCH), __PS_SCORES_PATH__: JSON.stringify(SCORES_PATH), __PS_SCORES_TOKEN__: JSON.stringify(SCORES_TOKEN) },
   logLevel: 'warning',
 });
 
@@ -81,3 +93,4 @@ if (PHOTO_URL) copyFileSync(photoSrc, photoOut);
 else if (existsSync(photoOut)) rmSync(photoOut);
 console.log(`wrote ${out} (${(html.length / 1024).toFixed(0)} KB)`);
 console.log(adminCode ? `admin panel: enabled (digest ${ADMIN_DIGEST})` : 'admin panel: disabled (no PS_ADMIN_CODE / adminCode.local)');
+console.log(SCORES_REPO ? `leaderboard: ${SCORES_REPO}/${SCORES_PATH} (${SCORES_TOKEN ? 'write enabled' : 'read-only, no token'})` : 'leaderboard: local only');

@@ -11,6 +11,12 @@
   `game-source/photos/policewoman.jpg` הבנייה מעתיקה אותו לצד `index.html` והפאנל טוען אותו רק כשפותחים אותו;
   אחרת הפאנל מציג שהתמונה אינה זמינה בגרסה הזאת.
 - **שער הסיסמה** — `gate_snippet.html` והמנגנון שמקודד את האתר הוסרו; `build.mjs` מייצר עמוד בלי שער.
+- **טבלת שיאים משותפת** — השיאים נשמרים תמיד ב-localStorage במכשיר. כשמוגדר מאגר משותף
+  (ברירת מחדל `skarta81/pinksprint-scores`, קובץ `scores.json`), המשחק קורא אותו מ-
+  `raw.githubusercontent.com` ומצרף אליו שיאים דרך GitHub Contents API. אסימון הכתיבה (fine-grained PAT,
+  הרשאת Contents על מאגר השיאים בלבד) אינו בקוד: `PS_SCORES_TOKEN=…` או `game-source/scoresToken.local`
+  (ב-.gitignore). בלי אסימון הטבלה לקריאה בלבד והשמירה נשארת במכשיר. אסימון בדף סטטי ניתן לחילוץ —
+  לכן המאגר חייב להכיל רק את השיאים (במקרה הגרוע מישהו יערוך שיאים).
 
 ## כלי בדיקה (כבויים בפרודקשן)
 ה-mirrors ב-`data-*` על הקנבסים וה-hooks על `window` (`__psDebug`, `__psMusicState`, `__psMusicTracks`)

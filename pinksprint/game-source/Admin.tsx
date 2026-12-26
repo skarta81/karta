@@ -192,15 +192,16 @@ export function Admin({profile,write,records,onRecords,onAdminChange,onClose}:{p
  const [photo,setPhoto]=useState<string|null>(null),[photoErr,setPhotoErr]=useState('');
  const [preview,setPreview]=useState<GirlId>(profile.runner);
  const [admin,setAdminState]=useState(adminOn());
- useEffect(()=>{let live=true;
+ useEffect(()=>{let live=true,url='';
   if(ADMIN_PHOTO){setPhoto(ADMIN_PHOTO);return;}
   // No portrait was inlined (the public build ships none), so look for the sibling file the build
   // copies next to index.html — and say straight away when this build simply has no portrait.
   if(!PHOTO_URL){setPhotoErr('התמונה הפרטית אינה זמינה בגרסה הזאת');return;}
   fetch(PHOTO_URL).then(r=>{if(!r.ok)throw new Error(String(r.status));return r.blob();})
-   .then(b=>{if(live)setPhoto(URL.createObjectURL(b));})
+   .then(b=>{if(!live)return;url=URL.createObjectURL(b);setPhoto(url);})
    .catch(()=>{if(live)setPhotoErr('התמונה הפרטית אינה זמינה בגרסה הזאת');});
-  return()=>{live=false;};
+  // Leaving the panel frees the Blob URL: the portrait is fetched again the next time it is opened.
+  return()=>{live=false;if(url)URL.revokeObjectURL(url);};
  },[]);
  useEffect(()=>{setCoins(String(profile.coins));},[profile.coins]);
  const setBank=()=>{

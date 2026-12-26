@@ -38,6 +38,17 @@ function Face({src,name,tint}:{src:string;name:string;tint?:string}){
  return <span className="ps-face-fallback" style={{'--face':tint||'#ff92d4'} as React.CSSProperties} aria-hidden="true">{Array.from(name)[0]||'✦'}</span>;
 }
 
+/** Match a canvas's backing store to the pixels it really covers on this screen: the device pixel ratio,
+ *  capped at 2. A 448 px canvas stretched across a wide monitor was the blurry "pixelated" look; the
+ *  drawing code scales by el.width/VW, so a bigger backing store only sharpens it. */
+const fitCanvas=(el:HTMLCanvasElement|null,maxDpr=2)=>{
+ if(!el)return;
+ const dpr=Math.min(maxDpr,Math.max(1,window.devicePixelRatio||1));
+ const w=Math.max(1,Math.round((el.clientWidth||el.width)*dpr)),h=Math.max(1,Math.round((el.clientHeight||el.height)*dpr));
+ if(el.width!==w)el.width=w;
+ if(el.height!==h)el.height=h;
+};
+
 export function App(){
  // Sounds are fired from the real game events (pickup / crash / jump), not from DOM text changes.
  const sfx=(name:string)=>{(window as any).__psSfx?.(name);};
@@ -53,7 +64,10 @@ export function App(){
   coin.dataset.origin=`${lane.toFixed(2)},${z.toFixed(3)}`;coin.dataset.from=`${fx.toFixed(3)},${fy.toFixed(3)}`;coin.dataset.fromHow=how;coin.dataset.value=String(value);
   coin.style.left=x+'px';coin.style.top=y+'px';host.appendChild(coin);
   const dx=t.left+t.width/2-b.left-x,dy=t.top+t.height/2-b.top-y;
-  requestAnimationFrame(()=>{coin.style.transform=`translate(${dx}px,${dy}px) scale(.42)`;coin.style.opacity='0';});
+  // Flush the layout before the target is set: without it the first frame can already carry the final
+  // transform, the CSS transition is skipped and the coin teleports instead of flying.
+  void coin.offsetWidth;
+  requestAnimationFrame(()=>{if(!coin.isConnected)return;coin.style.transform=`translate(${dx}px,${dy}px) scale(.42)`;coin.style.opacity='0';});
   setTimeout(()=>coin.remove(),720);
   const stat=document.querySelector<HTMLElement>('.ps-run-stats .ps-gold');if(stat){stat.classList.remove('ps-pop');void stat.offsetWidth;stat.classList.add('ps-pop');setTimeout(()=>stat.classList.remove('ps-pop'),380);}
  };
@@ -129,6 +143,9 @@ export function App(){
  const g=getGirl(profile.runner), world=worlds[profile.world]||worlds[0], race=raceRef.current;
  const wardrobeGirl=getGirl(looksId||g.id), look=outfitFor(profile,wardrobeGirl.id);
  const hot=useRef({profile,mode});hot.current={profile,mode};
+ // Asks the draw loop for one more frame. A still screen (home preview, pause, result) is not painted on
+ // a loop at all: it is redrawn when something changes, i.e. when React renders (see the effect below).
+ const wakeRef=useRef<()=>void>(()=>{});
  const finish=useCallback((r:Race)=>{
   if(ended.current===r)return;ended.current=r;
   cutRef.current='';setCut('');
@@ -140,11 +157,13 @@ export function App(){
   setMode('end');
  },[write]);
  useEffect(()=>{if(tab!=='track')return;
-  let id=0,then=0,refresh=0,pending=0;
+  let id=0,then=0,refresh=0,pending=0,alive=true;
+  const wake=()=>{if(alive&&!id)id=requestAnimationFrame(frame);};
   // The home preview is a still: build its sample race once per runner/world instead of allocating a
   // fresh one (and a fresh item list) on every animation frame.
   const home={key:'',sample:null as Race|null};
   const frame=(now:number)=>{
+   id=0;
    const elapsed=Math.max(0,(now-(then||now))/1000);then=now;
    const {profile:p,mode:m}=hot.current,ims=imageRefs.current;const r=m==='home'?null:raceRef.current;
    const el=r?gameCanvas.current:canvas.current,c=el?.getContext('2d');
@@ -190,7 +209,7 @@ export function App(){
      refresh=now;}
    }
    if(r){
-    if(r.status!=='running'&&el.dataset.staticFrame===String(r.t)){id=requestAnimationFrame(frame);return;}
+    if(r.status!=='running'&&el.dataset.staticFrame===String(r.t)){then=0;return;}   // nothing changed: wait to be woken
     const gl=gameGL.current&&render3D(gameGL.current,r,p,ims,false,viewRef.current);
     if(gl){if(el.dataset.renderer!=='webgl')el.dataset.renderer='webgl';}
     else {c.setTransform(el.width/VW,0,0,el.height/VH,0,0);immersive(c,r,p,ims);if(el.dataset.renderer!=='canvas')el.dataset.renderer='canvas';}
@@ -209,9 +228,26 @@ export function App(){
      if(homeGL.current&&render3D(homeGL.current,sample,p,ims,true)){el.dataset.renderer='webgl';}else{immersive(c,sample,p,ims,true);el.dataset.renderer='canvas';}el.dataset.homeWorld=key;el.dataset.homeAssets=assets;el.dataset.homeSky=sky;
     }
    }
-   id=requestAnimationFrame(frame);
-  };id=requestAnimationFrame(frame);return()=>cancelAnimationFrame(id);
+   // Keep drawing only while she is running. Home, pause and the result screen stop the loop; any React
+   // render (a new hud value, a mode flip, the button that was pressed) wakes it for a single frame.
+   if(alive&&r&&r.status==='running')id=requestAnimationFrame(frame);else then=0;
+  };
+  wakeRef.current=wake;wake();
+  return()=>{alive=false;cancelAnimationFrame(id);wakeRef.current=()=>{};};
  },[tab,finish]);
+ // Every render is a reason to paint one more frame (the loop itself is only running while she runs).
+ useEffect(()=>{wakeRef.current();});
+ // The canvases follow the size they are shown at (and the screen's pixel ratio) instead of a fixed
+ // 424x628 / 448x936 backing store that a wide screen stretched out of focus.
+ useEffect(()=>{
+  const fit=()=>{fitCanvas(canvas.current);fitCanvas(homeGL.current);fitCanvas(gameCanvas.current);fitCanvas(gameGL.current);fitCanvas(mirror.current);fitCanvas(mirrorGL.current);wakeRef.current();};
+  fit();
+  const els=[canvas.current,homeGL.current,gameCanvas.current,gameGL.current,mirror.current,mirrorGL.current].filter(Boolean) as HTMLCanvasElement[];
+  let ro:ResizeObserver|null=null;
+  if(typeof ResizeObserver!=='undefined'){ro=new ResizeObserver(fit);for(const el of els)ro.observe(el);}
+  window.addEventListener('resize',fit);
+  return()=>{window.removeEventListener('resize',fit);ro?.disconnect();};
+ },[tab,mode,loaded]);
  useEffect(()=>{const el=mirror.current;if(tab!=='wardrobe'||!el)return;const c=el.getContext('2d');
   // The figure turns on its own, slowly; dragging the mirror overrides the spin while the pointer is down.
   let id=0,then=0;
@@ -220,7 +256,7 @@ export function App(){
    if(!dragRef.current)spinRef.current+=dt*.75;
    const gl=mirrorGL.current;
    if(gl&&renderWardrobe(gl,wardrobeGirl.id,look,false,imageRefs.current[wardrobeGirl.id],spinRef.current))el.dataset.renderer='webgl';
-   else if(c){c.setTransform(2,0,0,2,0,0);wardrobeArt(c,imageRefs.current[wardrobeGirl.id],look,wardrobeGirl.tint,hairTraits[wardrobeGirl.id]);el.dataset.renderer='canvas';}
+   else if(c){c.setTransform(el.width/300,0,0,el.height/210,0,0);wardrobeArt(c,imageRefs.current[wardrobeGirl.id],look,wardrobeGirl.tint,hairTraits[wardrobeGirl.id]);el.dataset.renderer='canvas';}
    if(DEBUG)el.dataset.spin=spinRef.current.toFixed(2);
    id=requestAnimationFrame(frame);
   };

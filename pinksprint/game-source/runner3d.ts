@@ -527,9 +527,13 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
  });
  const blocks=Array.from({length:9},()=>{const a=group(sc);box(a,rust,0,.78,0,1.79,1.4,1.91);box(a,pink,0,1.48,0,1.85,.15,1.96);box(a,black,0,.15,0,1.88,.21,1.92);box(a,metal,0,.49,.989,1.84,.15,.032);for(const k of [-1,1])bulb(a,soft(0xffd285),k*.61,.48,1.014,.117,.096,.053);const pr=group(a,0,1.50,0);pr.scale.setScalar(.58);model(pr,w,p,goldCore,light);return a;});
  out.dataset.trainRoof=JSON.stringify(roof);
- return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,powers,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0};
+ return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,shadowTex:shadowMap.uuid,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,powers,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0};
 }
-function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();s.renderer.dispose();}
+function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();s.renderer.dispose();
+ // The shared shadow material cache is keyed by the stage's shadow texture: once the stage is gone its
+ // entries can never be used again, so they are dropped too (each world switch used to leave two).
+ if(s.shadowTex)for(const k of [...shadowMats.keys()])if(k.indexOf(s.shadowTex)===0){try{shadowMats.get(k).dispose();}catch{/* already disposed with the scene */}shadowMats.delete(k);}
+}
 /** Where a track position (lane,z) sits on screen, 0..1 in the 3D canvas. Used so a collected coin
  *  flies out of the exact spot on the track where it was picked up. */
 export function projectTrack(out:HTMLCanvasElement,lane:number,z:number,y=1.01):[number,number]|null{
@@ -640,10 +644,13 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   let left=1,right=-1,bottom=1,upper=-1;for(const X of [lo.x,hi.x])for(const Y of [lo.y,hi.y])for(const Z of [lo.z,hi.z]){projected.set(X,Y,Z).project(camera);left=Math.min(left,projected.x);right=Math.max(right,projected.x);bottom=Math.min(bottom,projected.y);upper=Math.max(upper,projected.y);}
   out.dataset.lane=String(r.lane);out.dataset.view=front?'front':'back';out.dataset.framed=String(left>-.98&&right<.98&&bottom>-.98&&upper<.98);}}
  if(DEBUG){const d=dbg();if(d&&d.cam){camera.position.set(d.cam[0],d.cam[1],d.cam[2]);camera.lookAt(d.cam[3],d.cam[4],d.cam[5]);camera.updateMatrixWorld();}}
+ // The canvas backing store may have been resized (a wider window, a phone turned): follow it.
+ if(s.wPx!==out.width||s.hPx!==out.height){s.wPx=out.width;s.hPx=out.height;renderer.setSize(out.width,out.height,false);}
  renderer.render(sc,camera);
  // Test-only: the draw calls and triangles of the frame just rendered, so a harness can prove a new
  // piece of scenery did not cost more than it is worth (renderer.info resets on every render()).
- if(DEBUG){const n=String(renderer.info.render.calls);if(out.dataset.draws!==n)out.dataset.draws=n;const q=String(renderer.info.render.triangles);if(out.dataset.tris!==q)out.dataset.tris=q;}
+ if(DEBUG){const n=String(renderer.info.render.calls);if(out.dataset.draws!==n)out.dataset.draws=n;const q=String(renderer.info.render.triangles);if(out.dataset.tris!==q)out.dataset.tris=q;
+  const sm=String(shadowMats.size);if(out.dataset.shadowMats!==sm)out.dataset.shadowMats=sm;}
  return true;
  }catch(err){if(DEBUG)console.warn('render3D fell back to 2D:',err);if(s&&s.renderer)free(s);state.set(out,false);return false;}
 }

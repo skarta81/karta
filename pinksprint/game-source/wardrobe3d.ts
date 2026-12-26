@@ -1,5 +1,6 @@
 import * as T from './vendor/three.js';
 import {hairTraits,type GirlId,type Outfit} from './data';
+import {DEBUG} from './debug';
 
 type Ring=[y:number,rx:number,rz:number,x?:number,z?:number];
 const wardrobeState=new WeakMap<HTMLCanvasElement,any>();
@@ -362,10 +363,11 @@ export function disposeRaceHuman(h:any){
 }
 export function renderWardrobe(out:HTMLCanvasElement,id:GirlId,o:Outfit,angle:boolean,im?:HTMLImageElement,spin=0){
  let s=wardrobeState.get(out);if(s===false)return false;
- try{if(!s){s=setup(out);wardrobeState.set(out,s);}const key=id+'.'+Number(!!im?.naturalWidth)+'.'+Object.values(o).join('.');if(key!==s.key){rebuild(s,id,o,false,im,true);s.key=key;}out.dataset.fittingPhoto=im?.naturalWidth?id:'';
+ try{if(!s){s=setup(out);wardrobeState.set(out,s);}const key=id+'.'+Number(!!im?.naturalWidth)+'.'+Object.values(o).join('.');if(key!==s.key){rebuild(s,id,o,false,im,true);s.key=key;}if(DEBUG)out.dataset.fittingPhoto=im?.naturalWidth?id:'';
  // `spin` turns the whole figure around its vertical axis (drag / auto-rotate).
- s.root.rotation.y=spin||0;out.dataset.spin=(spin||0).toFixed(2);
- const {R,scene,camera}=s;const a=out.width/out.height;camera.left=-a*.98;camera.right=a*.98;camera.top=.98;camera.bottom=-.98;camera.updateProjectionMatrix();camera.position.set(angle?1.39:.025,1.30,3.55);camera.lookAt(0,.865,0);R.render(scene,camera);return true;
+ s.root.rotation.y=spin||0;if(DEBUG)out.dataset.spin=(spin||0).toFixed(2);
+ const {R,scene,camera}=s;const a=out.width/out.height;camera.left=-a*.98;camera.right=a*.98;camera.top=.98;camera.bottom=-.98;camera.updateProjectionMatrix();camera.position.set(angle?1.39:.025,1.30,3.55);camera.lookAt(0,.865,0);if(s.wPx!==out.width||s.hPx!==out.height){s.wPx=out.width;s.hPx=out.height;R.setSize(out.width,out.height,false);}
+ R.render(scene,camera);return true;
  }catch(err){console.warn('Wardrobe 3D unavailable',err);if(s?.R)s.R.dispose();wardrobeState.set(out,false);return false;}
 }
 export function releaseWardrobe(out:HTMLCanvasElement){const s=wardrobeState.get(out);if(s){const materials=new Set<any>();s.scene.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ringGeo&&n.geometry!==deck)n.geometry.dispose();if(n.material)materials.add(n.material);});for(const m of [...materials,...Object.values(s.mats)] as any[]){m.map?.dispose();m.dispose();}s.R.dispose();}wardrobeState.delete(out);}

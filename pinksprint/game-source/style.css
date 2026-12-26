@@ -281,3 +281,28 @@
 .ps-save-done,.ps-save-note{font-size:11px;font-weight:800;color:#7d2459;margin:5px 0 0;line-height:1.35}
 .ps-save-done{color:#1f6f3d}
 @media(max-width:360px){.ps-record-name{font-size:13px}.ps-record-dist{font-size:14px}.ps-record-date{font-size:9px}}
+
+/* Admin panel: leaderboard editor (records tab) */
+.ps-admin-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ps-admin-tabs button{min-height:42px;border-radius:11px;border:1px solid #ffc4e74d;background:#341b45;color:#ffd9f0;font:800 13px/1 Arial,sans-serif;cursor:pointer}
+.ps-admin-tabs button[aria-pressed=true]{border-color:#ffd766;background:#4a2563;color:#fff6fb;box-shadow:inset 0 0 0 1px #ffd7667a}
+.ps-admin-recs{display:grid;gap:6px;max-height:46vh;overflow:auto;padding:2px;border-radius:12px;background:#1e0f2b}
+.ps-admin-rec{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border-radius:10px;background:#341b45;border:1px solid #ffc4e733}
+.ps-admin-rec-what{display:flex;flex-direction:column;gap:1px;min-width:0}
+.ps-admin-rec-what b{font-size:14px;color:#fff2fb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-admin-rec-what small{font-size:11px;color:#e7b8dd;direction:ltr;text-align:start}
+.ps-admin-rec .ps-admin-row{flex:0 0 auto;gap:4px}
+.ps-admin-rec .ps-secondary,.ps-admin-rec .ps-primary{min-height:38px;padding:2px 9px;font-size:12px;margin:0;width:auto}
+.ps-admin-rec .ps-secondary{background:#3b1d4de6;color:#ffe6f7;border:1px solid #ffc4e74d}
+.ps-admin-rec-del{border-color:#ff8fb3!important;color:#ffd0de!important}
+.ps-admin-rec-edit,.ps-admin-rec-cut{display:grid;gap:6px;width:100%}
+.ps-admin-rec-in{flex:1;min-width:0;min-height:40px;border-radius:9px;border:1px solid #ffc4e75c;background:#180b24;color:#ffe9f8;font:800 15px/1 Arial,sans-serif;padding:5px 9px;box-sizing:border-box}
+.ps-admin-rec-num{max-width:120px;direction:ltr;text-align:center}
+.ps-admin-rec-add{display:grid;gap:6px;border-radius:12px;background:#2c1437e6;border:1px solid #ffc4e733;padding:8px}
+.ps-admin-rec-add h4{margin:0;font-size:12px;color:#ffd9f0}
+.ps-admin-recs-sec [data-val=admin-rec-note]{min-height:14px;color:#ffe27a;font-weight:800}
+/* end screen: a run in admin mode does not offer to save a record */
+.ps-save-admin{margin:6px 0 0;padding:7px 9px;border:1px dashed #ffc4e7;border-radius:11px;background:#fff3fa;font-size:11.5px;font-weight:800;color:#7d2459;line-height:1.4}
+.ps-admin-rec-edit .ps-admin-row{gap:6px}
+.ps-admin-rec-edit .ps-primary,.ps-admin-rec-edit .ps-secondary,.ps-admin-rec-cut .ps-primary,.ps-admin-rec-cut .ps-secondary{flex:1;width:auto}
+.ps-admin-rec-num::-webkit-outer-spin-button,.ps-admin-rec-num::-webkit-inner-spin-button{opacity:.55}

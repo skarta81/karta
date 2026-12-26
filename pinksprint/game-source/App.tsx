@@ -61,6 +61,9 @@ export function App(){
  // Leaderboard: the device's records load first; the shared board (GitHub-hosted scores.json) is
  // fetched once on mount and merged in. Offline, everything keeps working from localStorage.
  const [records,setRecords]=useState<ScoreRecord[]>(()=>loadRecords());
+ // The admin panel edits the same list: whatever it writes to the shared board is also what this
+ // device keeps, so a row the admin deleted cannot be merged back in from localStorage later.
+ const applyRecords=useCallback((list:ScoreRecord[])=>setRecords(persistRecords(list)),[]);
  const [shared,setShared]=useState<'idle'|'loading'|'ok'|'local'>('idle');
  const [saveOpen,setSaveOpen]=useState(false),[saveName,setSaveName]=useState('');
  const [saved,setSaved]=useState<'idle'|'saving'|'saved'>('idle'),[saveNote,setSaveNote]=useState('');
@@ -251,9 +254,12 @@ export function App(){
  // The name field opens prefilled with the last name used on this device, so a repeat player only has
  // to confirm (they can still edit it). Saving always writes localStorage first and then tries the
  // shared board; if the shared board is not configured or unreachable the score is still kept here.
- const openSave=()=>{setSaveNote('');setSaved('idle');setSaveName((n:string)=>n||profile.name||'');setSaveOpen(true);};
+ // In admin mode a run never saves a record: the admin's coins and power-ups would spoil the table,
+ // and the admin panel edits the table by hand instead (delete / rename / set a distance).
+ const openSave=()=>{if(admin){setSaveNote('במצב מנהל לא נשמרים שיאים.');return;}setSaveNote('');setSaved('idle');setSaveName((n:string)=>n||profile.name||'');setSaveOpen(true);};
  const saveRecord=async()=>{
   if(saved==='saving')return;
+  if(admin){setSaveOpen(false);setSaveNote('במצב מנהל לא נשמרים שיאים.');return;}
   const name=cleanName(saveName);
   if(!name){setSaveNote('צריך להזין שם כדי לשמור שיא.');return;}
   const next=persistRecords(addRecord(records,name,Math.max(0,Math.round(hud.score)),dateKey()));
@@ -366,13 +372,15 @@ export function App(){
  ?<button type="button" className="ps-continue" data-val="continue" onClick={doContinue}>המשך מאותה נקודה (5000)</button>
  :<button type="button" className="ps-continue" data-val="continue" disabled aria-disabled="true">המשך מאותה נקודה (5000)</button>)}
 {race.reason==='crash'&&!continued&&profile.coins<CONTINUE_COST&&<p className="ps-continue-note" role="status">המשך עולה 5000 מטבעות — חסרים {fmt(CONTINUE_COST-profile.coins)} מטבעות</p>}
-{saved!=='saved'&&(saveOpen
+{saved!=='saved'&&(admin
+ ?<p className="ps-save-admin" role="status" data-val="admin-no-save">♛ במצב מנהל לא נשמרים שיאים חדשים. שיאים קיימים אפשר לתקן בפאנל הניהול.</p>
+ :(saveOpen
  ?<div className="ps-save-form" role="group" aria-label="שמירת שיא">
     <label htmlFor="ps-save-name">השם שלך</label>
     <input id="ps-save-name" className="ps-save-name" data-val="save-name" type="text" value={saveName} onChange={e=>setSaveName(e.target.value)} maxLength={NAME_MAX} placeholder="איך קוראים לך?" disabled={saved==='saving'} autoComplete="off" enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void saveRecord();}}}/>
     <div className="ps-save-actions"><button type="button" className="ps-primary" data-val="save-confirm" onClick={()=>void saveRecord()} disabled={saved==='saving'||!saveName.trim()}>{saved==='saving'?'שומרת…':'שמור שיא'}</button><button type="button" className="ps-secondary" onClick={()=>{setSaveOpen(false);setSaveNote('');}} disabled={saved==='saving'}>ביטול</button></div>
    </div>
- :<button type="button" className="ps-secondary ps-save-open" data-val="save-record" onClick={openSave}>♛ שמור שיא</button>)}
+ :<button type="button" className="ps-secondary ps-save-open" data-val="save-record" onClick={openSave}>♛ שמור שיא</button>))}
 {saved==='saved'?<p className="ps-save-done" role="status" data-val="save-note">{saveNote||'✓ השיא נשמר'}</p>:(saveNote&&<p className="ps-save-note" role="status" data-val="save-note">{saveNote}</p>)}<button type="button" className="ps-primary" onClick={play}>עוד ריצה ⚡</button><button type="button" className="ps-secondary" onClick={leaveGame}>בחזרה למסלול</button></section></div>}
     </>}
     </div>
@@ -424,7 +432,7 @@ export function App(){
    {message&&<p className="ps-message" role="status">{message}</p>}
   </section>}
   {adminStage==='code'&&<AdminCode onOk={()=>{setAdminMode(adminOn());setAdminStage('open');}} onCancel={()=>setAdminStage('')}/>}
-  {adminStage==='open'&&<Admin profile={profile} write={write} onClose={()=>setAdminStage('')}/>}
+  {adminStage==='open'&&<Admin profile={profile} write={write} records={records} onRecords={applyRecords} onAdminChange={setAdminMode} onClose={()=>setAdminStage('')}/>}
   {bought&&<div className="ps-bought" role="status" aria-live="polite" aria-label={`${bought.name} נרכשה`} data-bought={bought.id}>
    <div className="ps-bought-card">
     <span className="ps-bought-glow" aria-hidden="true"/>

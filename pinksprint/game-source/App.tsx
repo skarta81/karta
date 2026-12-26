@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {FileCard,useLocalState} from '@instinct/files';
 import {girls,getGirl,worlds,selections,starter,poster,cop,castFor,normalizeProfile,hairTraits,unlock,garmentPrices,fitOwns,fit,outfitFor,worldPrices,ownsWorld,unlockWorld,type Profile,type Girl,type GirlId,type Outfit} from './data';
 import {X,foot,wardrobeArt,clamp} from './art';
-import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,type Race} from './engine';
+import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,NEAR_COOLDOWN,type Race} from './engine';
 import {immersive,VW,VH} from './immersive';
 import {render3D,release3D,projectTrack} from './runner3d';
 import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
@@ -12,9 +12,11 @@ import {CopCut} from './CopCut';
 import {Admin,AdminCode,adminOn,setAdmin} from './Admin';
 import {ADMIN_PHOTO} from './adminPhoto';
 import {DEBUG,dbg} from './debug';
+import {loadRecords,persistRecords,addRecord,mergeRecords,boardToday,boardAllTime,dateKey,dateLabel,savedName,rememberName,cleanName,type ScoreRecord} from './records';
+import {scoresConfig,fetchRemoteScores,pushRemoteScores} from './scores';
 
 type Mode='home'|'running'|'pause'|'end';
-type Tab='track'|'girls'|'wardrobe';
+type Tab='track'|'girls'|'wardrobe'|'records';
 const digits=new Intl.NumberFormat('he-IL');
 const fmt=(v:number)=>digits.format(v);
 const nums=<bdi aria-hidden="true">✦</bdi>;
@@ -56,6 +58,23 @@ export function App(){
  const [continued,setContinued]=useState(false);
  // Coins already banked for the current run (a paid continue ends the same run twice).
  const banked=useRef(0);
+ // Leaderboard: the device's records load first; the shared board (GitHub-hosted scores.json) is
+ // fetched once on mount and merged in. Offline, everything keeps working from localStorage.
+ const [records,setRecords]=useState<ScoreRecord[]>(()=>loadRecords());
+ const [shared,setShared]=useState<'idle'|'loading'|'ok'|'local'>('idle');
+ const [saveOpen,setSaveOpen]=useState(false),[saveName,setSaveName]=useState('');
+ const [saved,setSaved]=useState<'idle'|'saving'|'saved'>('idle'),[saveNote,setSaveNote]=useState('');
+ useEffect(()=>{
+  const cfg=scoresConfig();if(!cfg.repo)return;
+  let live=true;setShared('loading');
+  fetchRemoteScores(cfg).then(res=>{
+   if(!live)return;
+   if(!res.ok){setShared('local');return;}
+   const merged=persistRecords(mergeRecords(loadRecords(),res.records));
+   setRecords(merged);setShared('ok');
+  }).catch(()=>{if(live)setShared('local');});
+  return()=>{live=false;};
+ },[]);
  const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0),nearRef=useRef(0);
  const [front,setFront]=useState(false),[warnings,setWarnings]=useState('');const viewRef=useRef(false),warningRef=useRef('');
  // The policewoman cut-in (her face, close up) that plays at the start and again after the catch.
@@ -116,7 +135,7 @@ export function App(){
     // Test-only mirrors of the pose/animation state (same style as the datasets the 3D renderer sets).
     // Test-only seam: `window.__psDebug.near = 1` fires one near-miss flash so a UI test can see the
     // banner without waiting for a real close call (the rule itself is covered by the engine tests).
-    if(DEBUG){const d=dbg();if(d&&d.near){d.near=0;r.nearMiss++;r.nearFlash=NEAR_FLASH;}}
+    if(DEBUG){const d=dbg();if(d&&d.near){d.near=0;if(r.nearCool<=0){r.nearMiss++;r.nearFlash=NEAR_FLASH;r.nearCool=NEAR_COOLDOWN;}}}
     if(DEBUG&&gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);
      art.dataset.power=powerName(r.magnetT,r.chiliT);art.dataset.powerT=Math.max(r.magnetT,r.chiliT).toFixed(2);
      art.dataset.magnetT=r.magnetT.toFixed(2);art.dataset.chiliT=r.chiliT.toFixed(2);art.dataset.shield=r.shield.toFixed(2);
@@ -175,6 +194,7 @@ export function App(){
   if(!save.ready)return;
   viewRef.current=false;setFront(false);warningRef.current='';setWarnings('');
   cutRef.current='';setCut('');
+  setSaveOpen(false);setSaved('idle');setSaveNote('');setSaveName('');
   if(gameDialog.current&&!gameDialog.current.open){
    try {gameDialog.current.showModal();} catch {gameDialog.current.setAttribute('open','');}
    if(document.fullscreenEnabled && gameStage.current?.requestFullscreen){void gameStage.current.requestFullscreen().catch(()=>{});}
@@ -212,6 +232,32 @@ export function App(){
   gameDialog.current?.close();setMode('home');
   requestAnimationFrame(()=>startRef.current?.focus({preventScroll:true}));
  };
+ // ---- save a record from the result screen ----
+ // The name field opens prefilled with the last name used on this device, so a repeat player only has
+ // to confirm (they can still edit it). Saving always writes localStorage first and then tries the
+ // shared board; if the shared board is not configured or unreachable the score is still kept here.
+ const openSave=()=>{setSaveNote('');setSaved('idle');setSaveName((n:string)=>n||savedName());setSaveOpen(true);};
+ const saveRecord=async()=>{
+  if(saved==='saving')return;
+  const name=cleanName(saveName);
+  if(!name){setSaveNote('צריך להזין שם כדי לשמור שיא.');return;}
+  const next=persistRecords(addRecord(records,name,Math.max(0,Math.round(hud.score)),dateKey()));
+  setRecords(next);rememberName(name);setSaveOpen(false);setSaveNote('');
+  const cfg=scoresConfig();
+  if(!cfg.repo||!cfg.token){
+   setSaved('saved');
+   setSaveNote(cfg.repo?'השיא נשמר במכשיר הזה. הטבלה המשותפת לקריאה בלבד.':'השיא נשמר במכשיר הזה.');
+   return;
+  }
+  setSaved('saving');
+  const res=await pushRemoteScores(next,cfg);
+  if(res.ok){
+   const merged=persistRecords(mergeRecords(next,res.records||[]));
+   setRecords(merged);setShared('ok');setSaved('saved');setSaveNote(`השיא נשמר בטבלה המשותפת! ${name}, ${fmt(Math.round(hud.score))} למרחק.`);
+  } else {
+   setShared('local');setSaved('saved');setSaveNote('הטבלה המשותפת לא זמינה כרגע — השיא נשמר במכשיר הזה.');
+  }
+ };
  const swapTab=(next:Tab)=>{setMessage('');setConfirm(null);setConfirmWorld(null);setPendingFit(null);setMode('home');if(next==='wardrobe'){setLooksId(g.id);setLookCategory('top');}setTab(next);};
  const control=(dir:number)=>{const r=raceRef.current;if(r){if(dir===2)crouch(r);else if(dir===0){jump(r);if(r.air>0)sfx('jump');}else move(r,viewRef.current?-dir:dir);}};
  const toggleView=()=>{viewRef.current=!viewRef.current;warningRef.current='';setWarnings('');setFront(viewRef.current);};
@@ -231,6 +277,9 @@ export function App(){
  // Admin mode swaps the policewoman's close-up photos for the owner's real portrait.
  const copPhoto=admin?ADMIN_PHOTO:undefined;
  const castPhoto=(id:string)=>id===cop.id&&copPhoto?copPhoto:castFor(id).photo;
+ // Boards are derived on each render from the stored records: "today" compares the record's local
+ // date with today's, so the daily table is empty again right after midnight with no timer.
+ const todayKey=dateKey(),todayRows=boardToday(records,todayKey),allRows=boardAllTime(records);
  // Backgrounds (worlds) are bought once in the shop and then picked freely.
  const chooseWorld=(i:number)=>{
   if(!save.ready)return;
@@ -241,7 +290,7 @@ export function App(){
  };
  const buyWorld=(i:number)=>{write(p=>unlockWorld(p,i));setConfirmWorld(null);setMessage(`הרקע ${worlds[i].name} נפתח ונבחר!`);};
  const nav=()=><nav className="ps-tabs" aria-label="תפריט משחק">
-   {([['track','⚡','מסלול'],['girls','★','דמויות'],['wardrobe','', 'ארון']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={()=>swapTab(id)} aria-pressed={id===tab}>{id==='wardrobe'?<svg className="ps-cabinet" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none"><rect x="3.5" y="3" width="17" height="16" rx="2.5" fill="#f6c2e1" stroke="currentColor" strokeWidth="1.7"/><path d="M12 3v16m-6.5 0v2m13-2v2M9.5 10v3m5-3v3" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"/></svg>:<span aria-hidden="true">{icon}</span>}{label}</button>)}
+   {([['track','⚡','מסלול'],['girls','★','דמויות'],['wardrobe','', 'ארון'],['records','♛','שיאים']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={()=>swapTab(id)} aria-pressed={id===tab}>{id==='wardrobe'?<svg className="ps-cabinet" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none"><rect x="3.5" y="3" width="17" height="16" rx="2.5" fill="#f6c2e1" stroke="currentColor" strokeWidth="1.7"/><path d="M12 3v16m-6.5 0v2m13-2v2M9.5 10v3m5-3v3" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"/></svg>:<span aria-hidden="true">{icon}</span>}{label}</button>)}
   </nav>;
  return <FileCard lang="he" dir="rtl"><div className="ps-app">
   <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>{assetsRef.current++;setLoaded(n=>n+1);}}/>)}</div>
@@ -258,6 +307,7 @@ export function App(){
     {nav()}
     <div className="ps-overlayhead"><span className="ps-zone" dir="ltr"><span>✦</span> {world.tag}</span><div className="ps-player" title={g.name}><img src={g.photo} alt=""/>{g.name}</div></div>
     <div className="ps-home-menu">    <div className="ps-launch"><button ref={startRef} className="ps-primary" type="button" disabled={!save.ready} onClick={play}>יאללה, לרוץ! <span aria-hidden="true">⚡</span></button></div>
+    <button type="button" className="ps-secondary ps-records-link" data-nav="records-home" onClick={()=>swapTab('records')}>♛ טבלת שיאים</button>
     <section className="ps-section" aria-label="בחירת עולם"><div className="ps-section-title"><h2>לאן רצות?</h2><span>{worlds.length} עולמות</span></div>
     <div className="ps-worlds">{worlds.map((w,i)=>{const owned=ownsWorld(profile,i),sel=i===profile.world;return <button style={{'--world-bg':w.sky[2],'--world-edge':w.sky[1]} as React.CSSProperties} type="button" key={w.name} data-world={i} data-owned={owned?'1':'0'} aria-pressed={sel} disabled={!save.ready} onClick={()=>chooseWorld(i)}><span className={'ps-world-mark ps-world-icon-'+i} aria-hidden="true"><i/><em/></span><span><strong>{w.name}</strong><small>{w.sub}</small></span>{sel?<i aria-hidden="true">✓</i>:!owned?<em className="ps-world-lock" aria-hidden="true">✦ {fmt(worldPrices[i])}</em>:null}</button>;})}</div>
     {confirmWorld!=null&&<div className="ps-purchase ps-world-purchase" role="region" aria-label="אישור פתיחת רקע"><p>לפתוח את הרקע {worlds[confirmWorld].name} ב־{fmt(worldPrices[confirmWorld])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>buyWorld(confirmWorld)}>לפתוח את {worlds[confirmWorld].name}</button><button type="button" className="ps-secondary" onClick={()=>setConfirmWorld(null)}>ביטול</button></div>}
@@ -300,12 +350,36 @@ export function App(){
  ?<button type="button" className="ps-continue" data-val="continue" onClick={doContinue}>המשך מאותה נקודה (5000)</button>
  :<button type="button" className="ps-continue" data-val="continue" disabled aria-disabled="true">המשך מאותה נקודה (5000)</button>)}
 {race.reason==='crash'&&!continued&&profile.coins<CONTINUE_COST&&<p className="ps-continue-note" role="status">המשך עולה 5000 מטבעות — חסרים {fmt(CONTINUE_COST-profile.coins)} מטבעות</p>}
-<button type="button" className="ps-primary" onClick={play}>עוד ריצה ⚡</button><button type="button" className="ps-secondary" onClick={leaveGame}>בחזרה למסלול</button></section></div>}
+{saved!=='saved'&&(saveOpen
+ ?<div className="ps-save-form" role="group" aria-label="שמירת שיא">
+    <label htmlFor="ps-save-name">השם שלך</label>
+    <input id="ps-save-name" className="ps-save-name" data-val="save-name" type="text" value={saveName} onChange={e=>setSaveName(e.target.value)} maxLength={16} placeholder="איך קוראים לך?" disabled={saved==='saving'} autoComplete="off" enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void saveRecord();}}}/>
+    <div className="ps-save-actions"><button type="button" className="ps-primary" data-val="save-confirm" onClick={()=>void saveRecord()} disabled={saved==='saving'||!saveName.trim()}>{saved==='saving'?'שומרת…':'שמור שיא'}</button><button type="button" className="ps-secondary" onClick={()=>{setSaveOpen(false);setSaveNote('');}} disabled={saved==='saving'}>ביטול</button></div>
+   </div>
+ :<button type="button" className="ps-secondary ps-save-open" data-val="save-record" onClick={openSave}>♛ שמור שיא</button>)}
+{saved==='saved'?<p className="ps-save-done" role="status" data-val="save-note">{saveNote||'✓ השיא נשמר'}</p>:(saveNote&&<p className="ps-save-note" role="status" data-val="save-note">{saveNote}</p>)}<button type="button" className="ps-primary" onClick={play}>עוד ריצה ⚡</button><button type="button" className="ps-secondary" onClick={leaveGame}>בחזרה למסלול</button></section></div>}
     </>}
     </div>
    </dialog>
    {mode==='home'&&<div className="ps-home-help"><p className="ps-tip">החליקי לצדדים כדי לזוז, למעלה כדי לקפוץ ולמטה כדי להתכופף, או השתמשי בחצים שעל המסך. כשרכבת מתקרבת, עִברי לנתיב אחר.</p><button type="button" className="ps-secondary ps-replay" onClick={()=>setIntroReplay(n=>n+1)}>▶ סרטון ההסבר</button></div>}
   </>}
+  {tab==='records'&&<section className="ps-section ps-pages ps-records" aria-label="טבלת שיאים" data-shared={shared==='ok'?'1':shared==='local'?'0':''}>
+    <div className="ps-section-title"><h2>שיאים</h2><span>{shared==='ok'?'טבלה משותפת':'שיאים במכשיר הזה'}</span></div>
+    <p className="ps-desc">שיאי היום מתאפסים כל חצות (לפי התאריך במכשיר). {shared==='ok'?'השיאים משותפים לכל מי שפותח את המשחק.':'אין חיבור לטבלה המשותפת — השיאים נשמרים במכשיר הזה ומתמזגים כשהיא זמינה.'}</p>
+    <div className="ps-board" data-board="today">
+     <div className="ps-board-head"><h3>שיאי היום</h3><span className="ps-board-date" data-date={todayKey}>{dateLabel(todayKey)}</span></div>
+     {todayRows.length
+      ?<ol className="ps-board-rows">{todayRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{metres(r.distance)}</b></li>)}</ol>
+      :<p className="ps-board-empty">אין עדיין שיאים היום — צאו לרוץ וקבעו שיא!</p>}
+    </div>
+    <div className="ps-board" data-board="all">
+     <div className="ps-board-head"><h3>שיאי כל הזמנים</h3><span className="ps-board-date">{allRows.length?'המובילים':'ריק'}</span></div>
+     {allRows.length
+      ?<ol className="ps-board-rows">{allRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{metres(r.distance)}</b><time className="ps-record-date" dateTime={r.date}>{dateLabel(r.date)}</time></li>)}</ol>
+      :<p className="ps-board-empty">עוד אין שיאים — הראשונה שתשמור שיא תופיע כאן!</p>}
+    </div>
+    <p className="ps-records-note" role="status">{shared==='ok'?'השיאים משותפים דרך GitHub. אפשר להמשיך לשחק גם בלי חיבור — השיאים יישמרו במכשיר ויתמזגו בהמשך.':'השיאים נשמרים במכשיר הזה בלבד כשהטבלה המשותפת לא זמינה.'}</p>
+  </section>}
   {tab==='girls'&&<section className="ps-section ps-pages" aria-label="בחירת דמות"><div className="ps-section-title"><h2>החבורה</h2><span>{profile.owned.length} מתוך {girls.length} פתוחות</span></div><p className="ps-desc">אספי מטבעות במסלול כדי לפתוח עוד חברות.</p>
     <div className="ps-girls">{girls.map(k=>{const owned=profile.owned.includes(k.id),active=k.id===g.id;
      return <article className={'ps-girl'+(active?' ps-picked':'')+(k.id==='shaked'?' ps-legend':'')} key={k.id} style={{'--girl':k.tint} as React.CSSProperties} data-girl={k.id} data-buyable={owned?'0':'1'}

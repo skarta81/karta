@@ -29,8 +29,21 @@ function cloth(color:number,look:string){
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(2,1.4);tex.anisotropy=4;
  const m=M(color,look==='fur'?1:look==='leather'?.35:.84);m.map=tex;return m;
 }
+// Horizontal stripes (e.g. a striped knit top): the canvas keeps the real colours so the material
+// runs with a white tint and the stripes read the same on every body part.
+function striped(a:number,b:number,band=8,gap=18){
+ const hex=(n:number)=>'#'+n.toString(16).padStart(6,'0');
+ const tex=canvasTexture(64,72,c=>{c.fillStyle=hex(a);c.fillRect(0,0,64,72);c.fillStyle=hex(b);for(let y=6;y<72;y+=gap)c.fillRect(0,y,64,band);});
+ tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(2,1.4);tex.anisotropy=4;
+ const m=M(0xf7f3ee,.86);m.map=tex;m.color.set(0xffffff);return m;
+}
 function clothingMaterials(){
- return { cap:M(0x1a2540,.52),capBand:M(0x15171d,.34),skin:M(0xb77a60,.64),flush:M(0xaf6e5b,.63),lip:M(0xa35855,.68),hair:M(0x3e2b27,.59),strand:M(0x6b4936,.53),eye:M(0xe3d9d0),pupil:M(0x4a3431,.45),brow:M(0x493334),gold:M(0xcfa674,.34,.64),white:cloth(0xf3eee9,'jersey'),black:cloth(0x2e2b33,'rib'),knit:cloth(0x38313e,'jersey'),fur:cloth(0xb97891,'fur'),furHi:cloth(0xe4aab8,'fur'),trench:cloth(0xcfb18b,'jersey'),trenchTrim:M(0xad825a,.74),leather:cloth(0x75432b,'leather'),leatherTrim:M(0x9b5e40,.47),fastener:M(0xc4ab94,.4,.56),denim:cloth(0x446486,'denim'),gray:cloth(0x73747b,'denim'),sweat:cloth(0x92909a,'jersey'),leggings:cloth(0x322c3a,'jersey'),sole:M(0x524238),snea:M(0x292831,.66),cream:M(0xe2d7c8,.72),pink:M(0xb55582,.57),seam:M(0xa58a78,.78),darkSeam:M(0x504254,.86)};
+ return { cap:M(0x1a2540,.52),capBand:M(0x15171d,.34),skin:M(0xb77a60,.64),flush:M(0xaf6e5b,.63),lip:M(0xa35855,.68),hair:M(0x3e2b27,.59),strand:M(0x6b4936,.53),eye:M(0xe3d9d0),pupil:M(0x4a3431,.45),brow:M(0x493334),gold:M(0xcfa674,.34,.64),white:cloth(0xf3eee9,'jersey'),black:cloth(0x2e2b33,'rib'),knit:cloth(0x38313e,'jersey'),fur:cloth(0xb97891,'fur'),furHi:cloth(0xe4aab8,'fur'),trench:cloth(0xcfb18b,'jersey'),trenchTrim:M(0xad825a,.74),leather:cloth(0x75432b,'leather'),leatherTrim:M(0x9b5e40,.47),fastener:M(0xc4ab94,.4,.56),denim:cloth(0x446486,'denim'),gray:cloth(0x73747b,'denim'),sweat:cloth(0x92909a,'jersey'),leggings:cloth(0x322c3a,'jersey'),sole:M(0x524238),snea:M(0x292831,.66),cream:M(0xe2d7c8,.72),pink:M(0xb55582,.57),seam:M(0xa58a78,.78),darkSeam:M(0x504254,.86),
+  // new garments: striped shirts, dark fur, black leather, sweatpants, indigo/light denim, sneakers
+  stripeBrown:striped(0x5b3838,0xd8a3ae,2,18),stripeNavy:striped(0x1a2438,0xeae2be,8,18),cocoa:M(0x3f2627,.82),navy:M(0x141c2d,.82),
+  furDark:cloth(0x3d251d,'fur'),furDarkHi:cloth(0x74493a,'fur'),leatherBlack:cloth(0x1b1b20,'leather'),leatherGloss:M(0x2b2b32,.22),snap:M(0xd4d7db,.32,.65),
+  sweatTeal:cloth(0x14323c,'jersey'),sweatHeather:cloth(0xc7cad0,'jersey'),indigo:cloth(0x182533,'denim'),lightDenim:cloth(0x86b2d5,'denim'),
+  gum:M(0x6a5546,.82),suedeGrey:cloth(0x94938f,'fur'),uggTan:cloth(0xc89667,'jersey'),uggBraid:M(0xe6e2da,.86),foam:M(0xf2f0e7,.72),meshBlack:cloth(0x1c1e22,'jersey'),stripeWhite:M(0xf4f5f7,.66),heelWhite:M(0xe1e5ee,.7)};
 }
 function setup(out:HTMLCanvasElement){
  // A lost WebGL context stops the 3D mirror until the browser gives it back: mark it dead so
@@ -117,16 +130,16 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
  }
  line(h,m.strand,[[-.041,.096,.013],[-.026,.098,.048],[-.013,.095,.062],[0,.087,.067],[.010,.080,.063]],.0023);
  surf(p,m.skin,[[1.389,.072,.044,0,-.006],[1.424,.050,.041,0,-.007],[1.510,.043,.040,0,.006],[1.534,.052,.043,0,.014]]);
- const top=o.top===0?m.white:o.top===1?m.black:m.knit;
+ const top=o.top===0?m.white:o.top===1?m.black:o.top===2?m.knit:o.top===3?m.stripeBrown:m.stripeNavy;
  const torso:Ring[]=[[.878,.138,.080],[.913,.148,.095],[.983,.132,.081],[1.058,.108,.071],[1.129,.120,.075],[1.205,.138,.092,0,.006],[1.276,.153,.085,0,.001],[1.332,.170,.063],[1.379,.167,.054],[1.411,.111,.052,0,.006],[1.421,.058,.049,0,.014]];
- const size=o.top===0?1.06:1;surf(p,top,torso.map(([y,x,z,dx,dz])=>[y,x*size,z*size,dx,dz]),0,Math.PI*2,.022);
- const neck=mesh(p,ringGeo,o.top===0?m.cream:m.darkSeam,0,1.421,.014,.058,.051,.044);neck.rotation.x=Math.PI/2;
+ const size=o.top===0?1.06:o.top>=3?1.04:1;surf(p,top,torso.map(([y,x,z,dx,dz])=>[y,x*size,z*size,dx,dz]),0,Math.PI*2,.022);
+ const neck=mesh(p,ringGeo,o.top===0?m.cream:o.top===3?m.cocoa:o.top===4?m.navy:m.darkSeam,0,1.421,.014,.058,.051,.044);neck.rotation.x=Math.PI/2;
  if(o.top===1){
   // A natural high-neck tank with open shoulders and a visibly different silhouette.
   p.children[p.children.length-2].visible=false;neck.visible=false;
   surf(p,m.skin,torso.slice(6));surf(p,top,[...torso.slice(0,7),[1.320,.133,.064],[1.356,.113,.056],[1.387,.087,.052,0,.014],[1.399,.054,.054,0,.015]]);
  }
- const outer=o.coat===1?m.fur:o.coat===2?m.trench:m.leather;
+ const outer=o.coat===1?m.fur:o.coat===2?m.trench:o.coat===3?m.leather:o.coat===4?m.furDark:m.leatherBlack;
  if(o.coat===1){
   m.fur.side=T.DoubleSide;
   const coat:Ring[]=[[.862,.159,.097],[.900,.169,.107],[1.033,.153,.098],[1.138,.147,.103],[1.240,.179,.105],[1.348,.188,.081],[1.390,.165,.074],[1.413,.114,.056],[1.422,.071,.056]];
@@ -152,6 +165,32 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
    surf(p,trim,[[.875,.158,.111],[.902,.168,.112]],.11,Math.PI*2-.11,.0);
    line(p,m.fastener,[[.038,1.266,.115],[.022,1.216,.116],[.004,1.131,.109],[-.014,1.026,.108],[-.028,.897,.110]],.0035);
   }
+ }else if(o.coat===4){
+  // Cropped dark-brown faux-fur jacket: wide fold-over collar, long full sleeves, cropped body.
+  m.furDark.side=T.DoubleSide;
+  const coat:Ring[]=[[.906,.152,.098],[.942,.166,.107],[1.033,.154,.099],[1.138,.147,.103],[1.240,.178,.105],[1.348,.188,.081],[1.390,.165,.074],[1.413,.114,.056],[1.422,.071,.056]];
+  surf(p,m.furDark,coat,.42,Math.PI*2-.42,.085);
+  surf(p,m.furDark,[[1.232,.196,.120],[1.286,.206,.112],[1.340,.202,.092],[1.388,.172,.078],[1.416,.120,.060]],0,Math.PI*2,.07);
+  for(const si of [-1,1]){
+   line(p,m.furDarkHi,[[si*.040,1.412,.078],[si*.080,1.338,.128],[si*.086,1.250,.140],[si*.078,1.150,.120],[si*.072,1.045,.108]],.016);
+   line(p,m.furDarkHi,[[si*.152,1.048,.018],[si*.140,1.012,.068],[si*.118,.978,.094]],.006);
+  }
+  line(p,m.furDark,[[0,1.244,.126],[0,1.140,.114],[0,1.030,.106],[0,.914,.110]],.010);
+ }else if(o.coat===5){
+  // Black leather biker jacket: notched lapels, silver snaps, asymmetrical front zip.
+  outer.side=T.DoubleSide;
+  const shell:Ring[]=[[.902,.156,.107],[.930,.168,.109],[1.025,.153,.103],[1.127,.146,.104],[1.227,.174,.106],[1.337,.186,.084],[1.382,.162,.074],[1.411,.111,.056],[1.422,.073,.055]];
+  surf(p,outer,shell,.10,Math.PI*2-.10,.022);
+  for(const si of [-1,1]){
+   line(p,m.leatherGloss,[[si*.061,1.408,.076],[si*.122,1.348,.086],[si*.090,1.302,.108],[si*.104,1.282,.118],[si*.040,1.212,.124]],.013);
+   line(p,m.leatherGloss,[[si*.068,1.400,.042],[si*.148,1.366,.024],[si*.150,1.356,.008]],.011);
+   ellipsoid(p,m.snap,si*.092,1.288,.124,.008,.008,.004);
+   ellipsoid(p,m.snap,si*.060,1.214,.130,.007,.007,.004);
+   ellipsoid(p,m.snap,si*.146,1.352,.010,.006,.006,.004);
+   line(p,m.snap,[[si*.120,1.024,.082],[si*.096,1.009,.095],[si*.070,.999,.108]],.004);
+  }
+  line(p,m.snap,[[.040,1.272,.118],[.024,1.216,.120],[.006,1.132,.112],[-.012,1.030,.110],[-.028,.916,.112]],.005);
+  surf(p,outer,[[.900,.158,.109],[.928,.170,.111]],.10,Math.PI*2-.10,.0);
  }
  if(im?.naturalWidth)portraitSurface(h,im,fitting?id:undefined);
  // A distinct hair mesh per girl: straight / wavy / curls, each with its own length down the back.
@@ -174,30 +213,60 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
   const out=(base:number)=>si*base;
   const arm=(wear:number):Ring[]=>[[.884,.026,.023,out(.234),.037],[.944,.027,.026,out(.236),.012],[1.019,.033,.028,out(.229),-.006],[1.095,.038,.034,out(.220),-.023],[1.155,.037,.033,out(.204),-.023],[1.223,.043,.043,out(.193),-.01],[1.284,.049,.044,out(.177),-.009],[1.341,.048,.040,out(.154),-.004],[1.355,.021,.014,out(.132),-.001]].map(([y,a,b,x,z])=>[y,a*wear,b*wear,x,z]);
   surf(p,m.skin,arm(1));ellipsoid(p,m.skin,out(.237),.867,.043,.022,.047,.023).rotation.x=-.19;ellipsoid(p,m.skin,out(.220),.875,.063,.010,.026,.009).rotation.z=-si*.27;
-  if(o.coat)surf(p,outer,arm(o.coat===1?1.63:1.40),0,Math.PI*2,o.coat===1?.07:.027);
+  if(o.coat)surf(p,outer,arm(o.coat===1?1.63:o.coat===4?1.56:o.coat===5?1.36:1.40),0,Math.PI*2,o.coat===1?.07:o.coat===4?.065:.027);
   else if(o.top===2)surf(p,m.knit,arm(1.115),0,Math.PI*2,.03);
+  else if(o.top>=3)surf(p,top,arm(1.07),0,Math.PI*2,.03);
   else if(o.top===0)surf(p,m.white,arm(1.27).filter(a=>a[0]>1.155),0,Math.PI*2,.03);
   arms.push(lift(p.children.slice(armStart),si*.151,1.329,-.002));
   const legStart=p.children.length;
-  const pt=[m.denim,m.gray,m.sweat,m.leggings][o.pants],wide=o.pants!==3,px=(wide?.096:.067);
+  const pt=[m.denim,m.gray,m.sweat,m.leggings,m.sweatTeal,m.sweatHeather,m.indigo,m.lightDenim][o.pants]||m.denim,wide=o.pants!==3&&o.pants!==6,px=(wide?.096:.067);
   const ankle=out(.089)+(si===1?.021:0),foot=si===1?.057:0;
   ellipsoid(p,m.skin,ankle,.122,foot,.043,.083,.041);
   surf(p,pt,[[wide?.132:.137,px,wide?.089:.049,ankle,foot-.011],[.207,px*(wide?1.02:.82),wide?.086:.054,ankle,foot-.022],[.355,wide?.091:.055,wide?.078:.056,out(.095),foot-.015],[.477,wide?.093:.060,wide?.087:.064,out(.089),.027+foot*.40],[.591,wide?.095:.072,wide?.092:.070,out(.082),.009],[.733,wide?.101:.077,wide?.092:.079,out(.074),-.008],[.857,wide?.100:.093,wide?.093:.087,out(.069),-.009],[.916,.090,.078,out(.066),-.009]],0,Math.PI*2,wide?.047:.016);
-  if(o.pants<2){line(p,o.pants===0?m.seam:m.darkSeam,[[out(.139),.883,.066],[out(.169),.760,.046],[out(.176),.544,.069],[ankle+out(.078),.35,.039+foot],[ankle+out(.080),.138,.034+foot]],.0018);
+  if(o.pants<2||o.pants===6||o.pants===7){line(p,o.pants===1?m.darkSeam:m.seam,[[out(.139),.883,.066],[out(.169),.760,.046],[out(.176),.544,.069],[ankle+out(.078),.35,.039+foot],[ankle+out(.080),.138,.034+foot]],.0018);
    line(p,m.seam,[[ankle-.067,.148,.049+foot],[ankle,.145,.070+foot],[ankle+.065,.148,.049+foot]],.0013);}
   if(o.socks){surf(p,m.white,[[.051,.043,.041,ankle,foot],[.092,.046,.046,ankle,foot],[.139,.048,.043,ankle,foot],[.171,.043,.041,ankle,foot]]);line(p,m.snea,[[ankle-.007,.112,foot+.045],[ankle,.109,foot+.048],[ankle+.017,.121,foot+.043]],.0021);}
   const shoe=new T.Group();shoe.position.set(ankle,0,foot);shoe.rotation.y=si*.11;p.add(shoe);
   if(o.shoes){
-   ellipsoid(shoe,m.sole,0,.026,.044,.057,.022,.108);ellipsoid(shoe,m.snea,0,.056,.042,.055,.043,.103);ellipsoid(shoe,m.darkSeam,0,.053,.107,.051,.029,.041);ellipsoid(shoe,m.snea,0,.084,-.007,.049,.046,.046);
-   for(let k=0;k<3;k++){for(const side of [-1,1])line(shoe,m.cream,[[side*.047,.065,k*.014+.020],[side*.055,.049,k*.014+.032]],.0034);line(shoe,m.cream,[[-.023,.089,k*.012+.045],[0,.098,k*.012+.046],[.022,.085,k*.012+.045]],.0019);}
+   if(o.shoes===1){
+    ellipsoid(shoe,m.sole,0,.026,.044,.057,.022,.108);ellipsoid(shoe,m.snea,0,.056,.042,.055,.043,.103);ellipsoid(shoe,m.darkSeam,0,.053,.107,.051,.029,.041);ellipsoid(shoe,m.snea,0,.084,-.007,.049,.046,.046);
+    for(let k=0;k<3;k++){for(const side of [-1,1])line(shoe,m.cream,[[side*.047,.065,k*.014+.020],[side*.055,.049,k*.014+.032]],.0034);line(shoe,m.cream,[[-.023,.089,k*.012+.045],[0,.098,k*.012+.046],[.022,.085,k*.012+.045]],.0019);}
+   }else if(o.shoes===2){
+    // Adidas Samba OG: white leather upper, grey suede toe cap, black stripes, gum sole.
+    ellipsoid(shoe,m.gum,0,.022,.048,.057,.019,.110);ellipsoid(shoe,m.stripeWhite,0,.052,.042,.054,.039,.102);
+    ellipsoid(shoe,m.suedeGrey,0,.046,.112,.052,.030,.044);ellipsoid(shoe,m.meshBlack,0,.078,-.048,.040,.026,.030);
+    ellipsoid(shoe,m.cream,0,.088,-.006,.046,.030,.040);ellipsoid(shoe,m.foam,0,.096,.030,.016,.012,.010);
+    for(const side of [-1,1])for(let k=0;k<3;k++)line(shoe,m.meshBlack,[[side*.054,.064,.010+k*.020],[side*.050,.030,.024+k*.018]],.0055);
+    for(let k=0;k<3;k++)line(shoe,m.stripeWhite,[[-.028,.090,k*.016+.036],[0,.099,k*.016+.037],[.028,.088,k*.016+.036]],.003);
+   }else if(o.shoes===3){
+    // Adidas Campus 00s: grey suede upper, white stripes, thick cream midsole, gum outsole.
+    ellipsoid(shoe,m.gum,0,.012,.048,.058,.010,.113);ellipsoid(shoe,m.foam,0,.036,.048,.057,.023,.112);
+    ellipsoid(shoe,m.suedeGrey,0,.072,.038,.055,.050,.100);ellipsoid(shoe,m.suedeGrey,0,.086,-.030,.049,.046,.050);
+    ellipsoid(shoe,m.stripeWhite,0,.096,-.012,.042,.026,.038);
+    for(const side of [-1,1])for(let k=0;k<3;k++)line(shoe,m.stripeWhite,[[side*.052,.082,.006+k*.020],[side*.050,.040,.020+k*.018]],.0062);
+    for(let k=0;k<3;k++)line(shoe,m.stripeWhite,[[-.024,.102,k*.014+.034],[0,.110,k*.014+.035],[.024,.100,k*.014+.034]],.0032);
+   }else if(o.shoes===4){
+    // UGG Tazz platform mule: tan suede clog, braided cream trim, chunky tan platform sole.
+    ellipsoid(shoe,m.uggTan,0,.028,.048,.056,.030,.110);ellipsoid(shoe,m.foam,0,.050,.048,.058,.009,.112);
+    ellipsoid(shoe,m.uggTan,0,.078,.056,.051,.038,.078);ellipsoid(shoe,m.uggTan,0,.072,-.038,.026,.028,.016);
+    const trim=mesh(shoe,ringGeo,m.uggBraid,0,.098,.030,.050,.046,.050);trim.rotation.x=Math.PI*.47;
+    for(const side of [-1,1])for(let k=0;k<4;k++)line(shoe,m.suedeGrey,[[side*.050,.090+k*.004,.008-k*.014],[side*.052,.102+k*.004,-.002-k*.014]],.003);
+   }else{
+    // Adidas running shoe: black mesh upper, three white stripes, white heel counter, thick white midsole.
+    ellipsoid(shoe,m.meshBlack,0,.012,.048,.058,.010,.113);ellipsoid(shoe,m.foam,0,.036,.048,.057,.025,.112);
+    ellipsoid(shoe,m.meshBlack,0,.070,.040,.054,.048,.100);ellipsoid(shoe,m.heelWhite,0,.074,-.044,.034,.040,.032);
+    for(const side of [-1,1])for(let k=0;k<3;k++)line(shoe,m.stripeWhite,[[side*.052,.078,.010+k*.020],[side*.050,.040,.024+k*.018]],.006);
+    for(let k=0;k<3;k++)line(shoe,m.meshBlack,[[-.026,.100,k*.014+.034],[0,.108,k*.014+.035],[.026,.098,k*.014+.034]],.0034);
+   }
   }else{
    ellipsoid(shoe,m.pink,0,.014,.045,.056,.016,.111);ellipsoid(shoe,o.socks?m.cream:m.skin,0,.032,.041,.049,.022,.105);
    line(shoe,m.pink,[[0,.052,.102],[-.024,.062,.078],[-.046,.035,.045]],.006);line(shoe,m.pink,[[0,.052,.102],[.024,.062,.073],[.046,.035,.044]],.006);
   }
   legs.push(lift(p.children.slice(legStart),si*.074,.839,-.011));
  }
- const pt=[m.denim,m.gray,m.sweat,m.leggings][o.pants];surf(p,pt,[[.782,.126,.087,0,-.010],[.811,.147,.101,0,-.002],[.863,.160,.101],[.899,.147,.091],[.928,.128,.084]],0,Math.PI*2,.025);
- if(o.pants<2){line(p,m.seam,[[-.108,.893,.067],[0,.89,.087],[.107,.893,.067]],.0018);line(p,m.seam,[[0,.887,.094],[0,.85,.097],[.012,.821,.092]],.0014);}
+ const pt=[m.denim,m.gray,m.sweat,m.leggings,m.sweatTeal,m.sweatHeather,m.indigo,m.lightDenim][o.pants]||m.denim;surf(p,pt,[[.782,.126,.087,0,-.010],[.811,.147,.101,0,-.002],[.863,.160,.101],[.899,.147,.091],[.928,.128,.084]],0,Math.PI*2,.025);
+ if(o.pants<2||o.pants===6||o.pants===7){line(p,m.seam,[[-.108,.893,.067],[0,.89,.087],[.107,.893,.067]],.0018);line(p,m.seam,[[0,.887,.094],[0,.85,.097],[.012,.821,.092]],.0014);}
+ if(o.pants===4||o.pants===5){const cord=o.pants===4?m.darkSeam:m.seam;ellipsoid(p,cord,0,.850,.104,.012,.010,.008);for(const si of [-1,1])line(p,cord,[[si*.020,.846,.104],[si*.030,.800,.113],[si*.034,.766,.110]],.0038);}
  return {root:p,trunk,head:h,arms,legs};
 }
 const fittingFaceCrops:Record<GirlId,[number,number,number,number]>={doron:[.115,.175,.755,.825],mia:[.14,.165,.760,.806],adi:[.168,.136,.670,.834],noy:[.115,.098,.750,.852],shaked:[.120,.170,.752,.830]};

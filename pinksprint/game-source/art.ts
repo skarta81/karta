@@ -70,31 +70,38 @@ export function avatar(c:C,x:number,y:number,s:number,photo:HTMLImageElement|und
  ellipse(c,x,y+1,15*s*(1+.12*crouch),4*s*Math.max(.35,1-jump/130),'#27163877');c.save();c.translate(x,y-jump);c.scale(s,s);
  // A duck squashes the figure towards the feet so the head drops without the body leaving the ground.
  if(crouch>0)c.scale(1+.10*crouch,1-.34*crouch);
- const a=Math.sin(step)*5, k=air?-4:0; const pants=['#5478bc','#77758b','#a2a0b2','#312937'][look.pants];
+ const a=Math.sin(step)*5, k=air?-4:0; const pants=['#5478bc','#77758b','#a2a0b2','#312937','#123039','#c6c9ce','#182533','#88b6d9'][look.pants]||'#5478bc';
+ const slim=look.pants===3||look.pants===6;
  for(const side of [-1,1]){
   const xx=5*side,dy=air?side*1:side*a;
   // Two-segment legs: knees tucked up while airborne, alternating swing on the ground.
   const kneeX=xx+side*(air?3.6:1.4),kneeY=air?-12.5:-10.5+dy*.5;
   const footX=xx+side*(air?2.4:2),fEnd=air?-9.5:-4+dy+k;
-  line(c,xx,-18,kneeX,kneeY,pants,look.pants===3?7:11);
-  line(c,kneeX,kneeY,footX,fEnd,pants,look.pants===3?7:11);
+  line(c,xx,-18,kneeX,kneeY,pants,slim?7:11);
+  line(c,kneeX,kneeY,footX,fEnd,pants,slim?7:11);
   if(look.pants!==3)line(c,xx+side*.7,-16,footX-side*.4,fEnd+1,'#ffffff3b',1);
   if(look.socks){box(c,footX-3,fEnd-4,6,5,1,'#fff7fc');line(c,footX-1,fEnd-1,footX+1,fEnd-2,'#503647',.7);}
   if(look.shoes===1){box(c,footX-5,fEnd,11,4,2,'#302239');line(c,footX-4,fEnd+3.5,footX+5,fEnd+3.5,'#f8d5aa',1.3);line(c,footX-1,fEnd+.6,footX-2,fEnd+2.6,'#fff5fd',.9);}
+  else if(look.shoes===2){box(c,footX-5,fEnd,11,4,2,'#f2f4f6');line(c,footX-4,fEnd+3.4,footX+5,fEnd+3.4,'#6a5546',1.3);line(c,footX-5,fEnd+1,footX-1,fEnd+1,'#1c1e21',1.1);line(c,footX+1,fEnd+.6,footX+4,fEnd+3,'#9b948d',1.1);}
+  else if(look.shoes===3){box(c,footX-5,fEnd,11,4.6,2,'#8e8f91');line(c,footX-5,fEnd+4.6,footX+5,fEnd+4.6,'#e7e4d6',1.6);line(c,footX-3,fEnd+3.4,footX+4,fEnd+3.4,'#bf8359',1);line(c,footX-2,fEnd+.4,footX-2,fEnd+2.8,'#f3f3f1',1.1);line(c,footX+1,fEnd+.4,footX+1,fEnd+2.8,'#f3f3f1',1.1);}
+  else if(look.shoes===4){box(c,footX-5,fEnd-.4,11,4,2,'#c89667');line(c,footX-5,fEnd+3.6,footX+5,fEnd+3.6,'#d5a476',2.2);line(c,footX-4,fEnd-.2,footX+4,fEnd-.2,'#f7f5f0',1.2);}
+  else if(look.shoes===5){box(c,footX-5,fEnd,11,4,2,'#1c1e22');line(c,footX-5,fEnd+4,footX+5,fEnd+4,'#f2f4f8',1.8);line(c,footX-3,fEnd+1,footX-1,fEnd+1,'#f2f4f8',1);line(c,footX+1,fEnd+1,footX+3,fEnd+1,'#f2f4f8',1);line(c,footX-5,fEnd+.4,footX-4,fEnd+3,'#e1e5ee',1.2);}
   else {box(c,footX-4,fEnd+1,9,3,1.5,look.socks?'#fff7fc':'#f4b49c');line(c,footX-4,fEnd+4,footX+4,fEnd+4,'#fb9cd9',1.7);}
  }
- const top=look.top?'#211c2a':'#fff6fa',coat=['','#e4abc3','#cfb28a','#774832'][look.coat];
+ const top=['#fff6fa','#211c2a','#211c2a','#5b3838','#1a2438'][look.top]||'#211c2a',coat=['','#e4abc3','#cfb28a','#774832','#3a241d','#1d1a20'][look.coat];
  for(const side of [-1,1]){
   // Arms reach up in the air, tuck in while ducking, swing while running.
   const hand=side*(air?16:13-crouch*3),reachY=air?-38:-21+side*a+crouch*3;
   line(c,side*10,-34,hand,reachY,'#d89480',4.8);
-  if(look.top!==1||look.coat)line(c,side*10,-34,look.top===2||look.coat?hand*.95:side*11,look.top===2||look.coat?reachY+4:-30+(air?-6:0),coat||top,look.coat?8:6);
+  if(look.top!==1||look.coat)line(c,side*10,-34,look.top>=2||look.coat?hand*.95:side*11,look.top>=2||look.coat?reachY+4:-30+(air?-6:0),coat||top,look.coat?8:6);
  }
  box(c,-11,-39,22,22,5,top);
  if(look.coat===1){for(const side of [-1,1]){box(c,side>0?4:-13,-38,9,23,3,coat);for(let i=0;i<5;i++){circleTuft(side,i);}}}
  if(look.coat===2){box(c,-13,-38,26,32,3,coat);line(c,-11,-23,11,-23,'#a17c52',2);for(const x of [-3,3])for(const y of [-19,-14,-9])ellipse(c,x,y,.8,.8,'#72543c');line(c,-6,-37,0,-27,'#a17c52',1);line(c,6,-37,0,-27,'#a17c52',1);}
  if(look.coat===3){box(c,-13,-38,26,23,3,coat);line(c,4,-35,-2,-16,'#e3b9a1',1);line(c,-10,-18,10,-18,'#513122',2);}
- function circleTuft(side:number,i:number){ellipse(c,side*(9+Math.sin(i*2)*2),-35+i*4,3,2,i%2?'#f2c1d8':'#c680a5');}
+ if(look.coat===4){for(const side of [-1,1]){box(c,side>0?4:-13,-38,9,23,3,coat);for(let i=0;i<5;i++){circleTuft(side,i);}}box(c,-10,-39,20,19,4,coat);box(c,-12,-39,24,8,3,'#5b3a2c');line(c,-3,-38,0,-31,'#1c100c',1.4);line(c,3,-38,0,-31,'#1c100c',1.4);}
+ if(look.coat===5){box(c,-13,-38,26,21,3,coat);line(c,3,-35,-3,-18,'#d4d7db',1.2);line(c,-10,-18,10,-18,'#0d0d10',2);for(const x of [-7,7])ellipse(c,x,-34,1,1,'#d4d7db');}
+ function circleTuft(side:number,i:number){ellipse(c,side*(9+Math.sin(i*2)*2),-35+i*4,3,2,coat==='#3a241d'?(i%2?'#7c5544':'#22130e'):i%2?'#f2c1d8':'#c680a5');}
  // Hair behind the head: straight sheet, waves or a pile of curls, long enough to read from the back.
  if(hair){
   const len=hair.len*52, bot=-42+len;

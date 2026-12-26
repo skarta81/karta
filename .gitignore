@@ -4,3 +4,5 @@ pinksprint/game-source/photos/
 pinksprint/game-source/adminPhoto.local.ts
 pinksprint/policewoman.jpg
 pinksprint/build/dist/
+# Shared leaderboard write token (fine-grained PAT, Contents on the scores repo only).
+pinksprint/game-source/scoresToken.local

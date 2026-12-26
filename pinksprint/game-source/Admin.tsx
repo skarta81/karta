@@ -2,7 +2,7 @@ import {ADMIN_PHOTO} from './adminPhoto';
 import React,{useEffect,useRef,useState} from 'react';
 import {girls,hairTraits,getGirl,garmentsWith,type GirlId,type Profile} from './data';
 import {mergeRecords,removeRecord,editRecord,setRecord,dateKey,dateLabel,NAME_MAX,type ScoreRecord} from './records';
-import {scoresConfig,fetchRemoteScores,editRemoteScores} from './scores';
+import {scoresConfig,sharedConfigured,fetchRemoteScores,editRemoteScores} from './scores';
 
 /** The admin code is not in this repo and not in the source. build.mjs inlines a stretched digest of
  *  the code it was given at build time (PS_ADMIN_CODE, or a gitignored game-source/adminCode.local);
@@ -60,10 +60,10 @@ export function AdminCode({onOk,onCancel}:{onOk:()=>void;onCancel:()=>void}){
 
 /** The leaderboard editor inside the admin panel. A player's run can only add its own row; here the
  *  admin can repair the shared table by hand — delete a row, fix a name, fix a distance, or add one.
- *  Every change goes through the same scores.ts Contents API write as a save (sha + retry), and the
+ *  Every change goes through the same scores.ts shared-basket write as a save (read, merge, POST), and the
  *  device's copy is updated with the result so a deleted row cannot come back on the next load. */
 export function AdminRecords({records,onRecords}:{records:ScoreRecord[];onRecords:(list:ScoreRecord[])=>void}){
- const cfg=scoresConfig(),shared=!!(cfg.repo&&cfg.token);
+ const cfg=scoresConfig(),shared=sharedConfigured(cfg);
  const [busy,setBusy]=useState(false),[note,setNote]=useState('');
  const [edit,setEdit]=useState<{name:string;date:string;nameV:string;distV:string}|null>(null);
  const [del,setDel]=useState<{name:string;date:string;distance:number}|null>(null);
@@ -76,7 +76,7 @@ export function AdminRecords({records,onRecords}:{records:ScoreRecord[];onRecord
   const n=Number(text);return Number.isFinite(n)&&n>0?Math.floor(n):NaN;
  };
  // One write path for all four actions: the mutation is applied to the freshest shared board, the
- // PUT replaces scores.json, and the device's list becomes the same list.
+ // POST replaces the basket, and the device's list becomes the same list.
  const apply=async(mutate:(list:ScoreRecord[])=>ScoreRecord[],done:string)=>{
   if(busy)return false;
   setBusy(true);setNote('');
@@ -118,10 +118,10 @@ export function AdminRecords({records,onRecords}:{records:ScoreRecord[];onRecord
  return <section className="ps-admin-sec ps-admin-recs-sec" aria-label="עריכת שיאים" data-panel="records">
   <h3>שיאים בטבלה</h3>
   <p className="ps-admin-note">{shared
-   ? 'כאן עורכים את הטבלה המשותפת עצמה: מחיקה, שם, מרחק או שיא ידני. כל שינוי נכתב ישר לקובץ השיאים בגיטהאב.'
+   ? 'כאן עורכים את הטבלה המשותפת עצמה: מחיקה, שם, מרחק או שיא ידני. כל שינוי נכתב ישר לטבלה המשותפת.'
    : 'אין גישה לטבלה המשותפת בגרסה הזאת — שינויים יישמרו במכשיר הזה בלבד.'}</p>
   <div className="ps-admin-row">
-   <button type="button" className="ps-secondary" data-val="rec-refresh" disabled={busy||!cfg.repo} onClick={()=>void refresh()}>רענון מהטבלה</button>
+   <button type="button" className="ps-secondary" data-val="rec-refresh" disabled={busy||!shared} onClick={()=>void refresh()}>רענון מהטבלה</button>
    <span className="ps-admin-note" data-val="rec-count">{rows.length} שורות</span>
   </div>
   <div className="ps-admin-recs" data-recs-open="1">

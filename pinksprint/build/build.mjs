@@ -38,16 +38,12 @@ const ADMIN_DIGEST = adminCode ? adminDigest(adminCode) : '0';
 const photoSrc = join(src, 'photos', 'policewoman.jpg');
 const PHOTO_URL = existsSync(photoSrc) ? 'policewoman.jpg' : '';
 
-// ---- shared leaderboard (GitHub-hosted scores.json) ----
-// The shared board lives in its own repo (default skarta81/pinksprint-scores). The page reads
-// scores.json through raw.githubusercontent.com and appends through the Contents API (PUT with sha).
-// The write token is never committed: PS_SCORES_TOKEN, or the gitignored game-source/scoresToken.local.
-// Without a token the shared board is read-only and saves stay in localStorage.
-const SCORES_REPO = (process.env.PS_SCORES_REPO || 'skarta81/pinksprint-scores').trim();
-const SCORES_BRANCH = (process.env.PS_SCORES_BRANCH || 'main').trim();
-const SCORES_PATH = (process.env.PS_SCORES_PATH || 'scores.json').trim();
-const scoresTokenPath = join(src, 'scoresToken.local');
-const SCORES_TOKEN = (process.env.PS_SCORES_TOKEN || (existsSync(scoresTokenPath) ? readFileSync(scoresTokenPath, 'utf8') : '')).trim();
+// ---- shared leaderboard (Pantry basket) ----
+// The shared board is a Pantry basket (getpantry.cloud): a token-free JSON store, open CORS.
+// The page GETs the basket to read the board and POSTs the whole basket to write it (POST replaces
+// the basket). Only the public pantry id and basket name are inlined — there is no secret to leak.
+const SCORES_PANTRY = (process.env.PS_SCORES_PANTRY || 'a96c55e6-aa7f-4579-ba96-a4530807724b').trim();
+const SCORES_BASKET = (process.env.PS_SCORES_BASKET || 'scores').trim();
 
 await build({
   entryPoints: [join(src, 'main.tsx')],
@@ -62,7 +58,7 @@ await build({
   nodePaths: [join(here, 'node_modules')],
   absWorkingDir: here,
   define: { 'process.env.NODE_ENV': '"production"', __PS_ADMIN_DIGEST__: JSON.stringify(ADMIN_DIGEST), __PS_ADMIN_PHOTO_URL__: JSON.stringify(PHOTO_URL),
-    __PS_SCORES_REPO__: JSON.stringify(SCORES_REPO), __PS_SCORES_BRANCH__: JSON.stringify(SCORES_BRANCH), __PS_SCORES_PATH__: JSON.stringify(SCORES_PATH), __PS_SCORES_TOKEN__: JSON.stringify(SCORES_TOKEN) },
+    __PS_SCORES_PANTRY__: JSON.stringify(SCORES_PANTRY), __PS_SCORES_BASKET__: JSON.stringify(SCORES_BASKET) },
   logLevel: 'warning',
 });
 
@@ -95,4 +91,4 @@ if (PHOTO_URL) copyFileSync(photoSrc, photoOut);
 else if (existsSync(photoOut)) rmSync(photoOut);
 console.log(`wrote ${out} (${(html.length / 1024).toFixed(0)} KB)`);
 console.log(adminCode ? `admin panel: enabled (digest ${ADMIN_DIGEST})` : 'admin panel: disabled (no PS_ADMIN_CODE / adminCode.local)');
-console.log(SCORES_REPO ? `leaderboard: ${SCORES_REPO}/${SCORES_PATH} (${SCORES_TOKEN ? 'write enabled' : 'read-only, no token'})` : 'leaderboard: local only');
+console.log(SCORES_PANTRY ? `leaderboard: pantry ${SCORES_PANTRY} basket ${SCORES_BASKET}` : 'leaderboard: local only');

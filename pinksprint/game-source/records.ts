@@ -1,6 +1,6 @@
 // Leaderboard records for Pink Sprint. The game is a static page, so scores are always kept in
 // localStorage on this device; when a shared board is configured (see scores.ts) the same list is
-// merged with scores.json in a GitHub repo. Every record is {name, distance, date} where date is a
+// merged with the shared board (a Pantry basket, see scores.ts). Every record is {name, distance, date} where date is a
 // local calendar day (YYYY-MM-DD): the "today" board is simply the records whose date matches the
 // device's current local date, so it empties by itself at midnight with no timer.
 export type ScoreRecord={name:string;distance:number;date:string;ts:number};

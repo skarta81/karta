@@ -15,7 +15,7 @@ import {Admin,AdminCode,adminOn,setAdmin,PHOTO_URL} from './Admin';
 import {ADMIN_PHOTO} from './adminPhoto';
 import {DEBUG,dbg} from './debug';
 import {loadRecords,persistRecords,addRecord,mergeRecords,recordsEqual,boardToday,boardAllTime,dateKey,dateLabel,cleanName,NAME_MAX,type ScoreRecord} from './records';
-import {scoresConfig,fetchRemoteScores,pushRemoteScores} from './scores';
+import {scoresConfig,sharedConfigured,fetchRemoteScores,pushRemoteScores} from './scores';
 
 type Mode='home'|'running'|'pause'|'end';
 type Tab='track'|'girls'|'wardrobe'|'records';
@@ -101,7 +101,7 @@ export function App(){
  const [continued,setContinued]=useState(false);
  // Coins already banked for the current run (a paid continue ends the same run twice).
  const banked=useRef(0);
- // Leaderboard: the device's records load first; the shared board (GitHub-hosted scores.json) is
+ // Leaderboard: the device's records load first; the shared board (a Pantry basket, see scores.ts) is
  // fetched once on mount and merged in. Offline, everything keeps working from localStorage.
  const [records,setRecords]=useState<ScoreRecord[]>(()=>loadRecords());
  // The admin panel edits the same list: whatever it writes to the shared board is also what this
@@ -111,12 +111,11 @@ export function App(){
  const [saveOpen,setSaveOpen]=useState(false),[saveName,setSaveName]=useState('');
  const [saved,setSaved]=useState<'idle'|'saving'|'saved'>('idle'),[saveNote,setSaveNote]=useState('');
  useEffect(()=>{
-  const cfg=scoresConfig();if(!cfg.repo)return;
+  const cfg=scoresConfig();if(!sharedConfigured(cfg))return;
   let live=true;setShared('loading');
   // Offline saves are queued in localStorage: when the shared board is reachable again (here or on
   // the next save) the merge is pushed, so nothing saved while offline is lost from the shared table.
   const flush=()=>{
-   if(!cfg.token)return;
    const merged=persistRecords(loadRecords());
    pushRemoteScores(merged,cfg).then(res=>{
     if(!live||!res.ok)return;
@@ -364,9 +363,9 @@ export function App(){
   // D16: the name is saved in the profile so the next save opens prefilled (still editable).
   setRecords(next);write(p=>({...p,name}));setSaveOpen(false);setSaveNote('');
   const cfg=scoresConfig();
-  if(!cfg.repo||!cfg.token){
+  if(!sharedConfigured(cfg)){
    setSaved('saved');
-   setSaveNote(cfg.repo?'השיא נשמר במכשיר הזה. הטבלה המשותפת לקריאה בלבד.':'השיא נשמר במכשיר הזה.');
+   setSaveNote('השיא נשמר במכשיר הזה.');
    return;
   }
   setSaved('saving');
@@ -534,7 +533,7 @@ export function App(){
       ?<ol className="ps-board-rows">{allRows.map((r,i)=><li key={r.name+'|'+r.date} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b><time className="ps-record-date" dateTime={r.date}>{dateLabel(r.date)}</time></li>)}</ol>
       :<p className="ps-board-empty">עוד אין שיאים — הראשונה שתשמור שיא תופיע כאן!</p>}
     </div>
-    <p className="ps-records-note" role="status">{shared==='ok'?'השיאים משותפים דרך GitHub. אפשר להמשיך לשחק גם בלי חיבור — השיאים יישמרו במכשיר ויתמזגו בהמשך.':'השיאים נשמרים במכשיר הזה בלבד כשהטבלה המשותפת לא זמינה.'}</p>
+    <p className="ps-records-note" role="status">{shared==='ok'?'השיאים משותפים בין כל השחקנים. אפשר להמשיך לשחק גם בלי חיבור — השיאים יישמרו במכשיר ויתמזגו בהמשך.':'השיאים נשמרים במכשיר הזה בלבד כשהטבלה המשותפת לא זמינה.'}</p>
   </section>}
   {tab==='girls'&&<section className="ps-section ps-pages" aria-label="בחירת דמות"><div className="ps-section-title"><h2>החבורה</h2><span>{profile.owned.length} מתוך {girls.length} פתוחות</span></div><p className="ps-desc">אספי מטבעות במסלול כדי לפתוח עוד חברות.</p>
     <div className="ps-girls">{girls.map(k=>{const owned=profile.owned.includes(k.id),active=k.id===g.id;

@@ -1,6 +1,6 @@
 import type { GirlId, ChaserId } from './data';
 import { clamp } from './art';
-export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar'|'magnet'|'chili';cars?:number;checked?:boolean;collected?:boolean;cleared?:boolean;special?:boolean;near?:boolean};
+export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar'|'magnet'|'chili';cars?:number;checked?:boolean;collected?:boolean;cleared?:boolean;special?:boolean;near?:boolean;drawn?:boolean};
 export type Power='magnet'|'chili';
 export type Spark={x:number;y:number;vx:number;vy:number;life:number};
 export type Pickup={lane:number;z:number;value:number;special:boolean;power?:Power};
@@ -83,6 +83,28 @@ export const NEAR_SIDE=.15,NEAR_DUCK=.15,NEAR_CLEAR=15,NEAR_FLASH=1.1,NEAR_COOLD
 export const SHOVE_GRACE=.5;
 /** How far of a lane the shove throws her body at once (she keeps sliding the rest of the way). */
 export const SHOVE_PUSH=.25;
+/** Fairness (D25): the track must always have a way through. Two obstacles less than one lane switch
+ *  apart cannot be passed one after the other — she would have to change lane inside the band — so they
+ *  count as one band, and a band may never cover all three lanes. The gap that counts as "one switch"
+ *  is LANE_SWITCH_TIME seconds of running, so it grows with the speed in z (and stays the same in
+ *  metres), and a generated wave that would close the track is trimmed before it is ever drawn. */
+export const LANE_SWITCH_TIME=.42;
+/** The z stretch an obstacle really takes up in its lane (a vehicle is long behind its nose). */
+const spanOf=(e:Item):[number,number]=>e.type==='train'?[e.z-roofTailOf(e),e.z+ROOF_NOSE]:[e.z-BLOCK_DEPTH,e.z];
+/** The blocking obstacles on the track chained into bands she has to take in one lane. */
+export function obstacleBands(items:Item[],v:number){
+ const gap=Math.max(.08,v*LANE_SWITCH_TIME);
+ const list=items.filter(e=>!e.collected&&(e.type==='train'||e.type==='block')).map(e=>({e,s:spanOf(e)})).sort((a,b)=>a.s[0]-b.s[0]);
+ const out:{lo:number;hi:number;lanes:number[]}[]=[];
+ for(const {e,s} of list){
+  const last=out[out.length-1];
+  if(last&&s[0]-last.hi<gap){last.hi=Math.max(last.hi,s[1]);if(!last.lanes.includes(e.lane))last.lanes.push(e.lane);}
+  else out.push({lo:s[0],hi:s[1],lanes:[e.lane]});
+ }
+ return out;
+}
+/** Is there a way through the whole stretch of track ahead: every band leaves at least one lane free? */
+export const fairTrack=(items:Item[],v:number)=>obstacleBands(items,v).every(b=>b.lanes.length<3);
 /** A paid continue puts her back at the same spot with a short shield so she cannot die on the spot. */
 export const CONTINUE_COST=5000,RESCUE_SHIELD=2;
 /** Obstacles are solid; coins and power-ups are not. */
@@ -115,8 +137,8 @@ const trimPickups=(r:Race)=>{if(r.pickups.length>PICKUP_MAX)r.pickups.splice(0,r
 /** How often a wave puts a golden coin (worth five normal ones) in its coin line. */
 export const GOLDEN_CHANCE=.25;
 function wave(r:Race, rng:()=>number){
- const n=r.wave++, first=n===0, lane=first?0:Math.floor(rng()*3)-1;
- const add=(l:number,z:number,type:Item['type'],opts:{special?:boolean;cars?:number}={})=>{const it:Item={lane:l,z,type};if(opts.special)it.special=true;if(opts.cars)it.cars=opts.cars;r.items.push(it);return it;};
+ const n=r.wave++, first=n===0, lane=first?0:Math.floor(rng()*3)-1, from=r.items.length;
+ const add=(l:number,z:number,type:Item['type'],opts:{special?:boolean;cars?:number}={})=>{const it:Item={lane:l,z,type,drawn:true};if(opts.special)it.special=true;if(opts.cars)it.cars=opts.cars;r.items.push(it);return it;};
  // The first coin line already starts close to the runner, so the run opens with coins in reach.
  if(first){for(let k=0;k<6;k++)add(0,.45-k*COIN_ROW,'coin',{special:k===3});return;}
  const block=n===1?0:lane;
@@ -140,6 +162,58 @@ function wave(r:Race, rng:()=>number){
  if(coins.length&&rng()<GOLDEN_CHANCE)coins[coins.length-1].special=true;
  if(!pair&&n>=4&&n%3===0)add(other??0,.04,'block');
  if(!isTrain&&n%4===3)for(let k=0;k<3;k++)add(block,.01-k*.085,'coin');
+ fairWave(r,from);
+}
+/** The obstacles a band is made of: vehicles and blocks. A gate is ducked, never a lane to switch to. */
+const solidItem=(e:Item)=>e.type==='train'||e.type==='block';
+/** Fairness repair for one wave (D25): a wave that would close the track — on its own, or together
+ *  with what the earlier waves still have ahead of it — is repaired before it is ever drawn.
+ *  1. its extras (the second block, then the second vehicle) are taken back one at a time; the main
+ *     obstacle of the wave always stays, so there is still something coming down the track;
+ *  2. if the main obstacle alone still falls inside a band that already takes the other two lanes, the
+ *     whole wave is pushed back by one lane switch per try (LANE_SWITCH_TIME of running) so it arrives
+ *     as its own band with the switch time to spare;
+ *  3. if it still cannot be separated (the band ahead is a long train), the main obstacle is moved into
+ *     a lane the band already takes, so the free lane stays free instead of the band growing to three. */
+function fairWave(r:Race,from:number){
+ const v=Math.max(BASE_SPEED,r.speed), gap=Math.max(.08,v*LANE_SWITCH_TIME);
+ const main=r.items[from];
+ for(let guard=0;guard<4&&!fairTrack(r.items,v);guard++){
+  let cut=-1;
+  for(let i=r.items.length-1;i>from;i--)if(solidItem(r.items[i])){cut=i;break;}
+  if(cut<0)break;
+  r.items.splice(cut,1);
+ }
+ for(let push=0;push<2&&!fairTrack(r.items,v);push++)for(let i=from;i<r.items.length;i++)r.items[i].z-=gap;
+ if(!fairTrack(r.items,v)){
+  const [lo,hi]=spanOf(main);
+  const band=obstacleBands(r.items,v).find(b=>b.lo<=hi&&b.hi>=lo);
+  const into=band?.lanes.find(l=>l!==main.lane);
+  if(into!==undefined)main.lane=into;
+ }
+}
+/** Fairness sweep, run after everything has moved (D25): the track has to stay passable at every
+ *  moment, not only on the tick a wave is born. A long train runs 1.23x faster than a block and can
+ *  catch up with the band in front of it a second or two after both were drawn, growing one band over
+ *  all three lanes. When that happens the obstacle furthest back in that band is taken off the track
+ *  (the one still furthest from her eyes) and the lane is open again. Only obstacles the generator
+ *  drew are fair game: a hand-placed track is left exactly as it was put down. */
+function fairGuard(r:Race){
+ const v=Math.max(BASE_SPEED,r.speed);
+ for(let sweep=0;sweep<3;sweep++){
+  const bad=obstacleBands(r.items,v).find(b=>b.lanes.length>=3);
+  if(!bad)return;
+  let cut=-1;
+  for(let i=0;i<r.items.length;i++){
+   const e=r.items[i];
+   if(!e.drawn||e.collected||e===r.ride||!solidItem(e))continue;
+   const [lo,hi]=spanOf(e);
+   if(hi<bad.lo||lo>bad.hi)continue;                 // not part of the band that closed
+   if(cut<0||e.z<r.items[cut].z)cut=i;               // the one furthest back goes first
+  }
+  if(cut<0)return;
+  r.items.splice(cut,1);
+ }
 }
 // Power-ups roll their own dice (Math.random) instead of the wave rng, so the obstacle/coin stream a
 // seeded run draws stays exactly what it was before power-ups existed.
@@ -350,4 +424,5 @@ export function tick(r:Race,dt:number,rng=Math.random){
  for(const p of r.sparks){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=65*dt;}
  r.items=r.items.filter(keepItem(r));
  if(r.ride&&!r.items.includes(r.ride))r.ride=null;
+ fairGuard(r);
 }

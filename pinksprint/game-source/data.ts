@@ -34,11 +34,11 @@ export const worlds = [
  { name:'החיפושית המופלאה', sub:'גגות פריז ומגדל אייפל', mark:'🐞', tag:'PARIS ROOFTOPS', sky:['#54436e','#eb9ea2','#f9d2c4'], ground:'#918299', path:'#72637b', rail:'#f4c0b4', light:'#fff0d9', accents:['#c93f65','#4f4469','#eb987e','#e7cad8'], items:['🐞','✨','🥐','🌙'], danger:'ארובת גג' },
 ] as const;
 export const selections = [
- {key:'top', label:'חולצה', items:['טי־שירט לבנה','גופייה שחורה','חולצה שחורה ארוכה']},
- {key:'coat', label:'שכבה', items:['בלי מעיל','מעיל פרוותי',"טרנץ׳ בז׳",'מעיל עור חום']},
- {key:'pants', label:'מכנסיים', items:['ג׳ינס כחול רחב','ג׳ינס אפור רחב','טרנינג אפור רחב','טייץ']},
+ {key:'top', label:'חולצה', items:['טי־שירט לבנה','גופייה שחורה','חולצה שחורה ארוכה','חולצה חום מפוספסת ורוד','חולצה כחול-שמנת מפוספסת']},
+ {key:'coat', label:'שכבה', items:['בלי מעיל','מעיל פרוותי',"טרנץ׳ בז׳",'מעיל עור חום',"ג׳קט פרווה חום כהה","ג׳קט עור שחור"]},
+ {key:'pants', label:'מכנסיים', items:['ג׳ינס כחול רחב','ג׳ינס אפור רחב','טרנינג אפור רחב','טייץ','סווטשירט רחב ירוק-כחול','סווטשירט רחב אפור בהיר','ג׳ינס אינדיגו ישר','ג׳ינס כחול בהיר רחב']},
  {key:'socks', label:'גרביים', items:['בלי גרביים','גרבי נייק']},
- {key:'shoes', label:'נעליים', items:['כפכפים','נעליים בסגנון סמבה']},
+ {key:'shoes', label:'נעליים', items:['כפכפים','נעליים בסגנון סמבה','אדידס סמבה','אדידס קמפוס','UGG נעל בית טאן','אדידס ריצה שחור-לבן']},
 ] as const;
 export type Outfit = Record<typeof selections[number]['key'], number>;
 export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[] };
@@ -57,7 +57,7 @@ export function unlock(p:Profile,g:Girl):Profile {
  return {...p,garments:garmentsWith(p,owned),runner:g.id,coins:p.coins-g.price,owned};
 }
 
-export const garmentPrices:Record<keyof Outfit,readonly number[]>={top:[0,90,130],coat:[0,280,360,450],pants:[0,115,100,140],socks:[0,35],shoes:[0,125]};
+export const garmentPrices:Record<keyof Outfit,readonly number[]>={top:[0,90,130,300,340],coat:[0,280,360,450,960,1040],pants:[0,115,100,140,320,340,380,420],socks:[0,35],shoes:[0,125,400,440,480,380]};
 const piece=(kind:keyof Outfit,index:number)=>`${kind}:${index}`;
 // A pre-shop save keeps the clothes that players already had equipped.
 export function fittingOwned(p:Profile){return p.garments??[...new Set((p.owned||[]).flatMap(id=>selections.map(({key})=>piece(key,looksOf(p,id)[key]))))];}

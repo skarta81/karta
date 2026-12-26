@@ -33,5 +33,15 @@ PS_ADMIN_CODE=… node build.mjs
 ## מבנה
 - `engine.ts` — פיזיקה: קפיצה, כיפוף, התנגשות, גגות
 - `runner3d.ts`, `wardrobe3d.ts` — תלת-ממד
+- `quality.ts` — דרגות האיכות של הבמה התלת-ממדית (ראו למטה)
 - `art.ts`, `copArt.ts`, `CopCut.tsx` — ציור 2D ותקריבי השוטרת
 - `App.tsx`, `data.ts`, `Admin.tsx`, `style.css`, `debug.ts`
+
+## דרגות איכות (שדרוג הגרפיקה)
+`quality.ts` קובע כמה הבמה התלת-ממדית מורשית לבזבז במכשיר: תקרת DPR (`renderScale` 2 / 1.5 / 1.0),
+תקרת פיקסלים לקנבס, צל־מפה על השמש (1024²/512²/כבוי), `MeshPhysicalMaterial` עם clearcoat למשטחי הגיבור,
+הילות additive, וטבעת bloom אופציונלית (כבויה כברירת מחדל — היא הדבר היחיד שעולה זמן GPU אמיתי).
+ברירת המחדל נגזרת ממחלקת המכשיר (`deviceMemory`/מספר ליבות בטלפון) ואפשר לעקוף אותה בלי לבנות מחדש:
+`?q=low|mid|high`, `localStorage['pink-sprint.quality.v1']`, או `window.__psQuality` (תפר בדיקה).
+ל-bloom יש מתג משלו: `?bloom=1`, `localStorage['pink-sprint.quality.v1.bloom']=1`, `window.__psBloom`.
+הדרגה הפעילה נכתב ל-`data-quality` על קנבס ה-3D.

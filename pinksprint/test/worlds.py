@@ -26,6 +26,7 @@ with sync_playwright() as p:
     def open_page(profile, no_gl=False):
         ctx = b.new_context(viewport={"width": 430, "height": 900}, device_scale_factor=1, locale="he-IL")
         pg = ctx.new_page()
+        pg.add_init_script("window.__psScoresCfg={pantry:\'\'};")   # keep this test off the shared board
         pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         pg.on("console", lambda m: errors.append(f"console.error: {m.text[:200]}") if m.type == "error" and "favicon" not in m.text else None)
         pg.add_init_script("localStorage.setItem('ps_ok','1');localStorage.setItem('pink-sprint.intro.v1','true');window.__psDebugOn=true;")

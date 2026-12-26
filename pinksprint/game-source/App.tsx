@@ -343,7 +343,7 @@ export function App(){
       <div className="ps-playfield">
       <canvas ref={setGameGL} className="ps-scene3d ps-scene-game" width={448} height={936} aria-hidden="true"/>
       <canvas ref={gameCanvas} width={448} height={936} className="ps-game-art" aria-label="מסלול ריצה עם שלושה נתיבים" onPointerDown={e=>{if(mode!=='running')return;pointer.current={x:e.clientX,y:e.clientY,id:e.pointerId};e.currentTarget.setPointerCapture?.(e.pointerId);}} onPointerUp={onSwipeEnd} onPointerCancel={()=>{pointer.current=null;}}/>
-      {mode==='running'&&hud.chiliT>0&&<div className="ps-chili-flash" aria-hidden="true" style={{opacity:.22+.55*Math.abs(Math.sin(hud.chiliT*9))}}/>}
+      {mode==='running'&&hud.chiliT>0&&<div className="ps-chili-flash" aria-hidden="true" style={{opacity:.35+.55*Math.abs(Math.sin(hud.chiliT*9))}}/>}
       {mode==='running'&&hud.magnetT>0&&<div className="ps-magnet-glow" aria-hidden="true" style={{opacity:.35+.45*Math.abs(Math.sin(hud.magnetT*5.5))}}/>}
       {mode==='running'&&hud.nearFlash>0&&<div className="ps-nearflash" role="status" data-near={hud.nearMiss} style={{opacity:Math.min(1,hud.nearFlash*2.2),transform:`scale(${(1+.12*Math.min(1,(NEAR_FLASH-hud.nearFlash)*6)).toFixed(3)})`}}><span aria-hidden="true">😮</span> אופס! כמעט נתפסת!</div>}
       {cut&&mode==='running'&&<CopCut kind={cut} photo={copPhoto}/>}

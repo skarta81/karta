@@ -463,7 +463,7 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
   for(let k=0;k<8;k++){const ang=k/8*Math.PI*2;bulb(g,m,Math.cos(ang)*1.40,.10+Math.sin(k*1.7)*.14,k%2?-.40:.40,.062,.062,.062);}
   g.userData.glow=bulb(g,new T.MeshBasicMaterial({color:glowColor,transparent:true,opacity:.16,depthWrite:false,fog:false}),0,1.15,0,.92,1.12,.92);
   g.visible=false;return g;};
- const aura=auraOf(0x7ff2ff,0x8fe8ff),burn=auraOf(0xff5a2e,0xff3b1e);
+ const aura=auraOf(0x7ff2ff,0x8fe8ff),burn=auraOf(0xff3a16,0xff1408);
  const gateSign=texture(256,96,c=>{c.fillStyle='#3a1b4d';c.beginPath();c.roundRect(0,0,256,96,18);c.fill();c.fillStyle='#ffd75e';c.beginPath();c.roundRect(7,7,242,82,13);c.fill();
   c.fillStyle='#3a1b4d';c.beginPath();c.moveTo(34,24);c.lineTo(62,24);c.lineTo(62,46);c.lineTo(82,46);c.lineTo(48,74);c.lineTo(14,46);c.lineTo(34,46);c.closePath();c.fill();
   c.font='800 46px Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('להתכופף',168,52,170);});
@@ -518,7 +518,7 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
  const auraOn=!preview&&r.magnetT>0, burnOn=!preview&&r.chiliT>0;
  aura.visible=auraOn;burn.visible=burnOn;
  if(auraOn){aura.position.set(x,r.roof/48+.06,runner.root.position.z);aura.rotation.y=t*2.6;aura.scale.setScalar(1+.07*Math.sin(t*6.2));if(aura.userData.glow)aura.userData.glow.material.opacity=.10+.10*Math.abs(Math.sin(t*3.4));}
- if(burnOn){burn.position.set(x,r.roof/48+.06,runner.root.position.z);burn.rotation.y=t*7.6;burn.scale.setScalar(1+.11*Math.sin(t*13));if(burn.userData.glow)burn.userData.glow.material.opacity=.12+.22*Math.abs(Math.sin(t*9.5));}
+ if(burnOn){burn.position.set(x,r.roof/48+.06,runner.root.position.z);burn.rotation.y=t*7.6;burn.scale.setScalar(1+.13*Math.sin(t*13));if(burn.userData.glow)burn.userData.glow.material.opacity=.22+.34*Math.abs(Math.sin(t*9.5));}
  if(DEBUG){const box=new T.Box3().setFromObject(runner.root);out.dataset.runnerTop=box.max.y.toFixed(2);out.dataset.runnerHeight=(box.max.y-box.min.y).toFixed(2);}
  if(chaser){
   // She follows the runner: the same lane, slightly to the side, a short gap behind her, cutting across lanes with a little lag.

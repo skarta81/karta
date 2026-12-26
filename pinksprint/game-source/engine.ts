@@ -32,10 +32,11 @@ export const MAX_DT=.075;
  *  ROOF_LAND is how high a jump has to be over the vehicle to count as landing on the roof: making it
  *  a little below ROOF_HEIGHT keeps the hop onto the roof winnable instead of frame-perfect. */
 export const ROOF_HEIGHT=86,ROOF_NOSE=.06,ROOF_TAIL=.32,DROP_SPEED=560,ROOF_LAND=ROOF_HEIGHT*.72;
-/** A bar gate is cleared from above only when the runner is well above the track already — a hop off
- *  a vehicle roof (ROOF_HEIGHT plus a real jump). A jump started on the ground tops out at
- *  JUMP_HEIGHT, below this, so it still lifts her into the bar instead of over it. */
-export const BAR_CLEAR=ROOF_HEIGHT+CLEAR_HEIGHT;
+/** A bar gate can be passed low or high. Low: a crouch slips under it (BAR_DUCK). High: a jump from
+ *  the ground tops out at JUMP_HEIGHT, so BAR_CLEAR sits at 70% of the arc — the top third of a
+ *  grounded jump clears the gate with 30 px to spare (about a 0.35 s window at any speed, D37), and a
+ *  hop off a vehicle roof clears it by ROOF_HEIGHT more. Anything lower and she still hits the gate. */
+export const BAR_CLEAR=JUMP_HEIGHT*.7;
 /** A coin can only be picked up while it is still level with the runner (z inside her slab). A coin
  *  that has already gone past her is behind her: swerving into its lane must not vacuum it up. */
 export const COIN_REACH=RUNNER_Z+RUNNER_DEPTH;
@@ -52,8 +53,14 @@ export const carsOf=(o:Item)=>o.cars??CARS_TRAIN;
 export const roofTailOf=(o:Item)=>carsOf(o)===CARS_BUS?ROOF_TAIL_BUS:carsOf(o)===CARS_LONG?ROOF_TAIL_LONG:ROOF_TAIL;
 /** Coins rung along a vehicle's walkable roof (`item.roof`): one row per vehicle, as many as fit on
  *  that roof (a bus has room for one or two, the long five-car train for the full ROOF_COIN_MAX).
- *  They are only collectable from up there — the prize for jumping onto the roof and staying on it. */
+ *  They are collectable from up there — the prize for jumping onto the roof and staying on it — and
+ *  the magnet drags them in from the track as well (see the magnet pull in tick). */
 export const ROOF_COIN_MAX=6;
+/** Only a share of the vehicles a wave draws carries a roof row (D37) — the rest have a bare roof, so
+ *  a row of roof coins is a nice find instead of something every single vehicle has. Rolled with
+ *  Math.random (like ROOF_GOLDEN_SHARE), never the wave rng, so the seeded obstacle stream and the
+ *  coin rows on the ground stay exactly what they were. */
+export const ROOF_COIN_SHARE=.35;
 /** When a wave has a golden coin at all, this is the share of them that ride a vehicle roof instead
  *  of the ground line. The chance that a wave carries a golden coin stays exactly GOLDEN_CHANCE:
  *  the roofs move the golden up, they do not add more of them. */
@@ -187,7 +194,7 @@ function wave(r:Race, rng:()=>number){
  // ends, so a jump off the first roof across the lanes lands on the second.
  const pair=isTrain&&cars===CARS_TRAIN&&n>=3&&other!==undefined&&rng()<plan.pair;
  if(pair)add(other,-.19-VEHICLE_GAP,'train',{cars:CARS_TRAIN});
- // A low bar gate hangs over the coin line: the only way through is to duck, jumping lifts you into it.
+ // A low bar gate hangs over the coin line: duck under it, or jump over it (D37).
  const bar=n>=2&&rng()<plan.bar;
  if(bar)add(safe,.135,'bar');
  const coins:Item[]=[];
@@ -199,13 +206,15 @@ function wave(r:Race, rng:()=>number){
  if(!pair&&n>=4&&n%3===0)add(other??0,.04,'block');
  if(!isTrain&&n%4===3)for(let k=0;k<3;k++)add(block,.01-k*.085,'coin');
  fairWave(r,from);
- // A run of coins along the roof of each vehicle that survived the fairness repair: the bus, the
- // train and the long train each get as many as fit on the walkable roof. They are drawn AFTER the
- // repair so they sit on the roof that is really there, and they roll Math.random (like the
- // power-ups) so the seeded wave stream — and with it the obstacle mix — stays exactly what it was.
+ // A run of coins along the roof of each vehicle that survived the fairness repair — but only for a
+ // share of them (ROOF_COIN_SHARE): the bus, the train and the long train each get as many as fit on
+ // the walkable roof when they are drawn as one of the lucky ones. They are drawn AFTER the repair
+ // so they sit on the roof that is really there, and they roll Math.random (like the power-ups) so
+ // the seeded wave stream — and with it the obstacle mix — stays exactly what it was.
  let roofGold=false;
  for(let i=from;i<r.items.length;i++){
   const e=r.items[i];if(e.type!=='train')continue;
+  if(Math.random()>=ROOF_COIN_SHARE)continue;
   const room=Math.max(0,roofTailOf(e)-.03),fare=Math.max(1,Math.min(ROOF_COIN_MAX,Math.ceil(room/COIN_ROW)));
   const step=fare>1?(room-.02)/(fare-1):0;
   for(let k=0;k<fare;k++)add(e.lane,e.z+ROOF_NOSE-.05-k*step,'coin',{roof:true});
@@ -416,9 +425,9 @@ export function tick(r:Race,dt:number,rng=Math.random){
   e.z+=v*dt*paceOf(e);
   // The magnet drags in the coins she is passing: the lane slides toward hers and the depth closes
   // fast until the coin is level with her, where the coin branch below picks it up. Coins still ahead
-  // further down the track are left alone (they are collected normally when she gets there). Coins
-  // lying on a vehicle roof stay on it: the magnet only reaches the track.
-  if(magnet&&e.type==='coin'&&!e.roof&&!e.collected&&e.z>=RUNNER_Z-MAGNET_AHEAD&&e.z<=COIN_REACH){
+  // further down the track are left alone (they are collected normally when she gets there). A coin
+  // lying on a vehicle roof is pulled off it too (D37): the magnet sweeps the roofs as well.
+  if(magnet&&e.type==='coin'&&!e.collected&&e.z>=RUNNER_Z-MAGNET_AHEAD&&e.z<=COIN_REACH){
    e.lane+=(r.visualLane-e.lane)*Math.min(1,dt*7);
    if(e.z<RUNNER_Z)e.z=Math.min(COIN_REACH-.002,e.z+MAGNET_PULL*dt);
   }
@@ -449,8 +458,8 @@ export function tick(r:Race,dt:number,rng=Math.random){
    continue;
   }
   if(e.type==='bar'){
-   // A low bar gate: a crouch gets you under it, and a jump from the ground lifts you right into it.
-   // Coming down from high above the track (a hop off a vehicle roof) clears the bar over the top.
+   // A low bar gate: a crouch gets you under it, and a jump from the ground (or a hop off a vehicle
+   // roof) clears it over the top (D37) — either way the gate is marked cleared and stays cleared.
    if(!e.cleared&&touchesRunner(e.z,BAR_DEPTH)){
     if(gap<=half+BAR_HALF){
      if(duck>=BAR_DUCK||alt>=BAR_CLEAR){
@@ -475,9 +484,10 @@ export function tick(r:Race,dt:number,rng=Math.random){
   }
   // A coin is only in reach while it is still level with the runner; once it has gone past her
   // (z beyond COIN_REACH) it is behind and must not be collected. A coin on a vehicle's roof
-  // (`e.roof`) can only be taken while she is up on a roof herself: it is the reward for riding on top.
+  // (`e.roof`) can only be taken while she is up on a roof herself: it is the reward for riding on
+  // top — unless the magnet is running, which pulls the roof coins off as well (D37).
   if(e.collected||e.z<RUNNER_Z||e.z>COIN_REACH)continue;
-  if(e.roof&&r.roof<=0)continue;
+  if(e.roof&&r.roof<=0&&!magnet)continue;
   if(gap>half+COIN_HALF)continue;
   e.collected=true;const value=e.special?SPECIAL_VALUE:COIN_VALUE;r.coins+=value;r.coinFlash=.23;r.pickups.push({lane:e.lane,z:e.z,value,special:!!e.special});
  }

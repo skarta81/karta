@@ -913,7 +913,7 @@ out.dataset.trainRoof=JSON.stringify(roof);
  out.dataset.quality=quality().tier;
  return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,shadowTex:shadowMap.uuid,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,contact,powers,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0,env,sun,lines,fov:54,prevRoof:0,prevBumps:0,prevAir:0,prevFall:0,shake:0,squash:0,dip:0,walkers,npcKey:"",twinkle};
 }
-function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);for(const wk of s.walkers||[])disposeRaceHuman(wk.h);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();s.renderer.dispose();
+function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);for(const wk of s.walkers||[])disposeRaceHuman(wk.h);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();
  // The shared shadow material cache is keyed by the stage's shadow texture: once the stage is gone its
  // entries can never be used again, so they are dropped too (each world switch used to leave two).
  if(s.shadowTex)for(const k of [...shadowMats.keys()])if(k.indexOf(s.shadowTex)===0){try{shadowMats.get(k).dispose();}catch{/* already disposed with the scene */}shadowMats.delete(k);}
@@ -924,6 +924,10 @@ function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeR
  if(s.bloom?.dispose)try{s.bloom.dispose();}catch{/* gone with the context */}
  s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat())m.roughnessMap?.dispose?.();});
  if(s.lines?.geometry&&s.lines.geometry!==gbox)try{s.lines.geometry.dispose();}catch{/* shared */ }
+ // The renderer goes last: renderer.dispose() tears down the WebGL context, and a texture or render
+ // target released after it has nothing left to free (three.js talks to a dead context) — so every
+ // GPU resource above is disposed while the context is still alive.
+ s.renderer.dispose();
 }
 /** Where a track position (lane,z) sits on screen, 0..1 in the 3D canvas. Used so a collected coin
  *  flies out of the exact spot on the track where it was picked up. */

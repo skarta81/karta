@@ -52,8 +52,14 @@ const fitCanvas=(el:HTMLCanvasElement|null)=>{
  if(cssW<2||cssH<2)return;
  const q=quality(),dpr=window.devicePixelRatio||1;
  const [w,h]=bufferSize(cssW,cssH,dpr,q);
- if(el.width!==w)el.width=w;
- if(el.height!==h)el.height=h;
+ // Resizing a canvas clears its backing store, and both the still preview and the paused frame
+ // are cached by a dataset key ("nothing changed, do not redraw"). Drop those keys when the size
+ // really changes (a window resize, a screen rotation) so the next frame paints them again —
+ // otherwise the canvas stays blank until the world or the photos change.
+ let resized=false;
+ if(el.width!==w){el.width=w;resized=true;}
+ if(el.height!==h){el.height=h;resized=true;}
+ if(resized){delete el.dataset.homeWorld;delete el.dataset.staticFrame;}
  if(DEBUG){const note=`${w}x${h}/${cssW}x${cssH}@${q.tier}`;if(el.dataset.buffer!==note)el.dataset.buffer=note;}
 };
 

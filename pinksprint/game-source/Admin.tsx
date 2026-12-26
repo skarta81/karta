@@ -1,6 +1,8 @@
 import {ADMIN_PHOTO} from './adminPhoto';
 import React,{useEffect,useRef,useState} from 'react';
 import {girls,hairTraits,getGirl,garmentsWith,type GirlId,type Profile} from './data';
+import {mergeRecords,removeRecord,editRecord,setRecord,dateKey,dateLabel,NAME_MAX,type ScoreRecord} from './records';
+import {scoresConfig,fetchRemoteScores,editRemoteScores} from './scores';
 
 /** The admin code is not in this repo and not in the source. build.mjs inlines a stretched digest of
  *  the code it was given at build time (PS_ADMIN_CODE, or a gitignored game-source/adminCode.local);
@@ -54,12 +56,131 @@ export function AdminCode({onOk,onCancel}:{onOk:()=>void;onCancel:()=>void}){
  </div>;
 }
 
+/** The leaderboard editor inside the admin panel. A player's run can only add its own row; here the
+ *  admin can repair the shared table by hand — delete a row, fix a name, fix a distance, or add one.
+ *  Every change goes through the same scores.ts Contents API write as a save (sha + retry), and the
+ *  device's copy is updated with the result so a deleted row cannot come back on the next load. */
+export function AdminRecords({records,onRecords}:{records:ScoreRecord[];onRecords:(list:ScoreRecord[])=>void}){
+ const cfg=scoresConfig(),shared=!!(cfg.repo&&cfg.token);
+ const [busy,setBusy]=useState(false),[note,setNote]=useState('');
+ const [edit,setEdit]=useState<{name:string;date:string;nameV:string;distV:string}|null>(null);
+ const [del,setDel]=useState<{name:string;date:string;distance:number}|null>(null);
+ const [addName,setAddName]=useState(''),[addDist,setAddDist]=useState(''),[addDate,setAddDate]=useState(dateKey());
+ const rows=records;
+ // One write path for all four actions: the mutation is applied to the freshest shared board, the
+ // PUT replaces scores.json, and the device's list becomes the same list.
+ const apply=async(mutate:(list:ScoreRecord[])=>ScoreRecord[],done:string)=>{
+  if(busy)return false;
+  setBusy(true);setNote('');
+  if(!shared){
+   onRecords(mutate(rows));
+   setBusy(false);setNote(`${done} — במכשיר הזה בלבד (אין גישה לטבלה המשותפת).`);
+   return true;
+  }
+  const res=await editRemoteScores(mutate,rows,cfg).catch(()=>null);
+  setBusy(false);
+  if(res&&res.ok){onRecords(res.records);setNote(`${done} — הטבלה המשותפת והמכשיר מעודכנים.`);return true;}
+  setNote('העדכון לא נשמר: הטבלה המשותפת לא זמינה כרגע. נסי שוב.');
+  return false;
+ };
+ const saveEdit=async()=>{
+  if(!edit)return;
+  const name=edit.nameV.replace(/\s+/g,' ').trim().slice(0,NAME_MAX),distance=Math.floor(Number(edit.distV));
+  if(!name){setNote('צריך שם כדי לשמור את השורה.');return;}
+  if(!Number.isFinite(distance)||distance<0){setNote('המרחק חייב להיות מספר חיובי במטרים.');return;}
+  if(await apply(l=>editRecord(l,edit.name,edit.date,{name,distance}),`השורה עודכנה ל־${name}, ${distance} מ׳`))setEdit(null);
+ };
+ const doDelete=async()=>{
+  if(!del)return;
+  if(await apply(l=>removeRecord(l,del.name,del.date),`השורה של ${del.name} (${del.distance} מ׳) נמחקה`))setDel(null);
+ };
+ const doAdd=async()=>{
+  const name=addName.replace(/\s+/g,' ').trim().slice(0,NAME_MAX),distance=Math.floor(Number(addDist)),date=addDate||dateKey();
+  if(!name){setNote('צריך שם כדי להוסיף שיא.');return;}
+  if(!Number.isFinite(distance)||distance<0){setNote('המרחק חייב להיות מספר חיובי במטרים.');return;}
+  if(await apply(l=>setRecord(l,name,distance,date),`השיא של ${name} (${distance} מ׳) נוסף`)){setAddName('');setAddDist('');}
+ };
+ const refresh=async()=>{
+  if(busy)return;setBusy(true);setNote('');
+  const res=await fetchRemoteScores(cfg).catch(()=>null);
+  setBusy(false);
+  if(res&&res.ok){onRecords(mergeRecords(records,res.records));setNote('הטבלה נטענה מחדש מהטבלה המשותפת.');return;}
+  setNote('לא הצלחתי לקרוא את הטבלה המשותפת כרגע.');
+ };
+ return <section className="ps-admin-sec ps-admin-recs-sec" aria-label="עריכת שיאים" data-panel="records">
+  <h3>שיאים בטבלה</h3>
+  <p className="ps-admin-note">{shared
+   ? 'כאן עורכים את הטבלה המשותפת עצמה: מחיקה, שם, מרחק או שיא ידני. כל שינוי נכתב ישר לקובץ השיאים בגיטהאב.'
+   : 'אין גישה לטבלה המשותפת בגרסה הזאת — שינויים יישמרו במכשיר הזה בלבד.'}</p>
+  <div className="ps-admin-row">
+   <button type="button" className="ps-secondary" data-val="rec-refresh" disabled={busy||!cfg.repo} onClick={()=>void refresh()}>רענון מהטבלה</button>
+   <span className="ps-admin-note" data-val="rec-count">{rows.length} שורות</span>
+  </div>
+  <div className="ps-admin-recs" data-recs-open="1">
+   {rows.length?rows.map(r=>{
+    const key=r.name+'|'+r.date,editing=edit&&edit.name===r.name&&edit.date===r.date;
+    const cut=del&&del.name===r.name&&del.date===r.date;
+    return <div className="ps-admin-rec" key={key} data-name={r.name} data-distance={r.distance} data-date={r.date}>
+     {editing
+      ?<div className="ps-admin-rec-edit">
+        <div className="ps-admin-row">
+         <input className="ps-admin-rec-in" data-val="rec-edit-name" aria-label="שם חדש" type="text" maxLength={NAME_MAX} placeholder="שם"
+           value={edit.nameV} onChange={e=>setEdit(x=>x&&{...x,nameV:e.target.value})} disabled={busy}/>
+         <input className="ps-admin-rec-in ps-admin-rec-num" data-val="rec-edit-dist" aria-label="מרחק חדש במטרים" type="number" min={0} step={1} placeholder="מרחק"
+           value={edit.distV} onChange={e=>setEdit(x=>x&&{...x,distV:e.target.value.replace(/[^\d]/g,'')})} disabled={busy}/>
+        </div>
+        <div className="ps-admin-row">
+         <button type="button" className="ps-primary" data-val="rec-edit-save" disabled={busy} onClick={()=>void saveEdit()}>שמירת השורה</button>
+         <button type="button" className="ps-secondary" data-val="rec-edit-cancel" disabled={busy} onClick={()=>{setEdit(null);setNote('');}}>ביטול</button>
+        </div>
+       </div>
+      :cut
+       ?<div className="ps-admin-rec-cut">
+         <span className="ps-admin-rec-what">למחוק את {r.name} ({r.distance.toLocaleString('he-IL')} מ׳, {dateLabel(r.date)})?</span>
+         <div className="ps-admin-row">
+          <button type="button" className="ps-primary" data-val="rec-del-confirm" disabled={busy} onClick={()=>void doDelete()}>מחיקה</button>
+          <button type="button" className="ps-secondary" data-val="rec-del-cancel" disabled={busy} onClick={()=>{setDel(null);setNote('');}}>ביטול</button>
+         </div>
+        </div>
+       :<>
+         <span className="ps-admin-rec-what">
+          <b>{r.name}</b>
+          <small data-val="rec-dist">{r.distance.toLocaleString('he-IL')} מ׳</small>
+          <small className="ps-admin-rec-date" data-val="rec-date">{dateLabel(r.date)}</small>
+         </span>
+         <div className="ps-admin-row">
+          <button type="button" className="ps-secondary" data-act="edit" disabled={busy} onClick={()=>{setDel(null);setNote('');setEdit({name:r.name,date:r.date,nameV:r.name,distV:String(r.distance)});}}>עריכה</button>
+          <button type="button" className="ps-secondary ps-admin-rec-del" data-act="del" disabled={busy} onClick={()=>{setEdit(null);setNote('');setDel({name:r.name,date:r.date,distance:r.distance});}}>מחיקה</button>
+         </div>
+        </>}
+    </div>;
+   }):<p className="ps-admin-note" data-val="rec-empty">אין שיאים בטבלה.</p>}
+  </div>
+  <div className="ps-admin-rec-add" data-val="rec-add-form">
+   <h4>הוספת שיא ידנית</h4>
+   <div className="ps-admin-row">
+    <input className="ps-admin-rec-in" data-val="rec-add-name" aria-label="שם" type="text" maxLength={NAME_MAX} placeholder="שם"
+      value={addName} onChange={e=>setAddName(e.target.value)} disabled={busy}/>
+    <input className="ps-admin-rec-in ps-admin-rec-num" data-val="rec-add-dist" aria-label="מרחק במטרים" type="number" min={0} step={1} placeholder="מרחק"
+      value={addDist} onChange={e=>setAddDist(e.target.value.replace(/[^\d]/g,''))} disabled={busy}/>
+   </div>
+   <div className="ps-admin-row">
+    <input className="ps-admin-rec-in" data-val="rec-add-date" aria-label="תאריך" type="date" value={addDate}
+      onChange={e=>setAddDate(e.target.value)} disabled={busy}/>
+    <button type="button" className="ps-primary" data-val="rec-add" disabled={busy} onClick={()=>void doAdd()}>הוספת שיא</button>
+   </div>
+  </div>
+  <p className="ps-admin-note" data-val="admin-rec-note" role="status">{note}</p>
+ </section>;
+}
+
 /** The hidden admin panel: every character with its lock state, price and hair trait, a coin editor
  *  that writes straight to the saved profile, an unlock-all button, and — only here — the owner's
  *  private reference photo, loaded when the panel opens and never as part of the normal game. */
-export function Admin({profile,write,onClose}:{profile:Profile;write:(next:Profile|((p:Profile)=>Profile))=>void;onClose:()=>void}){
+export function Admin({profile,write,records,onRecords,onAdminChange,onClose}:{profile:Profile;write:(next:Profile|((p:Profile)=>Profile))=>void;records:ScoreRecord[];onRecords:(list:ScoreRecord[])=>void;onAdminChange?:(on:boolean)=>void;onClose:()=>void}){
  const [coins,setCoins]=useState(String(profile.coins));
  const [said,setSaid]=useState('');
+ const [pane,setPane]=useState<'panel'|'records'>('panel');
  const [photo,setPhoto]=useState<string|null>(null),[photoErr,setPhotoErr]=useState('');
  const [preview,setPreview]=useState<GirlId>(profile.runner);
  const [admin,setAdminState]=useState(adminOn());
@@ -87,6 +208,11 @@ export function Admin({profile,write,onClose}:{profile:Profile;write:(next:Profi
     <div><h2>פאנל ניהול</h2><p>נגיעה בכפתור הסגירה חוזרת למשחק</p></div>
     <button type="button" className="ps-admin-x" aria-label="סגירה" onClick={onClose}>✕</button>
    </header>
+   <nav className="ps-admin-tabs" aria-label="לשוניות הניהול">
+    <button type="button" data-pane="panel" aria-pressed={pane==='panel'} onClick={()=>{setPane('panel');setSaid('');}}>ניהול</button>
+    <button type="button" data-pane="records" aria-pressed={pane==='records'} onClick={()=>{setPane('records');setSaid('');}}>♛ שיאים</button>
+   </nav>
+   {pane==='panel'&&<>
    <section className="ps-admin-sec" aria-label="בנק מטבעות">
     <h3>בנק מטבעות</h3>
     <div className="ps-admin-row">
@@ -135,11 +261,13 @@ export function Admin({profile,write,onClose}:{profile:Profile;write:(next:Profi
     <p className="ps-admin-note">במצב ניהול השוטרת בתקריב הפתיחה ובסיום הריצה מוצגת עם התמונה האמיתית במקום הציור.</p>
     <div className="ps-admin-row">
      {admin
-      ?<button type="button" className="ps-secondary" data-val="admin-off" onClick={()=>{setAdmin(false);setAdminState(false);setSaid('מצב ניהול כבוי');}}>כיבוי מצב ניהול</button>
-      :<button type="button" className="ps-primary" data-val="admin-on" onClick={()=>{setAdmin(true);setAdminState(true);setSaid('מצב ניהול פעיל');}}>הפעלת מצב ניהול</button>}
+      ?<button type="button" className="ps-secondary" data-val="admin-off" onClick={()=>{setAdmin(false);setAdminState(false);onAdminChange?.(false);setSaid('מצב ניהול כבוי');}}>כיבוי מצב ניהול</button>
+      :<button type="button" className="ps-primary" data-val="admin-on" onClick={()=>{setAdmin(true);setAdminState(true);onAdminChange?.(true);setSaid('מצב ניהול פעיל');}}>הפעלת מצב ניהול</button>}
     </div>
     <p className="ps-admin-note">מצב ניהול עכשיו: <b data-val="admin-mode">{admin?'פעיל':'כבוי'}</b></p>
    </section>
+   </>}
+   {pane==='records'&&<AdminRecords records={records} onRecords={onRecords}/>}
    {said?<p className="ps-admin-said" role="status">{said}</p>:null}
   </div>
  </div>;

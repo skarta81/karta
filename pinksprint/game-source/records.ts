@@ -60,6 +60,41 @@ export function addRecord(list:ScoreRecord[],name:string,distance:number,date=da
 /** Union of two boards (this device and the shared one): duplicates are folded, best kept. */
 export function mergeRecords(a:any,b:any):ScoreRecord[]{return normalizeRecords([...normalizeRecords(a),...normalizeRecords(b)]);}
 
+// ---- admin edits (the panel may repair the board by hand; a player run never touches these) ----
+/** Which row an admin action targets: the player's name (case-insensitive) on a day — the same key
+ *  the boards fold by, so deleting a name on a day means the one row that table shows. */
+export const rowKey=(name:any,date:any)=>`${cleanName(name).toLowerCase()}|${typeof date==='string'?date:''}`;
+const sameRow=(r:ScoreRecord,name:any,date:any)=>keyOf(r)===rowKey(name,date);
+
+/** Delete one entry (name + day) from a board. Returns a repaired list. */
+export function removeRecord(list:any,name:any,date:any):ScoreRecord[]{
+ return normalizeRecords(list).filter(r=>!sameRow(r,name,date));
+}
+/** Edit one entry: a new name, a new distance, or both; the day and every other row stay as they were.
+ *  An edited name that lands on a row that already exists folds into it (best run kept), like a save. */
+export function editRecord(list:any,name:any,date:any,patch:{name?:any;distance?:any}):ScoreRecord[]{
+ const rows=normalizeRecords(list);
+ const next:ScoreRecord[]=[];
+ for(const r of rows){
+  if(!sameRow(r,name,date)){next.push(r);continue;}
+  const rec=normalizeRecord({
+   name:patch.name===undefined?r.name:patch.name,
+   distance:patch.distance===undefined?r.distance:patch.distance,
+   date:r.date,ts:r.ts,
+  });
+  // An edit that would leave no usable name or a negative distance is refused: the row stays as it was.
+  next.push(rec||r);
+ }
+ return normalizeRecords(next);
+}
+/** Add a record by hand (or overwrite the same name+day): the admin states the exact distance, so a
+ *  smaller number replaces a larger one instead of being folded away like a player's shorter run. */
+export function setRecord(list:any,name:any,distance:any,date:any,ts=Date.now()):ScoreRecord[]{
+ const rec=normalizeRecord({name,distance,date,ts});
+ const rest=normalizeRecords(list).filter(r=>!rec||!sameRow(r,name,date));
+ return rec?normalizeRecords([...rest,rec]):normalizeRecords(list);
+}
+
 /** Best run per name, filtered and sorted longest first. */
 function bestByName(list:ScoreRecord[],keep:(r:ScoreRecord)=>boolean,limit:number):BoardRow[]{
  const by=new Map<string,ScoreRecord>();

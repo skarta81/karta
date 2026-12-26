@@ -57,6 +57,33 @@ export async function fetchRemoteScores(c:ScoresConfig=scoresConfig(),f?:FetchLi
  }catch{return {ok:false,records:[],reason:'network'};}
 }
 
+/** Admin write: change the shared board itself instead of merging a run into it. The mutation runs on
+ *  the freshest copy of scores.json — the device's own records are folded in first so nothing saved
+ *  offline is lost — and the result REPLACES the file through the same Contents API PUT (sha + the
+ *  same 409/422 retry as a save). A player never reaches this path: only the admin panel calls it. */
+export async function editRemoteScores(mutate:(list:ScoreRecord[])=>ScoreRecord[],local:ScoreRecord[]=[],c:ScoresConfig=scoresConfig(),f?:FetchLike):Promise<ScoresResult>{
+ const doFetch=fetcher(f);
+ if(!c.repo||!c.token||!doFetch)return {ok:false,records:[],reason:'unconfigured'};
+ const headers={Authorization:`Bearer ${c.token}`,Accept:'application/vnd.github+json'};
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   let sha:string|undefined,remote:ScoreRecord[]=[];
+   const g=await doFetch(apiUrl(c)+`?ref=${encodeURIComponent(c.branch)}&_=${Date.now()}`,{headers,cache:'no-store'});
+   if(g.ok){const j=await g.json();sha=j&&j.sha;if(j&&typeof j.content==='string')remote=unpackScores(b64ToUtf8(j.content));}
+   else if(g.status!==404)return {ok:false,records:[],reason:'http-'+g.status};
+   const base=mergeRecords(remote,local);
+   const next=normalizeRecords(mutate(base));
+   const body:any={message:`scores: admin edit, ${next.length} records`,content:utf8ToB64(packScores(next)),branch:c.branch};
+   if(sha)body.sha=sha;
+   const p=await doFetch(apiUrl(c),{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+   if(p.ok)return {ok:true,records:next};
+   if(p.status===409||p.status===422){await new Promise(r=>setTimeout(r,300*(attempt+1)));continue;}
+   return {ok:false,records:[],reason:'http-'+p.status};
+  }catch{return {ok:false,records:[],reason:'network'};}
+ }
+ return {ok:false,records:[],reason:'conflict'};
+}
+
 /** Merge local records into the shared file (read latest sha, union, PUT). Retries a 409/422 once or twice. */
 export async function pushRemoteScores(local:ScoreRecord[],c:ScoresConfig=scoresConfig(),f?:FetchLike):Promise<ScoresResult & {merged?:ScoreRecord[]}>{
  const doFetch=fetcher(f);

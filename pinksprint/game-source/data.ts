@@ -1,22 +1,22 @@
-import {doron,mia,adi,noy,shaked,poster,skyKupa,skyIsland} from './privatePhotos';
+import {mia,adi,noy,shaked,poster,skyKupa,skyIsland} from './privatePhotos';
 import {copAvatar} from './copArt';
 export { poster, copAvatar };
+/** D28: דורון הוסרה מהמשחק (לבקשת שקד). מי שמתחילה את המשחק היא מיה, והמחירים החדשים הם של
+ *  ארבע הדמויות שנותרו. השמירות הישנות שמזכירות את דורון מומרות למיה ב-normalizeProfile. */
 export const girls = [
- { id:'doron', name:'דורון', price:0, photo:doron, tint:'#ff92d4' },
- { id:'mia', name:'מיה', price:500, photo:mia, tint:'#ffb486' },
- { id:'adi', name:'עדי', price:1500, photo:adi, tint:'#b8a6ff' },
- { id:'noy', name:'נוי', price:3000, photo:noy, tint:'#fc8ac3' },
- { id:'shaked', name:'שקד', price:7000, photo:shaked, tint:'#fbd473' },
+ { id:'mia', name:'מיה', price:3000, photo:mia, tint:'#ffb486' },
+ { id:'adi', name:'עדי', price:7000, photo:adi, tint:'#b8a6ff' },
+ { id:'noy', name:'נוי', price:11000, photo:noy, tint:'#fc8ac3' },
+ { id:'shaked', name:'שקד', price:20000, photo:shaked, tint:'#fbd473' },
 ] as const;
 export type Girl = typeof girls[number];
 /** Per-girl hair: the game is a runner, so the hair has to read from behind.
  *  len = how far the hair falls below the head centre, in model units (0.3 = shoulders, 0.6 = mid-back). */
 /** Per-runner animation traits: shaked runs with a limp (uneven stride, body dips on the bad leg). */
-export const runTraits:Record<'doron'|'mia'|'adi'|'noy'|'shaked',{limp:number}>={
- doron:{limp:0},mia:{limp:0},adi:{limp:0},noy:{limp:0},shaked:{limp:1},
+export const runTraits:Record<'mia'|'adi'|'noy'|'shaked',{limp:number}>={
+ mia:{limp:0},adi:{limp:0},noy:{limp:0},shaked:{limp:1},
 };
-export const hairTraits:Record<'doron'|'mia'|'adi'|'noy'|'shaked',{kind:'straight'|'wavy'|'curls';len:number;color:string;strand:string;label:string}>={
- doron:{kind:'straight',len:.36,color:'#3a2823',strand:'#6d4a36',label:'שיער חלק'},
+export const hairTraits:Record<'mia'|'adi'|'noy'|'shaked',{kind:'straight'|'wavy'|'curls';len:number;color:string;strand:string;label:string}>={
  mia:{kind:'wavy',len:.60,color:'#c9662a',strand:'#eda05c',label:'ג׳ינג׳י גלי ארוך'},
  adi:{kind:'straight',len:.62,color:'#3f2926',strand:'#6e4a37',label:'חלק ארוך'},
  noy:{kind:'curls',len:.56,color:'#4a2c1d',strand:'#7c5033',label:'תלתלים חומים ארוכים'},
@@ -28,8 +28,8 @@ export const hairTraits:Record<'doron'|'mia'|'adi'|'noy'|'shaked',{kind:'straigh
 export const skyPhotos:Record<number,string>={5:skyKupa,6:skyIsland};
 export type GirlId = Girl['id'];
 /** Price of each world in the background shop (world 0 is free). A world is bought once and then
- *  selected like a look; the purchase is stored in the profile (`worlds`). */
-export const worldPrices = [0, 400, 1200, 2600, 5000, 5000, 8000] as const;
+ *  selected like a look; the purchase is stored in the profile (`worlds`). D29: all world prices ×2. */
+export const worldPrices = [0, 800, 2400, 5200, 10000, 10000, 16000] as const;
 export const worlds = [
  { name:'ממתקים', sub:'שדרת סוכריות ענק', mark:'🍭', tag:'CANDY CLUB', sky:['#ff77c7','#ffa5e1','#ffe6f3'], ground:'#d349a1', path:'#8b3f82', rail:'#fba6dc', light:'#fff0fa', accents:['#ff3b9b','#fbc050','#75f5d3','#a282ff'], items:['🍬','🍭','🍩','🧁'], danger:'קוביית סוכר' },
  { name:'שוקולד', sub:'מפעל קקאו ונחושת', mark:'🍫', tag:'CHOCO RUSH', sky:['#b37292','#e9a38f','#ffe0ba'], ground:'#a65b56', path:'#623641', rail:'#f8a37b', light:'#ffefd8', accents:['#592845','#8d4560','#ee8a8f','#ffd089'], items:['🍫','🍪','🍓','🍮'], danger:'קוביית שוקולד' },
@@ -48,8 +48,13 @@ export const selections = [
 ] as const;
 export type Outfit = Record<typeof selections[number]['key'], number>;
 export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[]; name?:string };
-export const starter:Profile = {coins:0,owned:['doron'],runner:'doron',world:0,worlds:[0],name:'',
- looks:{doron:{top:0,coat:0,pants:0,socks:1,shoes:1},mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1}},scores:{doron:0,mia:0,adi:0,noy:0,shaked:0}};
+export const starter:Profile = {coins:0,owned:['mia'],runner:'mia',world:0,worlds:[0],name:'',
+ looks:{mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1}},scores:{mia:0,adi:0,noy:0,shaked:0}};
+/** D28: דורון הוסרה. שמירה מלפני ההסרה משמרת את הדמות בשמה הישן (owned/runner/looks/scores);
+ *  היא מומרת למיה — הדמות הראשונה שנשארה — כך ששום התקדמות לא אובדת ואין קריסה. */
+export const retiredIds:Record<string,string>={doron:'mia'};
+/** The girl a retired id now belongs to (the id itself when it was never retired). */
+const live=(id:any)=>typeof id==='string'?(retiredIds[id]??id):id;
 export function getGirl(id:GirlId) { return girls.find(g=>g.id===id) || girls[0]; }
 /** The policewoman who chases the runner: the same illustrated face every run (never a photo). */
 export const cop = { id:'police', name:'השוטרת', photo:copAvatar, tint:'#8f74e6' } as const;
@@ -63,7 +68,8 @@ export function unlock(p:Profile,g:Girl):Profile {
  return {...p,garments:garmentsWith(p,owned),runner:g.id,coins:p.coins-g.price,owned};
 }
 
-export const garmentPrices:Record<keyof Outfit,readonly number[]>={top:[0,90,130,300,340],coat:[0,280,360,450,960,1040],pants:[0,115,100,140,320,340,380,420],socks:[0,35],shoes:[0,125,400,440,480,380]};
+/** D29: כל מחירי הבגדים מוכפלים ×2 (כולל 12 הבגדים החדשים, שכבר הוכפלו ב-D7 — ומכאן המכפיל השני). */
+export const garmentPrices:Record<keyof Outfit,readonly number[]>={top:[0,180,260,600,680],coat:[0,560,720,900,1920,2080],pants:[0,230,200,280,640,680,760,840],socks:[0,70],shoes:[0,250,800,880,960,760]};
 const piece=(kind:keyof Outfit,index:number)=>`${kind}:${index}`;
 // A pre-shop save keeps the clothes that players already had equipped.
 export function fittingOwned(p:Profile){return p.garments??[...new Set((p.owned||[]).flatMap(id=>selections.map(({key})=>piece(key,looksOf(p,id)[key]))))];}
@@ -93,18 +99,26 @@ export function normalizeProfile(raw:any):Profile {
  // D17: every girl dresses on her own — one outfit she picked for herself. A save from before that
  // (a single outfit for the whole cast, kept as `looks:{top,coat,...}` or `look:{...}`) is handed to
  // every girl, so an old player keeps the clothes she chose and each girl can then be changed alone.
- const flat=(r.looks&&typeof r.looks==='object'&&!girls.some(g=>r.looks[g.id]))?r.looks:(r.look&&typeof r.look==='object'?r.look:null);
+ const rawLooks=(r.looks&&typeof r.looks==='object')?r.looks:null;
+ // D28: a save that only dresses a retired id (doron) — or one written for her alone — hands her
+ // outfit to the girl who took her place instead of falling back to the default pieces.
+ const retiredLook=rawLooks?Object.keys(retiredIds).map(k=>rawLooks[k]).find(v=>v&&typeof v==='object')||null:null;
+ const flat=rawLooks&&!girls.some(g=>rawLooks[g.id])?(retiredLook||rawLooks):(r.look&&typeof r.look==='object'?r.look:null);
  for(const g of girls){
-  const own=(r.looks&&typeof r.looks==='object'&&r.looks[g.id]&&typeof r.looks[g.id]==='object')?r.looks[g.id]:flat;
+  const alias=Object.keys(retiredIds).find(k=>retiredIds[k]===g.id);
+  const own=(rawLooks&&rawLooks[g.id]&&typeof rawLooks[g.id]==='object')?rawLooks[g.id]:(flat||(alias&&rawLooks&&rawLooks[alias]&&typeof rawLooks[alias]==='object'?rawLooks[alias]:null));
   // A save from before per-girl looks keeps the outfit the player chose (flat); a girl the save never
   // mentions at all wears the outfit she starts the game in, not the shared default.
   looks[g.id]=cleanLook(own||starter.looks[g.id]);
-  const sc=Number(r.scores&&r.scores[g.id]);
-  scores[g.id]=Number.isFinite(sc)&&sc>0?Math.floor(sc):0;
+  const sc=(v:any)=>{const n=Number(v);return Number.isFinite(n)&&n>0?Math.floor(n):0;};
+  scores[g.id]=Math.max(sc(r.scores?.[g.id]),alias?sc(r.scores?.[alias]):0);
  }
- const owned:string[]=[...new Set<string>(Array.isArray(r.owned)?r.owned.filter((id:string)=>girls.some(g=>g.id===id)):[])];
- if(!owned.length)owned.push('doron');
- const runner=owned.includes(r.runner)?r.runner:owned[0];
+ // D28: the retired girl is gone from owned/runner too — whoever owned her now owns the girl she was
+ // merged into (no profile is left with an empty cast, none can point at an id that no longer exists).
+ const owned:string[]=[...new Set<string>(Array.isArray(r.owned)?r.owned.map(live).filter((id:string)=>girls.some(g=>g.id===id)):[])];
+ if(!owned.length)owned.push(girls[0].id);
+ const wantRunner=live(r.runner);
+ const runner=owned.includes(wantRunner)?wantRunner:owned[0];
  // Owned backgrounds: a pre-shop save that already used another world keeps access to all of them.
  const ownedWorlds:number[]=Array.isArray(r.worlds)
   ?[...new Set<number>([0,...r.worlds.map((i:any)=>Number(i)).filter((i:number)=>Number.isInteger(i)&&i>=0&&i<worlds.length)])].sort((a,b)=>a-b)

@@ -103,13 +103,13 @@ function dressHair(h:any,trunk:any,m:any,kind:'straight'|'wavy'|'curls',len:numb
  }
 }
 function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitting=false){
- const p=s.root,m=s.mats, found=['doron','mia','adi','noy','shaked'].indexOf(id), pos=police?-1:Math.max(0,found);
+ const p=s.root,m=s.mats, pos=police?-1:Math.max(0,(['mia','adi','noy','shaked'] as string[]).indexOf(id));
  p.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ringGeo)n.geometry.dispose();if(n.userData.fittedPortrait){n.material.map?.dispose();n.material.dispose();}});p.clear();
  const trunk=new T.Group();p.add(trunk);const arms:any[]=[],legs:any[]=[];
  function lift(nodes:any[],x:number,y:number,z:number){const pivot=new T.Group();pivot.position.set(x,y,z);p.add(pivot);for(const node of nodes){node.position.sub(pivot.position);pivot.add(node);}return pivot;}
  if(police){m.knit.color.set(0x1b1c21);m.black.color.set(0x1b1c21);m.leggings.color.set(0x1d202a);m.cream.color.set(0x6c7286);m.white.color.set(0x2b2e38);}
  const trait=hairTraits[id as keyof typeof hairTraits];
- const hair=police?0x6d3a26:new T.Color(trait?trait.color:'#3a2823').getHex(), strand=police?0xa56d43:new T.Color(trait?trait.strand:'#6d4a36').getHex(), skin=police?0xd9a189:[0xb47a60,0xc68569,0xb9795f,0xc58669,0xbf8067][pos];
+ const hair=police?0x6d3a26:new T.Color(trait?trait.color:'#3a2823').getHex(), strand=police?0xa56d43:new T.Color(trait?trait.strand:'#6d4a36').getHex(), skin=police?0xd9a189:[0xc68569,0xb9795f,0xc58669,0xbf8067][pos];
  m.hair.color.set(hair);m.strand.color.set(strand);m.skin.color.set(skin);
  // Natural adult proportions, sculpted face, and a separate recognizable portrait in the UI.
  const h=new T.Group();h.position.set(0,1.58,.004);trunk.add(h);
@@ -126,7 +126,7 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
  line(h,m.lip,[[-.020,-.053,.073],[-.009,-.055,.079],[0,-.054,.080],[.010,-.055,.078],[.019,-.053,.073]],.0021);
  const cap=ellipsoid(h,m.hair,-.002,.048,-.018,.088,.071,.077);cap.rotation.z=-.15;
  for(const si of [-1,1]){const lock=ellipsoid(h,m.hair,si*.078,-.055,-.027,.037,.118,.063);lock.rotation.z=-si*.13;
-  const lower=ellipsoid(h,m.hair,si*.073,pos===1?-.112:-.139,-.046,.032,pos===1?.092:.119,.065);lower.rotation.z=si*.13;
+  const lower=ellipsoid(h,m.hair,si*.073,id==='mia'?-.112:-.139,-.046,.032,id==='mia'?.092:.119,.065);lower.rotation.z=si*.13;
   for(let k=0;k<4;k++){const x=si*(.056+k*.010),z=.020-k*.008;line(h,m.strand,[[x*.63,.097,-.016],[x,.045,z],[x+si*.012,-.023,z-.008],[x+si*.006,-.095,z-.016],[x-si*.005,-.147,z-.036]],.0015+k*.00014);}
  }
  line(h,m.strand,[[-.041,.096,.013],[-.026,.098,.048],[-.013,.095,.062],[0,.087,.067],[.010,.080,.063]],.0023);
@@ -270,7 +270,7 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
  if(o.pants===4||o.pants===5){const cord=o.pants===4?m.darkSeam:m.seam;ellipsoid(p,cord,0,.850,.104,.012,.010,.008);for(const si of [-1,1])line(p,cord,[[si*.020,.846,.104],[si*.030,.800,.113],[si*.034,.766,.110]],.0038);}
  return {root:p,trunk,head:h,arms,legs};
 }
-const fittingFaceCrops:Record<GirlId,[number,number,number,number]>={doron:[.115,.175,.755,.825],mia:[.14,.165,.760,.806],adi:[.168,.136,.670,.834],noy:[.115,.098,.750,.852],shaked:[.120,.170,.752,.830]};
+const fittingFaceCrops:Record<GirlId,[number,number,number,number]>={mia:[.14,.165,.760,.806],adi:[.168,.136,.670,.834],noy:[.115,.098,.750,.852],shaked:[.120,.170,.752,.830]};
 function portraitSurface(h:any,im:HTMLImageElement,fitting?:GirlId){
  const tex=canvasTexture(256,256,c=>{
   const sz=Math.min(im.naturalWidth,im.naturalHeight)*.83;

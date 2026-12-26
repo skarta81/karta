@@ -9,7 +9,7 @@ import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
 import {Garment} from './Garment';
 import {Intro} from './Intro';
 import {CopCut} from './CopCut';
-import {Admin,AdminCode,adminOn,setAdmin} from './Admin';
+import {Admin,AdminCode,adminOn,setAdmin,PHOTO_URL} from './Admin';
 import {ADMIN_PHOTO} from './adminPhoto';
 import {DEBUG,dbg} from './debug';
 import {loadRecords,persistRecords,addRecord,mergeRecords,recordsEqual,boardToday,boardAllTime,dateKey,dateLabel,cleanName,NAME_MAX,type ScoreRecord} from './records';
@@ -314,8 +314,18 @@ export function App(){
   else if(profile.coins>=girl.price){setMessage('');setConfirm(girl);}
   else {setConfirm(null);setMessage(`צריך עוד ${fmt(girl.price-profile.coins)} מטבעות כדי לפתוח את ${girl.name}.`);}
  };
- // Admin mode swaps the policewoman's close-up photos for the owner's real portrait.
- const copPhoto=admin?ADMIN_PHOTO:undefined;
+ // Admin mode swaps the policewoman's close-up photos for the owner's real portrait: the inlined one
+ // when the build has it, and otherwise the sibling file the build copies next to the page (checked
+ // with a fetch first, so a build without it keeps the drawn close-up instead of a broken image).
+ const [adminPortrait,setAdminPortrait]=useState(ADMIN_PHOTO||'');
+ useEffect(()=>{
+  if(!admin){setAdminPortrait(ADMIN_PHOTO||'');return;}
+  if(ADMIN_PHOTO){setAdminPortrait(ADMIN_PHOTO);return;}
+  if(!PHOTO_URL){setAdminPortrait('');return;}
+  let live=true;fetch(PHOTO_URL).then(r=>{if(!r.ok)throw 0;if(live)setAdminPortrait(PHOTO_URL);}).catch(()=>{if(live)setAdminPortrait('');});
+  return()=>{live=false;};
+ },[admin]);
+ const copPhoto=admin?(adminPortrait||undefined):undefined;
  const castPhoto=(id:string)=>id===cop.id&&copPhoto?copPhoto:castFor(id).photo;
  // Boards are derived on each render from the stored records: "today" compares the record's local
  // date with today's, so the daily table is empty again right after midnight with no timer.

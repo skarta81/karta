@@ -13,8 +13,10 @@ declare const __PS_ADMIN_DIGEST__: string;
 declare const __PS_ADMIN_PHOTO_URL__: string;
 const ADMIN_DIGEST=typeof __PS_ADMIN_DIGEST__==='string'?__PS_ADMIN_DIGEST__:'0';
 /** Where the build put the owner's portrait next to index.html ('' when it ships none, like the public
- *  build). The page never inlines it: the admin panel asks for the file only when it is opened. */
-const PHOTO_URL=typeof __PS_ADMIN_PHOTO_URL__==='string'?__PS_ADMIN_PHOTO_URL__:'';
+ *  build). The page never inlines it: the admin panel asks for the file only when it is opened, and so
+ *  do the admin-mode close-ups in a run (App.tsx), which fall back to this file when no portrait was
+ *  inlined. */
+export const PHOTO_URL=typeof __PS_ADMIN_PHOTO_URL__==='string'?__PS_ADMIN_PHOTO_URL__:'';
 /** Is the panel reachable in this build at all? */
 export const adminEnabled=ADMIN_DIGEST!==''&&ADMIN_DIGEST!=='0';
 const ADMIN_ROUNDS=48000;

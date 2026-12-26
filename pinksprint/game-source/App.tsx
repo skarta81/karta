@@ -119,7 +119,7 @@ export function App(){
  const [loaded,setLoaded]=useState(0);
  const raceRef=useRef<Race|null>(null), canvas=useRef<HTMLCanvasElement>(null), mirror=useRef<HTMLCanvasElement>(null);
  const gameCanvas=useRef<HTMLCanvasElement>(null), gameDialog=useRef<HTMLDialogElement>(null), gameStage=useRef<HTMLDivElement>(null), startRef=useRef<HTMLButtonElement>(null);
- const pointer=useRef<{x:number;y:number;id:number}|null>(null),focusRef=useRef<HTMLButtonElement>(null);
+ const pointer=useRef<{x:number;y:number;id:number;acted:boolean}|null>(null),focusRef=useRef<HTMLButtonElement>(null);
  const mirrorGL=useRef<HTMLCanvasElement>(null);
  const setMirrorGL=useCallback((el:HTMLCanvasElement|null)=>{if(mirrorGL.current&&mirrorGL.current!==el)releaseWardrobe(mirrorGL.current);mirrorGL.current=el;},[]);
  const homeGL=useRef<HTMLCanvasElement>(null), gameGL=useRef<HTMLCanvasElement>(null);
@@ -301,12 +301,28 @@ export function App(){
  const swapTab=(next:Tab)=>{setMessage('');setConfirm(null);setConfirmWorld(null);setPendingFit(null);setMode('home');if(next==='wardrobe'){setLooksId(g.id);setLookCategory('top');}setTab(next);};
  const control=(dir:number)=>{const r=raceRef.current;if(r){if(dir===2)crouch(r);else if(dir===0){jump(r);if(r.air>0)sfx('jump');}else move(r,viewRef.current?-dir:dir);}};
  const toggleView=()=>{viewRef.current=!viewRef.current;warningRef.current='';setWarnings('');setFront(viewRef.current);};
+ /** The control a gesture has already asked for while the finger is still down, or null. A swipe is
+  *  the moment the drag passes the threshold (it no longer waits for the finger to lift), so the move
+  *  happens under the finger. */
+ const swipeControl=(dx:number,dy:number)=>{
+  if(Math.abs(dx)>=Math.max(19,Math.abs(dy)*.88))return dx<0?-1:1;
+  if(dy<-19)return 0;
+  if(dy>19)return 2;
+  return null;
+ };
+ const onSwipeMove=(e:React.PointerEvent<HTMLCanvasElement>)=>{
+  const pt=pointer.current;if(!pt||pt.id!==e.pointerId||pt.acted)return;
+  const cmd=swipeControl(e.clientX-pt.x,e.clientY-pt.y);
+  if(cmd===null)return;
+  pt.acted=true;control(cmd);        // one command per gesture, the first time it crosses the line
+ };
  const onSwipeEnd=(e:React.PointerEvent<HTMLCanvasElement>)=>{
-  if(pointer.current?.id!==e.pointerId)return;
-  const dx=e.clientX-pointer.current.x,dy=e.clientY-pointer.current.y;pointer.current=null;
-  if(Math.abs(dx)>=Math.max(19,Math.abs(dy)*.88))control(dx<0?-1:1);
-  else if(dy<-19||Math.hypot(dx,dy)<13)control(0);
-  else if(dy>19)control(2);
+  const pt=pointer.current;if(!pt||pt.id!==e.pointerId)return;
+  pointer.current=null;
+  if(pt.acted)return;                // this gesture was already answered while the finger was down
+  const dx=e.clientX-pt.x,dy=e.clientY-pt.y,cmd=swipeControl(dx,dy);
+  if(cmd!==null)control(cmd);
+  else if(Math.hypot(dx,dy)<13)control(0);   // a tap: jump, on release
  };
  const celebrate=(girl:Girl)=>{setBought(girl);sfx('buy');window.setTimeout(()=>setBought(b=>b&&b.id===girl.id?null:b),2250);};
  const choose=(girl:Girl)=>{
@@ -370,7 +386,7 @@ export function App(){
     {mode!=='home'&&race&&<>
       <div className="ps-playfield">
       <canvas ref={setGameGL} className="ps-scene3d ps-scene-game" width={448} height={936} aria-hidden="true"/>
-      <canvas ref={gameCanvas} width={448} height={936} className="ps-game-art" aria-label="מסלול ריצה עם שלושה נתיבים" onPointerDown={e=>{if(mode!=='running')return;pointer.current={x:e.clientX,y:e.clientY,id:e.pointerId};e.currentTarget.setPointerCapture?.(e.pointerId);}} onPointerUp={onSwipeEnd} onPointerCancel={()=>{pointer.current=null;}}/>
+      <canvas ref={gameCanvas} width={448} height={936} className="ps-game-art" aria-label="מסלול ריצה עם שלושה נתיבים" onPointerDown={e=>{if(mode!=='running')return;pointer.current={x:e.clientX,y:e.clientY,id:e.pointerId,acted:false};e.currentTarget.setPointerCapture?.(e.pointerId);}} onPointerMove={onSwipeMove} onPointerUp={onSwipeEnd} onPointerCancel={()=>{pointer.current=null;}}/>
       {mode==='running'&&hud.chiliT>0&&<div className="ps-chili-flash" aria-hidden="true" style={{opacity:.35+.55*Math.abs(Math.sin(hud.chiliT*9))}}/>}
       {mode==='running'&&hud.magnetT>0&&<div className="ps-magnet-glow" aria-hidden="true" style={{opacity:.35+.45*Math.abs(Math.sin(hud.magnetT*5.5))}}/>}
       {mode==='running'&&hud.nearFlash>0&&<div className="ps-nearflash" role="status" data-near={hud.nearMiss} style={{opacity:Math.min(1,hud.nearFlash*2.2),transform:`scale(${(1+.12*Math.min(1,(NEAR_FLASH-hud.nearFlash)*6)).toFixed(3)})`}}><span aria-hidden="true">😮</span> אופס! כמעט נתפסת!</div>}

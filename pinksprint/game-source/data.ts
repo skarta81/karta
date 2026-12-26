@@ -25,13 +25,15 @@ export const hairTraits:Record<'doron'|'mia'|'adi'|'noy'|'shaked',{kind:'straigh
 export type GirlId = Girl['id'];
 /** Price of each world in the background shop (world 0 is free). A world is bought once and then
  *  selected like a look; the purchase is stored in the profile (`worlds`). */
-export const worldPrices = [0, 400, 1200, 2600, 5000] as const;
+export const worldPrices = [0, 400, 1200, 2600, 5000, 5000, 8000] as const;
 export const worlds = [
  { name:'ממתקים', sub:'שדרת סוכריות ענק', mark:'🍭', tag:'CANDY CLUB', sky:['#ff77c7','#ffa5e1','#ffe6f3'], ground:'#d349a1', path:'#8b3f82', rail:'#fba6dc', light:'#fff0fa', accents:['#ff3b9b','#fbc050','#75f5d3','#a282ff'], items:['🍬','🍭','🍩','🧁'], danger:'קוביית סוכר' },
  { name:'שוקולד', sub:'מפעל קקאו ונחושת', mark:'🍫', tag:'CHOCO RUSH', sky:['#b37292','#e9a38f','#ffe0ba'], ground:'#a65b56', path:'#623641', rail:'#f8a37b', light:'#ffefd8', accents:['#592845','#8d4560','#ee8a8f','#ffd089'], items:['🍫','🍪','🍓','🍮'], danger:'קוביית שוקולד' },
  { name:'איפור', sub:'מסלול ניאון ומראות איפור', mark:'💄', tag:'GLOSS DISTRICT', sky:['#5e378e','#b65abc','#fbb4dc'], ground:'#ba4f93', path:'#55356d', rail:'#ff9fce', light:'#fbe9ff', accents:['#ee429c','#7a45b7','#fdd297','#ed87e6'], items:['💄','💅','✨','💎'], danger:'לק ענק' },
  { name:'כפולה', sub:'אולפן מרחף בין העננים', mark:'☁️', tag:'KEFULA SKY', sky:['#614dbf','#9ab8ff','#f9bef5'], ground:'#8075d7', path:'#4b4b92', rail:'#d7adff', light:'#f7f2ff', accents:['#7a63e7','#58c9f9','#f55bd9','#fdd779'], items:['🎤','🎬','🎵','⭐'], danger:'זרקור במה' },
  { name:'החיפושית המופלאה', sub:'גגות פריז ומגדל אייפל', mark:'🐞', tag:'PARIS ROOFTOPS', sky:['#54436e','#eb9ea2','#f9d2c4'], ground:'#918299', path:'#72637b', rail:'#f4c0b4', light:'#fff0d9', accents:['#c93f65','#4f4469','#eb987e','#e7cad8'], items:['🐞','✨','🥐','🌙'], danger:'ארובת גג' },
+ { name:'קופה ראשית', sub:'סופר, מדפים ועגלות', mark:'🛒', tag:'KUPA RASHIT', sky:['#a8283a','#ef5b45','#ffe7c2'], ground:'#c8a98c', path:'#8e5c4c', rail:'#ffd3a8', light:'#fff4de', accents:['#e02f30','#ffc24a','#49a76d','#fff5e6'], items:['🛒','🥫','🍪','🧃'], danger:'עגלת קניות' },
+ { name:'הישרדות', sub:'אי טרופי, חוף וג׳ונגל', mark:'🏝️', tag:'HISARDUT', sky:['#1b86bd','#69d4e2','#fdf3c8'], ground:'#e9d29c', path:'#c9a86a', rail:'#fff2c4', light:'#fff6d6', accents:['#1f9d6a','#ffb63d','#2fc4d8','#f3e7c2'], items:['🔥','🌴','🥥','🐚'], danger:'טוטם' },
 ] as const;
 export const selections = [
  {key:'top', label:'חולצה', items:['טי־שירט לבנה','גופייה שחורה','חולצה שחורה ארוכה','חולצה חום מפוספסת ורוד','חולצה כחול-שמנת מפוספסת']},

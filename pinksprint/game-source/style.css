@@ -102,8 +102,12 @@
 .ps-looks fieldset:has(button:nth-child(4))>div{grid-template-columns:repeat(4,minmax(0,1fr))}
 .ps-worlds .ps-world-icon-4 i{width:17px;height:21px;bottom:1px;border-radius:50%;transform:rotate(17deg);background:radial-gradient(circle at 25% 34%,#54304a 0 1.6px,transparent 2px),radial-gradient(circle at 75% 40%,#54304a 0 1.7px,transparent 2px),radial-gradient(circle at 54% 69%,#54304a 0 1.7px,transparent 2px),#d64666;border:1px solid #a83059}
 .ps-worlds .ps-world-icon-4 em{width:9px;height:5px;top:0;border-radius:50%;transform:translateX(3px) rotate(17deg);background:#653855}
+.ps-worlds .ps-world-icon-5 i{width:20px;height:15px;bottom:2px;border-radius:2px 2px 5px 5px;background:repeating-linear-gradient(#0000 0 3px,#ffffff66 3px 4px),repeating-linear-gradient(90deg,#0000 0 3px,#ffffff66 3px 4px),#e0322f;border:1px solid #a92420}
+.ps-worlds .ps-world-icon-5 em{width:15px;height:9px;top:1px;inset-inline-start:4px;border:2.4px solid #b4272a;border-bottom:0;border-radius:9px 9px 0 0}
+.ps-worlds .ps-world-icon-6 i{width:4.5px;height:21px;bottom:1px;border-radius:3px;transform:rotate(13deg);background:linear-gradient(#a97648,#6d4326)}
+.ps-worlds .ps-world-icon-6 em{width:19px;height:15px;top:0;border-radius:50%;background:radial-gradient(circle at 50% 62%,#6d4326 0 3px,#0000 3.4px),conic-gradient(from 200deg at 50% 62%,#1f9d6a 0 18%,#0000 18% 32%,#2fbe80 32% 50%,#0000 50% 64%,#1f9d6a 64% 82%,#0000 82%)}
 .ps-home .ps-worlds{grid-template-columns:repeat(2,minmax(0,1fr))}.ps-home .ps-worlds>button:last-child{grid-column:span 2;min-height:43px}
-@media(min-width:540px){.ps-home .ps-worlds{grid-template-columns:repeat(4,minmax(0,1fr))}.ps-home .ps-worlds>button:last-child{grid-column:2/span 2}}
+@media(min-width:540px){.ps-home .ps-worlds{grid-template-columns:repeat(4,minmax(0,1fr))}.ps-home .ps-worlds>button:last-child{grid-column:span 2}}
 
 .ps-immersive .ps-stage{display:grid;grid-template-rows:minmax(0,1fr) auto}
 .ps-stage .ps-playfield{position:relative;min-width:0;min-height:0;overflow:hidden}

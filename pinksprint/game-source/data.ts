@@ -16,12 +16,28 @@ export type Girl = typeof girls[number];
 export const runTraits:Record<'mia'|'adi'|'noy'|'shaked',{limp:number}>={
  mia:{limp:0},adi:{limp:0},noy:{limp:0},shaked:{limp:1},
 };
-export const hairTraits:Record<'mia'|'adi'|'noy'|'shaked',{kind:'straight'|'wavy'|'curls';len:number;color:string;strand:string;label:string}>={
- mia:{kind:'wavy',len:.60,color:'#c9662a',strand:'#eda05c',label:'ג׳ינג׳י גלי ארוך'},
- adi:{kind:'straight',len:.62,color:'#3f2926',strand:'#6e4a37',label:'חלק ארוך'},
- noy:{kind:'curls',len:.56,color:'#4a2c1d',strand:'#7c5033',label:'תלתלים חומים ארוכים'},
- shaked:{kind:'curls',len:.30,color:'#3a2520',strand:'#664229',label:'תלתלים עד הכתפיים'},
+/** D32: the five hair cuts every girl can pick in the wardrobe (the same five for all four of them).
+ *  The order is the order of the buttons: ponytail, braid, bun, loose straight, loose curly. */
+export const hairStyles=[
+ {id:'ponytail',label:'קוקו'},
+ {id:'braid',label:'צמה'},
+ {id:'bun',label:'גולגול'},
+ {id:'looseStraight',label:'שיער חלק פזור'},
+ {id:'looseCurl',label:'שיער מתולתל פזור'},
+] as const;
+export type HairStyle = typeof hairStyles[number]['id'];
+/** D32: how each girl's hair colour reads in the wardrobe badge (Noy/Adi/Shaked are brown, Mia ginger). */
+export const hairColorNames:Record<'mia'|'adi'|'noy'|'shaked',string>={mia:'ג׳ינג׳י',adi:'חום',noy:'חום',shaked:'חום'};
+/** A stored cut: an index of hairStyles, else the fallback (hand-edited saves never crash the wardrobe). */
+export const cleanHairIndex=(raw:any,fallback=0)=>{const n=Number(raw??NaN);return Number.isInteger(n)&&n>=0&&n<hairStyles.length?n:fallback;};
+export const hairTraits:Record<'mia'|'adi'|'noy'|'shaked',{kind:'straight'|'wavy'|'curls';len:number;color:string;strand:string;label:string;style:number}>={
+ mia:{kind:'wavy',len:.60,color:'#c05f1e',strand:'#f2a24e',label:'שיער חלק פזור · ג׳ינג׳י',style:3},
+ adi:{kind:'straight',len:.62,color:'#4a2d1c',strand:'#7d5334',label:'שיער חלק פזור · חום',style:3},
+ noy:{kind:'curls',len:.56,color:'#5a3620',strand:'#8a5a35',label:'שיער מתולתל פזור · חום',style:4},
+ shaked:{kind:'curls',len:.30,color:'#3f2718',strand:'#6d4629',label:'שיער מתולתל פזור · חום',style:4},
 };
+/** The badge text for a girl wearing cut `index`: the cut's name and her colour. */
+export const hairLabel=(id:'mia'|'adi'|'noy'|'shaked',index:number)=>{const t=hairTraits[id]||hairTraits.mia;return `${hairStyles[cleanHairIndex(index,t.style)].label} · ${hairColorNames[id]||hairColorNames.mia}`;};
 /** The two worlds that come from the owner's own pictures ("קופה ראשית" — the film poster, "הישרדות" —
  *  the tropical island): the picture is cropped to its horizon band and used as the sky behind the
  *  track. Empty strings when a build has no pictures, and then the painted sky is used as before. */
@@ -47,9 +63,11 @@ export const selections = [
  {key:'shoes', label:'נעליים', items:['כפכפים','נעליים בסגנון סמבה','אדידס סמבה','אדידס קמפוס','UGG נעל בית טאן','אדידס ריצה שחור-לבן']},
 ] as const;
 export type Outfit = Record<typeof selections[number]['key'], number>;
-export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[]; name?:string };
-export const starter:Profile = {coins:0,owned:['mia'],runner:'mia',world:0,worlds:[0],name:'',
- looks:{mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1}},scores:{mia:0,adi:0,noy:0,shaked:0}};
+export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; hairs:Record<GirlId,number>; scores:Record<GirlId,number>; garments?:string[]; name?:string };
+/** D32: every girl starts in her own default cut (mia/adi loose straight, noy/shaked loose curls). */
+const hairDefaults=()=>({mia:hairTraits.mia.style,adi:hairTraits.adi.style,noy:hairTraits.noy.style,shaked:hairTraits.shaked.style});
+export const starter:Profile = {coins:0,owned:['mia'],runner:'mia',world:0,worlds:[0],name:'',hairs:hairDefaults(),
+looks:{mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1}},scores:{mia:0,adi:0,noy:0,shaked:0}};
 /** D28: דורון הוסרה. שמירה מלפני ההסרה משמרת את הדמות בשמה הישן (owned/runner/looks/scores);
  *  היא מומרת למיה — הדמות הראשונה שנשארה — כך ששום התקדמות לא אובדת ואין קריסה. */
 export const retiredIds:Record<string,string>={doron:'mia'};
@@ -95,7 +113,7 @@ export function outfitFor(p:Profile,id:GirlId):Outfit {const l=looksOf(p,id);ret
  *  to crash the shop when buying them. */
 export function normalizeProfile(raw:any):Profile {
  const r=(raw&&typeof raw==='object')?raw:{};
- const looks:any={},scores:any={};
+ const looks:any={},scores:any={},hairs:any={};
  // D17: every girl dresses on her own — one outfit she picked for herself. A save from before that
  // (a single outfit for the whole cast, kept as `looks:{top,coat,...}` or `look:{...}`) is handed to
  // every girl, so an old player keeps the clothes she chose and each girl can then be changed alone.
@@ -113,6 +131,9 @@ export function normalizeProfile(raw:any):Profile {
   looks[g.id]=cleanLook(own||starter.looks[g.id]);
   // D28: the higher of her own score and the retired girl's (a save that played as doron keeps it).
   scores[g.id]=Math.max(cleanScore(r.scores?.[g.id]),alias?cleanScore(r.scores?.[alias]):0);
+  // D32: the cut she picked. A save written before the cuts existed has no `hairs` at all (or none for
+  // this girl), so she wears her own default — the cut and colour she always had, nothing is lost.
+  hairs[g.id]=cleanHairIndex(r.hairs?.[g.id],hairTraits[g.id].style);
  }
  // D28: the retired girl is gone from owned/runner too — whoever owned her now owns the girl she was
  // merged into (no profile is left with an empty cast, none can point at an id that no longer exists).
@@ -133,7 +154,26 @@ export function normalizeProfile(raw:any):Profile {
  // D16: the player's name lives in the profile (prefilled on the next save; several players on one
  // device just edit it). Cleaned like every leaderboard name: trimmed, single spaces, up to 20 chars.
  const name=typeof r.name==='string'?r.name.replace(/\s+/g,' ').trim().slice(0,20):'';
- return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,worlds:ownedWorlds,looks,scores,garments,name};
+ return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,worlds:ownedWorlds,looks,scores,hairs:Object.fromEntries(girls.map(g=>[g.id,hairs[g.id]])) as Record<GirlId,number>,garments,name};
+}
+/** D32: the cut a girl wears right now (a safe index into hairStyles; never throws on an old save). */
+export const hairIndex=(p:Profile,id:GirlId)=>cleanHairIndex(p?.hairs?.[id],hairTraits[id]?.style??0);
+/** Everything the 3D and 2D renderers need for one girl's hair: the cut she picked, the shape it is
+ *  drawn as, her colour pair, her own length down the back and the badge text. */
+export type HairLook = {style:HairStyle;kind:'straight'|'wavy'|'curls';len:number;color:string;strand:string;index:number;label:string};
+export function hairOf(p:Profile,id:GirlId):HairLook {
+ const t=hairTraits[id]||hairTraits.mia,index=hairIndex(p,id),style=hairStyles[index].id;
+ // The two loose cuts keep the girl's own fall (mia's waves, adi's straight sheet, the curls); the
+ // tied cuts are shapes of their own and do not depend on it.
+ const kind:HairLook['kind']=style==='looseCurl'?'curls':style==='looseStraight'?(t.kind==='curls'?'straight':t.kind):'straight';
+ return {style,kind,len:t.len,color:t.color,strand:t.strand,index,label:hairLabel(id,index)};
+}
+/** Pick a cut for one girl (the choice is hers alone and lives in the profile). An index that is not
+ *  a real cut leaves the profile untouched. */
+export function setHair(p:Profile,id:GirlId,index:number):Profile {
+ if(!p.owned.includes(id))return p;
+ const i=cleanHairIndex(index,-1);if(i<0||i===hairIndex(p,id))return p;
+ return {...p,hairs:{...p.hairs,[id]:i}};
 }
 /** Is this world (background) unlocked? The first one is always free. */
 export const ownsWorld=(p:Profile,i:number)=>i===0||(Array.isArray(p.worlds)&&p.worlds.includes(i));

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.js';
-import {hairTraits,type GirlId,type Outfit} from './data';
+import {hairTraits,hairOf,starter,type GirlId,type Outfit,type HairLook} from './data';
 import {DEBUG} from './debug';
 
 type Ring=[y:number,rx:number,rz:number,x?:number,z?:number];
@@ -73,12 +73,44 @@ function setup(out:HTMLCanvasElement){
  const mats=clothingMaterials();
  return {R,scene,camera,root,mats};
 }
-/** Hair that reads from behind: a smooth sheet (straight), waves, or a cascade of curls, plus a little
- *  crown volume and side strands so the silhouette matches the front view. */
-function dressHair(h:any,trunk:any,m:any,kind:'straight'|'wavy'|'curls',len:number){
- const cy=1.58, rows=kind==='curls'?7:5;
+/** Hair that reads from behind, in the five cuts the wardrobe offers (D32): a loose sheet (straight or
+ *  wavy), a cascade of curls, a high ponytail, a braid or a bun. Every cut also gets a little crown
+ *  volume and side strands so the silhouette matches the front view. */
+function dressHair(h:any,trunk:any,m:any,hair:{style:string;kind:string;len:number}){
+ const style=hair.style,kind=hair.kind,len=hair.len;
+ if(style==='ponytail'||style==='braid'||style==='bun'){
+  // Brushed back off the face: a snug cap with a sheen line that runs back to the tie.
+  ellipsoid(h,m.hair,0,.026,-.026,.088,.098,.086);
+  for(const si of [-1,1])line(h,m.strand,[[si*.030,.112,.020],[si*.036,.106,-.036],[si*.024,.092,-.082]],.0045);
+  if(style==='ponytail'){
+   const tieY=.070,tieZ=-.100;
+   // the tie, then a tail that leaves the back of the head, swings out and falls past the shoulders
+   mesh(h,ringGeo,m.strand,0,tieY,tieZ,.031,.035,.030);
+   ellipsoid(h,m.hair,0,tieY+.006,tieZ-.020,.040,.036,.034);
+   const drop=len*.78+.10;
+   for(let j=0;j<7;j++){const t=j/6,y=tieY-.012-t*drop,z=tieZ-.030-Math.sin(t*2.6)*.034-t*.012,r=.054-.024*t;
+    ellipsoid(trunk,m.hair,Math.sin(t*3.1)*.012,y,z,r,r*1.22,r*.88);
+    if(j%2===0)ellipsoid(trunk,m.strand,Math.sin(t*3.1)*.012-.006,y-.012,z+.030,r*.34,r*.52,r*.30);}
+  }else if(style==='braid'){
+   // A plait: lobes that cross left and right down the middle of the back, a tie, and a short tuft.
+   const drop=len*.74+.06;
+   for(let j=0;j<7;j++){const t=j/6,y=-.030-t*drop,sg=j%2?1:-1,r=.036-.010*t;
+    const lobe=ellipsoid(trunk,m.hair,sg*.017,y,-.118-t*.014,r*1.14,r*.86,r*.92);lobe.rotation.z=sg*.45;
+    ellipsoid(trunk,m.strand,sg*.006,y+.004,-.136-t*.014,r*.42,r*.36,r*.30);}
+   ellipsoid(trunk,m.strand,0,-.030-drop-.026,-.126,.028,.020,.026);
+   for(const si of [-1,1])ellipsoid(trunk,m.hair,si*.012,-.030-drop-.052,-.126,.016,.032,.016);
+  }else{
+   // A bun high on the back of the head, the band that holds it and a couple of loose wisps.
+   ellipsoid(h,m.hair,0,.104,-.070,.074,.070,.072);
+   ellipsoid(h,m.strand,0,.056,-.062,.052,.026,.058);
+   line(h,m.strand,[[-.048,.112,-.040],[-.022,.142,-.052],[.020,.138,-.062],[.046,.104,-.060]],.006);
+   for(const si of [-1,1])line(h,m.strand,[[si*.062,.030,-.020],[si*.072,-.014,-.026],[si*.058,-.052,-.030]],.007);
+  }
+  return;
+ }
+ const rows=kind==='curls'?7:5;
  for(let i=0;i<rows;i++){
-  const t=rows===1?0:i/(rows-1), y=cy-.085-len*t*.94;
+  const t=rows===1?0:i/(rows-1), y=1.58-.085-len*t*.94;
   const taper=1-.34*t, wob=kind==='wavy'?Math.sin(t*Math.PI*3.1)*.030:0;
   const z=-.052-.016*t+(kind==='curls'?Math.cos(t*8.4)*.024:0);
   const w=(kind==='curls'?.050:.064)*taper, d=(kind==='curls'?.042:.056)*taper;
@@ -107,15 +139,18 @@ function dressHair(h:any,trunk:any,m:any,kind:'straight'|'wavy'|'curls',len:numb
   for(const si of [-1,1])line(h,m.hair,[[si*.070,.064,-.012],[si*.083,.006,-.020],[si*.077,-.054,-.028]],.014);
  }
 }
-function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitting=false){
+function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitting=false,hair?:HairLook){
  const p=s.root,m=s.mats, pos=police?-1:Math.max(0,(['mia','adi','noy','shaked'] as string[]).indexOf(id));
  p.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ellLow&&n.geometry!==ringGeo)n.geometry.dispose();if(n.userData.fittedPortrait){n.material.map?.dispose();n.material.dispose();}});p.clear();
  const trunk=new T.Group();p.add(trunk);const arms:any[]=[],legs:any[]=[];
  function lift(nodes:any[],x:number,y:number,z:number){const pivot=new T.Group();pivot.position.set(x,y,z);p.add(pivot);for(const node of nodes){node.position.sub(pivot.position);pivot.add(node);}return pivot;}
  if(police){m.knit.color.set(0x1b1c21);m.black.color.set(0x1b1c21);m.leggings.color.set(0x1d202a);m.cream.color.set(0x6c7286);m.white.color.set(0x2b2e38);}
- const trait=hairTraits[id as keyof typeof hairTraits];
- const hair=police?0x6d3a26:new T.Color(trait?trait.color:'#3a2823').getHex(), strand=police?0xa56d43:new T.Color(trait?trait.strand:'#6d4a36').getHex(), skin=police?0xd9a189:[0xc68569,0xb9795f,0xc58669,0xbf8067][pos];
- m.hair.color.set(hair);m.strand.color.set(strand);m.skin.color.set(skin);
+ const look=hair||hairOf(starter,id);
+ const hairColor=police?0x6d3a26:new T.Color(look.color||'#3a2823').getHex(), strand=police?0xa56d43:new T.Color(look.strand||'#6d4a36').getHex(), skin=police?0xd9a189:[0xc68569,0xb9795f,0xc58669,0xbf8067][pos];
+ m.hair.color.set(hairColor);m.strand.color.set(strand);m.skin.color.set(skin);
+ // A cut that is tied back (ponytail / braid / bun) leaves the cheeks clear: the long side locks of
+ // the loose cuts are cut short so the face is framed, not hidden.
+ const tied=!police&&(look.style==='ponytail'||look.style==='braid'||look.style==='bun');
  // Natural adult proportions, sculpted face, and a separate recognizable portrait in the UI.
  const h=new T.Group();h.position.set(0,1.58,.004);trunk.add(h);
  const first=p.children.length;
@@ -131,7 +166,7 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
  line(h,m.lip,[[-.020,-.053,.073],[-.009,-.055,.079],[0,-.054,.080],[.010,-.055,.078],[.019,-.053,.073]],.0021);
  const cap=ellipsoid(h,m.hair,-.002,.048,-.018,.088,.071,.077);cap.rotation.z=-.15;
  for(const si of [-1,1]){const lock=ellipsoid(h,m.hair,si*.078,-.055,-.027,.037,.118,.063);lock.rotation.z=-si*.13;
-  const lower=ellipsoid(h,m.hair,si*.073,id==='mia'?-.112:-.139,-.046,.032,id==='mia'?.092:.119,.065);lower.rotation.z=si*.13;
+  const lower=ellipsoid(h,m.hair,si*.073,tied?-.086:(id==='mia'?-.112:-.139),-.046,.032,tied?.070:(id==='mia'?.092:.119),.065);lower.rotation.z=si*.13;
   for(let k=0;k<4;k++){const x=si*(.056+k*.010),z=.020-k*.008;line(h,m.strand,[[x*.63,.097,-.016],[x,.045,z],[x+si*.012,-.023,z-.008],[x+si*.006,-.095,z-.016],[x-si*.005,-.147,z-.036]],.0015+k*.00014);}
  }
  line(h,m.strand,[[-.041,.096,.013],[-.026,.098,.048],[-.013,.095,.062],[0,.087,.067],[.010,.080,.063]],.0023);
@@ -199,8 +234,8 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
   surf(p,outer,[[.900,.158,.109],[.928,.170,.111]],.10,Math.PI*2-.10,.0);
  }
  if(im?.naturalWidth)portraitSurface(h,im,fitting?id:undefined);
- // A distinct hair mesh per girl: straight / wavy / curls, each with its own length down the back.
- if(!police&&trait)dressHair(h,trunk,m,trait.kind,trait.len);
+ // A distinct hair mesh per girl, in the cut she picked: loose straight / wavy / curls, ponytail, braid or bun.
+ if(!police)dressHair(h,trunk,m,look);
  if(police){
   // Peaked police cap: navy crown that flares at the top, black band, glossy visor and a gold badge.
   // It sits high on the forehead so the portrait face stays fully visible in the stare beat.
@@ -308,9 +343,9 @@ function compact(node:any){
   const joined=new T.BufferGeometry();joined.setAttribute('position',new T.Float32BufferAttribute(pos,3));joined.setAttribute('normal',new T.Float32BufferAttribute(norm,3));joined.setAttribute('uv',new T.Float32BufferAttribute(uv,2));joined.setIndex(ix);mesh(node,joined,m);
  }
 }
-export function makeRaceHuman(parent:any,id:GirlId,o:Outfit,police:boolean,im?:HTMLImageElement){
+export function makeRaceHuman(parent:any,id:GirlId,o:Outfit,police:boolean,im?:HTMLImageElement,hair?:HairLook){
  const root=new T.Group();parent.add(root);const mats=clothingMaterials();
- const human=rebuild({root,mats},id,police?uniform:o,police,im);root.scale.setScalar(1.34);compact(root);return {...human,mats};
+ const human=rebuild({root,mats},id,police?uniform:o,police,im,false,hair);root.scale.setScalar(1.34);compact(root);return {...human,mats};
 }
 export function moveRaceHuman(b:any,t:number,jump:number,tilt:number,police:boolean,preview:boolean,front=false,crouch=0,stare=0,fall=0,grab=0,limp=0){
  // The stare: she stands square to the camera, arms at her sides, eyes on you, breathing slowly.
@@ -384,9 +419,9 @@ export function disposeRaceHuman(h:any){
  const materials=new Set<any>(Object.values(h.mats));h.root.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ellLow&&n.geometry!==ringGeo)n.geometry.dispose();if(n.material)materials.add(n.material);});
  for(const m of materials){m.map?.dispose();m.dispose();}h.root.removeFromParent();
 }
-export function renderWardrobe(out:HTMLCanvasElement,id:GirlId,o:Outfit,angle:boolean,im?:HTMLImageElement,spin=0){
+export function renderWardrobe(out:HTMLCanvasElement,id:GirlId,o:Outfit,angle:boolean,im?:HTMLImageElement,spin=0,hair?:HairLook){
  let s=wardrobeState.get(out);if(s===false)return false;
- try{if(!s){s=setup(out);wardrobeState.set(out,s);}const key=id+'.'+Number(!!im?.naturalWidth)+'.'+Object.values(o).join('.');if(key!==s.key){rebuild(s,id,o,false,im,true);s.key=key;}if(DEBUG)out.dataset.fittingPhoto=im?.naturalWidth?id:'';
+ try{if(!s){s=setup(out);wardrobeState.set(out,s);}const key=id+'.'+Number(!!im?.naturalWidth)+'.'+Object.values(o).join('.')+'.h'+(hair?.index??-1);if(key!==s.key){rebuild(s,id,o,false,im,true,hair);s.key=key;}if(DEBUG)out.dataset.fittingPhoto=im?.naturalWidth?id:'';
  // `spin` turns the whole figure around its vertical axis (drag / auto-rotate).
  s.root.rotation.y=spin||0;if(DEBUG)out.dataset.spin=(spin||0).toFixed(2);
  const {R,scene,camera}=s;const a=out.width/out.height;camera.left=-a*.98;camera.right=a*.98;camera.top=.98;camera.bottom=-.98;camera.updateProjectionMatrix();camera.position.set(angle?1.39:.025,1.30,3.55);camera.lookAt(0,.865,0);if(s.wPx!==out.width||s.hPx!==out.height){s.wPx=out.width;s.hPx=out.height;R.setSize(out.width,out.height,false);}

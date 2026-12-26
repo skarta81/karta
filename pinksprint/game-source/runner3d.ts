@@ -1,5 +1,5 @@
 import * as T from './vendor/three.js';
-import {outfitFor,runTraits,skyPhotos,type Profile} from './data';
+import {outfitFor,runTraits,skyPhotos,hairOf,hairIndex,starter,type Profile} from './data';
 import {makeRaceHuman,moveRaceHuman,disposeRaceHuman,strollHuman,setLowPoly} from './wardrobe3d';
 import {worldWalkers} from './npcs';
 import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,MAX_TIER,type Race} from './engine';
@@ -7,6 +7,7 @@ import {parisGuest} from './parisGuests';
 import {DEBUG,dbg} from './debug';
 import {quality} from './quality';
 import {trainThemes,trainGuests,paintTrainGuest,townLabels,labelsFor,paintTrainSign} from './trainArt';
+import {paintSkyBase,paintSkyOver} from './skyArt';
 
 const palettes=[
  {fog:0xf9d4eb, sky:'#ff88d2', light:0xffe7c3, ground:'#81616a', brick:['#bf6684','#ab526d','#c68a8a','#9d738e','#638a83'], metal:0xb65278, pastel:0xf790b8, theme:0xff408d},
@@ -176,11 +177,12 @@ const SKY_BAND=.66;   // the photo covers the top 66% of the sky; below that it 
 // visibly "pixelated" thing on the screen.
 function sky(host:any,p:any,w:number){const S=1280,el=document.createElement('canvas');el.width=S;el.height=S;const c=el.getContext('2d')!;
  const fog=new T.Color(p.fog).getStyle(),frgb=(fog.match(/\d+/g)||['0','0','0']).join(',');   // getStyle() is an rgb(...) string
- const k=S/768;
  const paint=(img?:any)=>{
   c.clearRect(0,0,S,S);
   if(DEBUG)host.dataset.sky=img&&img.naturalWidth?'photo':'painted';
-  const grad=c.createLinearGradient(0,0,0,S);grad.addColorStop(0,p.sky);grad.addColorStop(.55,['#ffaee4','#7d4d3d','#373267','#9bdfff','#e394ab','#ffb498','#7fe3ef'][w]);grad.addColorStop(.75,fog);grad.addColorStop(1,['#ffe5df','#51271a','#352e65','#d2effd','#ffcc9c','#fff3da','#f6e6b4'][w]);c.fillStyle=grad;c.fillRect(0,0,S,S);
+  // D33: the world's own painted sky (gradient bands, clouds, stars, sun/moon, neon, aurora, lightning,
+  // ceiling glow) — see skyArt.ts. It is painted once into this texture and never per frame.
+  paintSkyBase(c,w,S,fog);
   if(img&&img.naturalWidth){
    const iw=img.naturalWidth,ih=img.naturalHeight,bottom=S*SKY_BAND,sc=Math.max(S/iw,bottom/ih),dw=iw*sc,dh=ih*sc;
    c.save();c.beginPath();c.rect(0,0,S,bottom);c.clip();
@@ -188,10 +190,10 @@ function sky(host:any,p:any,w:number){const S=1280,el=document.createElement('ca
    c.restore();
    const fade=c.createLinearGradient(0,bottom*.62,0,bottom*1.05);fade.addColorStop(0,`rgba(${frgb},0)`);fade.addColorStop(1,`rgba(${frgb},1)`);
    c.fillStyle=fade;c.fillRect(0,bottom*.62,S,bottom*.45);
-  }else{
-   const sun=c.createRadialGradient(385*k,428*k,6*k,385*k,428*k,267*k);sun.addColorStop(0,'#fff6d7');sun.addColorStop(.16,'#fff1d2aa');sun.addColorStop(1,'#fff2c000');c.fillStyle=sun;c.fillRect(0,0,S,S);
-   for(let n=0;n<155;n++){const x=random(n*3)*800*k,y=randCloud(n)*k,a=(30+random(n+27)*95)*k,b=(5+random(n*4)*21)*k;c.save();c.translate(x,y);c.scale(1,b/a);const g=c.createRadialGradient(0,0,2*k,0,0,a);g.addColorStop(0,n%3?'#ffe7e42e':'#fcecf63c');g.addColorStop(.55,'#ffc6d71f');g.addColorStop(1,'#ffe9ef00');c.fillStyle=g;c.fillRect(-a,-a,2*a,2*a);c.restore();}
-  }};
+  }
+  // ...and the details that sit on top of either the painted sky or the owner's picture.
+  paintSkyOver(c,w,S);
+ };
  paint();
  const s=new T.CanvasTexture(el);s.colorSpace=T.SRGBColorSpace;s.anisotropy=ANISO;
  host.style.backgroundColor=fog;
@@ -445,7 +447,101 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
   for(let i=0;i<n;i++){const [x,y,z,s2]=at(i);v.set(x,y,z);sc.set(s2,s2,s2);mtx.compose(v,q,sc);im.setMatrixAt(i,mtx);}
   im.frustumCulled=false;parent.add(im);return im;
  };
- for(let k=0;k<8;k++){
+ /** D33 — the far landmark of every world: one big, brightly coloured silhouette in the second row
+ *  (|x| ≥ 10, y ≥ 3.5), so the frame fills up and says which world this is without anything coming
+ *  between the runner and a lane or an obstacle. Built from the shared box/sphere/rod/disc shapes, so
+ *  batch() folds it into the same handful of InstancedMeshes as the rest of the chunk. */
+const landmark=(ch:any,w:number,side:number,k:number)=>{
+ const rx=(n:number)=>random(k*17+n+(side<0?3.1:0));
+ switch(w){
+  case 0:{
+   // a candy-cane grove and a giant sprinkled donut on a stand
+   for(let j=0;j<2;j++){
+    const x=side*(12.6+rx(j)*2.4),z=-3.8-j*6.2;
+    tube(ch,snow,x,4.5,z,.36,9.0);
+    for(let s=0;s<8;s++)tube(ch,hotPink,x,.9+s*1.06,z,.375,.28);
+    for(let s=0;s<3;s++)bulb(ch,s%2?snow:hotPink,x-side*(.50+s*.42),8.86+s*.16,z,.32,.27,.32);
+   }
+   const dx=side*(11.2+rx(7)*1.1),dz=-6.6;
+   tube(ch,snow,dx,2.7,dz,.20,5.4);
+   round(ch,stripe,dx,6.5,dz-.18,1.44,1.44,1,true);round(ch,bubble,dx,6.5,dz,1.32,1.32,1,true);
+   for(let s=0;s<10;s++){const a=s/10*6.2832;bulb(ch,[lemon,mint,berry][s%3],dx+Math.cos(a)*1.32,6.5+Math.sin(a)*1.32,dz+.16,.14);}
+   for(let b2=0;b2<3;b2++){const by=9.6+rx(11+b2)*1.6,bx=side*(11.2+rx(13+b2)*3.2);
+    bulb(ch,[bubble,lemon,berry,mint][b2%4],bx,by,dz-1.8,1.0,1.15,1.0);tube(ch,stripe,bx,by-1.8,dz-1.8,.03,1.7);}
+   break;}
+  case 1:{
+   // a three-tier chocolate fountain on a copper plinth and a giant wrapper bar leaning beside it
+   const fx=side*(11.9+rx(1)*1.6),fz=-5.4-(k%3)*2.2;
+   rect(ch,bronze,fx,2.0,fz,3.4,.5,3.4);
+   for(let t=0;t<3;t++){const y=2.6+t*1.55,q=1.55-t*.38;
+    tube(ch,bronze,fx,y,fz,q*.60,.34);tube(ch,hazel,fx,y+.19,fz,q*.76,.07);tube(ch,cocoa,fx,y+.40,fz,q*.26,1.05);}
+   bulb(ch,hazel,fx,7.25,fz,.70,.30,.70);
+   for(let j=0;j<5;j++)bulb(ch,furnace,fx-1.4+j*.70,1.05,fz+1.55,.13,.20,.13);
+   const bx=side*(13.8+rx(3)*1.6),bz=-2.6-(k%2)*5.6,bk=group(ch,bx,0,bz);bk.rotation.z=side*.20;
+   rect(bk,bronze,0,4.6,0,3.4,4.8,.55);rect(bk,cocoa,0,4.6,.30,3.0,4.4,.16);
+   for(let r=0;r<3;r++)for(let c2=0;c2<2;c2++)rect(bk,hazel,(c2-.5)*1.4,3.2+r*1.4,.40,1.28,1.26,.10);
+   break;}
+  case 2:{
+   // a giant vanity mirror in a neon ring, and a lipstick tower beside it
+   const mx=side*(11.6+rx(1)*1.4),mz=-4.8-(k%2)*3.0;
+   tube(ch,chrome,mx,3.4,mz,.35,6.8);
+   const big=mesh(ch,disc,glass,mx,9.4,mz,2.5,.34,2.5);big.rotation.x=Math.PI*.5;
+   round(ch,cyan,mx,9.4,mz,2.62,2.62,1);round(ch,hotPink,mx,9.4,mz-.14,3.02,3.02,1);
+   const hi=rect(ch,cyan,mx-.9,10.4,mz+1.02,.20,2.4,.02) as any;hi.rotation.z=-.30;
+   for(let j=0;j<10;j++){const a=j/10*6.2832;bulb(ch,j%2?warm:hotPink,mx+Math.cos(a)*2.62,9.4+Math.sin(a)*2.62,mz+.22,.15,.15,.10);}
+   const lx=side*(14.0+rx(5)*1.4),lz=-3.2-(k%2)*4.6;
+   tube(ch,chrome,lx,3.0,lz,.62,6.0);tube(ch,hotPink,lx,6.5,lz,.44,.9);
+   bulb(ch,hotPink,lx,7.3,lz,.44,.5,.44);bulb(ch,berry,lx,7.7,lz,.22,.30,.22);
+   break;}
+  case 3:{
+   // a floating stage with a glowing rim, marquee bulbs overhead and a cluster of balloons
+   const sx=side*(12.4+rx(1)*1.6),sz=-5.0-(k%2)*3.4;
+   tube(ch,navy,sx,3.0,sz,.42,6.0);
+   const deck=mesh(ch,disc,plank,sx,6.2,sz,3.3,.30,3.3);deck.rotation.x=Math.PI*.5;
+   round(ch,ice,sx,6.5,sz,3.0,3.0,1);
+   for(let j=0;j<8;j++){const a=j/8*6.2832;bulb(ch,j%2?lemon:bubble,sx+Math.cos(a)*3.0,6.2,sz+Math.sin(a)*3.0,.22,.30,.22);}
+   for(let j=0;j<4;j++){const a=j/4*6.2832+1.1;const sp=bulb(ch,halo,sx+Math.cos(a)*1.3,9.6,sz+Math.sin(a)*1.3,.95,.12,.95);sp.rotation.z=a;}
+   for(let b2=0;b2<4;b2++){const bx=side*(10.8+rx(7+b2)*3.4),by=10.8+rx(5+b2)*2.4;
+    bulb(ch,[bubble,berry,lemon,mint][b2%4],bx,by,sz-2.4,1.0,1.2,1.0);tube(ch,stripe,bx,by-1.9,sz-2.4,.028,1.8);}
+   break;}
+  case 4:{
+   // a hot-air balloon drifting over the rooftops and a string of lanterns
+   const bx=side*(10.6+rx(1)*3.4),by=11.2+rx(3)*2.6,bz=-6.0-(k%2)*4.4;
+   bulb(ch,brickRed,bx,by,bz,1.55,1.85,1.55);bulb(ch,cream,bx,by-1.15,bz,1.05,1.0,1.05);
+   for(const q of [-1,1])tube(ch,zinc,bx+q*.42,by-2.35,bz,.024,.9);
+   rect(ch,wood,bx,by-3.0,bz,.86,.62,.86);rect(ch,zinc,bx,by-2.62,bz,.90,.10,.90);
+   for(let j=0;j<4;j++)bulb(ch,j%2?cafe:cream,bx+(j-1.5)*.20,by-2.8,bz+.46,.12,.14,.10);
+   for(let j=0;j<6;j++)bulb(ch,cafe,side*(6.2+j*1.5),8.4-Math.sin(j*.8)*.30,bz+1.2,.13,.15,.12);
+   break;}
+  case 5:{
+   // hanging aisle signs, a lit checkout counter and a bunch of shop balloons
+   for(let j=0;j<2;j++){
+    const sz=-3.6-j*6.4,sx=side*(5.9+rx(j)*.5);
+    rect(ch,tag,sx,5.5,sz,.16,.88,2.5);rect(ch,snow,sx-side*.10,5.5,sz,.06,.62,2.2);
+    for(const zz2 of [-1.02,1.02])tube(ch,storeSteel,sx,6.5,sz+zz2,.03,.9);
+   }
+   const cx=side*(12.2+rx(3)*1.6),cz=-5.0-(k%2)*3.2;
+   rect(ch,storeCream,cx,1.4,cz,2.6,2.8,2.2);rect(ch,storeSteel,cx,2.92,cz,2.9,.28,2.5);
+   rect(ch,shelfRed,cx,3.34,cz,.2,.8,2.0);
+   rect(ch,glass,cx-side*1.34,1.9,cz,2.0,1.3,.06);rect(ch,cyan,cx-side*1.36,1.9,cz,1.8,1.1,.03);
+   for(let b2=0;b2<3;b2++){const bx=side*(10.4+rx(7+b2)*3.0),by=8.6+rx(5+b2)*1.8;
+    bulb(ch,[shelfRed,lemon,mint][b2%3],bx,by,cz-2.4,.95,1.1,.95);tube(ch,stripe,bx,by-1.7,cz-2.4,.028,1.6);}
+   break;}
+  default:{
+   // a karst cliff with a waterfall, a carved tiki totem and a surfboard rack
+   const cx=side*(14.2+rx(1)*2.2),cz=-8.0-(k%2)*3.6;
+   for(let j=0;j<3;j++)bulb(ch,j%2?bamboo:wood,cx+(j-1)*2.7,4.4+rx(3+j)*1.8,cz,3.0,5.2+rx(5+j)*1.6,2.8);
+   rect(ch,snow,cx,5.2,cz+2.5,.92,9.0,.16);rect(ch,halo,cx,5.2,cz+2.62,.44,8.6,.10);
+   bulb(ch,snow,cx,1.0,cz+2.7,1.6,.55,1.2);
+   const tx=side*(11.4+rx(7)*1.4),tz=-4.4-(k%2)*3.8;
+   for(let j=0;j<4;j++){const y=1.4+j*1.5;rect(ch,wood,tx,y,tz,1.5,1.4,1.5);bulb(ch,j%2?thatch:leafy,tx,y+.2,tz,1.05,.9,1.05);
+    if(j%2===0){bulb(ch,dark,tx-side*.52,y+.3,tz,.16,.20,.20);bulb(ch,dark,tx+side*.52,y+.3,tz,.16,.20,.20);}}
+   bulb(ch,flame,tx,7.8,tz,.34,.5,.34);bulb(ch,flameCore,tx,7.92,tz,.2,.3,.2);
+   for(let j=0;j<3;j++){const bxs=side*(10.2+j*.9),bzs=tz+2.6+j*.7;const sb=bulb(ch,[lemon,hotPink,mint][j],bxs,2.2,bzs,.34,1.5,.14) as any;sb.rotation.z=side*.16;}
+   break;}
+ }
+};
+for(let k=0;k<8;k++){
   const ch=group(sc);chunks.push(ch);const edge=[stripe,bronze,hotPink,ice,zinc,tag,leafy][w],track=[bubble,hazel,navy,blue,zinc,tile,thatch][w];
   rect(ch,themeRoad,0,-.17,-7.5,w===3?7.35:8.65,.26,15);
   // An AO strip along each side of the track: the road goes dark where it meets the wall or the rail,
@@ -697,15 +793,17 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
      }
      break;}
    }
+   // D33: one big far landmark per world on every other chunk — the frame fills up, the lane stays clear.
+   if(k%2===0)landmark(ch,w,side,k);
    // D31: the world's own air: glitter for the candy/make-up aisles, cocoa steam for the chocolate
    // factory, ice glitter for the sky studio, chimney smoke for Paris, fireflies over the island.
-   if(w===0)beads(ch,sparkleMat,16,i=>[side*(4.5+random(k*3+i+side)*8.0),1.1+random(k+i*3)*5.8,-1.0-random(k*5+i*3+side)*13.6,.10+random(i*7+k)*.14]);
+   if(w===0)beads(ch,sparkleMat,24,i=>[side*(4.5+random(k*3+i+side)*8.0),1.1+random(k+i*3)*5.8,-1.0-random(k*5+i*3+side)*13.6,.10+random(i*7+k)*.14]);
    else if(w===1)beads(ch,smokeMat,12,i=>[side*(9.6+random(k+i+side)*3.4),4.9+random(k*3+i)*4.2,-1.5-random(k*7+i*2+side)*12.4,.55+random(i*5+k)*.8]);
-   else if(w===2)beads(ch,sparklePink,18,i=>[side*(4.4+random(k*9+i+side)*6.6),1.2+random(k*3+i*5)*5.6,-1.0-random(k*3+i*9+side)*13.4,.09+random(i*11+k)*.13]);
-   else if(w===3)beads(ch,snowMat,14,i=>[side*(5.0+random(k*3+i*2+side)*8.4),2.2+random(k+i*11)*6.4,-1.0-random(k*7+i*5+side)*13.4,.11+random(i*3+k)*.15]);
+   else if(w===2)beads(ch,sparklePink,26,i=>[side*(4.4+random(k*9+i+side)*6.6),1.2+random(k*3+i*5)*5.6,-1.0-random(k*3+i*9+side)*13.4,.09+random(i*11+k)*.13]);
+   else if(w===3)beads(ch,snowMat,20,i=>[side*(5.0+random(k*3+i*2+side)*8.4),2.2+random(k+i*11)*6.4,-1.0-random(k*7+i*5+side)*13.4,.11+random(i*3+k)*.15]);
    else if(w===4)beads(ch,smokeMat,12,i=>[side*(8.4+random(k+i*3+side)*3.6),4.5+random(k*5+i)*3.4,-1.5-random(k*11+i*2+side)*12.4,.45+random(i*7+k)*.7]);
-   else if(w===5)beads(ch,sparkleMat,12,i=>[side*(4.9+random(k*5+i+side)*7.2),4.4+random(k+i*7)*2.2,-1.0-random(k*3+i*3+side)*13.6,.08+random(i*5+k)*.10]);
-   else beads(ch,fireMat,14,i=>[side*(4.9+random(k*7+i+side)*7.6),.9+random(k+i*5)*4.2,-1.0-random(k*9+i*7+side)*13.6,.09+random(i*9+k)*.13]);
+   else if(w===5)beads(ch,sparkleMat,18,i=>[side*(4.9+random(k*5+i+side)*7.2),4.4+random(k+i*7)*2.2,-1.0-random(k*3+i*3+side)*13.6,.08+random(i*5+k)*.10]);
+   else beads(ch,fireMat,20,i=>[side*(4.9+random(k*7+i+side)*7.6),.9+random(k+i*5)*4.2,-1.0-random(k*9+i*7+side)*13.6,.09+random(i*9+k)*.13]);
   }
   for(let lane=-1;lane<=1;lane++){
    const x=lane*2.55;
@@ -904,7 +1002,7 @@ const golden=Array.from({length:6},()=>{const a=group(sc),s=1.62;
 // lane or end a run.
 setLowPoly(true);
 const walkers=(worldWalkers[w]||[]).map(k=>{
- const h=makeRaceHuman(sc,k.girl,k.look,false,undefined);
+ const h=makeRaceHuman(sc,k.girl,k.look,false,undefined,hairOf(starter,k.girl));
  h.root.visible=false;h.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});
  return {h,k};
 });
@@ -941,9 +1039,9 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
  let s=state.get(out);if(s===false)return false;
  try{if(!s||s.w!==r.world){if(s)free(s);s=null;s=makeStage(out,r.world);state.set(out,s);}
  const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trainPools,trainList,powers,aura,burn,contact,lines}=s;
- const key=[r.runner,preview?'':r.chaser,Number(!!images[r.runner]?.naturalWidth),Number(!!images[r.chaser]?.naturalWidth),...Object.values(outfitFor(p,r.runner))].join('.');
+ const key=[r.runner,preview?'':r.chaser,Number(!!images[r.runner]?.naturalWidth),Number(!!images[r.chaser]?.naturalWidth),hairIndex(p,r.runner),...Object.values(outfitFor(p,r.runner))].join('.');
  if(s.humanKey!==key){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);
- s.runner=makeRaceHuman(sc,r.runner,outfitFor(p,r.runner),false,images[r.runner]);s.chaser=preview?null:makeRaceHuman(sc,r.chaser,outfitFor(p,r.runner),true,undefined);s.humanKey=key;
+ s.runner=makeRaceHuman(sc,r.runner,outfitFor(p,r.runner),false,images[r.runner],hairOf(p,r.runner));s.chaser=preview?null:makeRaceHuman(sc,r.chaser,outfitFor(p,r.runner),true,undefined);s.humanKey=key;
  // Both figures cast a real shadow on the track (step 4). Set once, when the figure is built.
  for(const h of [s.runner,s.chaser])if(h)h.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});}
  const {runner,chaser}=s;

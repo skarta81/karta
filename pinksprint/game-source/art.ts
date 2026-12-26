@@ -88,7 +88,7 @@ export function blocker(c:C,x:number,y:number,s:number,world:number){
  }
  c.restore();
 }
-export function avatar(c:C,x:number,y:number,s:number,photo:HTMLImageElement|undefined,look:Outfit,tint:string,step:number,jump:number,outline='#ffdbfa',crouch=0,hair?:{kind:string;len:number;color:string;strand:string}){
+export function avatar(c:C,x:number,y:number,s:number,photo:HTMLImageElement|undefined,look:Outfit,tint:string,step:number,jump:number,outline='#ffdbfa',crouch=0,hair?:{kind:string;len:number;color:string;strand:string;style?:string}){
  const air=jump>4;
  ellipse(c,x,y+1,15*s*(1+.12*crouch),4*s*Math.max(.35,1-jump/130),'#27163877');c.save();c.translate(x,y-jump);c.scale(s,s);
  // A duck squashes the figure towards the feet so the head drops without the body leaving the ground.
@@ -125,10 +125,29 @@ export function avatar(c:C,x:number,y:number,s:number,photo:HTMLImageElement|und
  if(look.coat===4){for(const side of [-1,1]){box(c,side>0?4:-13,-38,9,23,3,coat);for(let i=0;i<5;i++){circleTuft(side,i);}}box(c,-10,-39,20,19,4,coat);box(c,-12,-39,24,8,3,'#5b3a2c');line(c,-3,-38,0,-31,'#1c100c',1.4);line(c,3,-38,0,-31,'#1c100c',1.4);}
  if(look.coat===5){box(c,-13,-38,26,21,3,coat);line(c,3,-35,-3,-18,'#d4d7db',1.2);line(c,-10,-18,10,-18,'#0d0d10',2);for(const x of [-7,7])ellipse(c,x,-34,1,1,'#d4d7db');}
  function circleTuft(side:number,i:number){ellipse(c,side*(9+Math.sin(i*2)*2),-35+i*4,3,2,coat==='#3a241d'?(i%2?'#7c5544':'#22130e'):i%2?'#f2c1d8':'#c680a5');}
- // Hair behind the head: straight sheet, waves or a pile of curls, long enough to read from the back.
+ // Hair behind the head, in the cut she picked (D32): a loose sheet (straight or wavy), a pile of
+ // curls, a ponytail, a braid or a bun. Long enough to read from behind.
  if(hair){
   const len=hair.len*52, bot=-42+len;
-  if(hair.kind==='curls'){
+  if(hair.style==='ponytail'){
+   // The tail leaves the crown, swings out and falls beside the neck; a tie holds it at the top.
+   for(let j=0;j<5;j++){const t=j/4, yy=-57+t*(len*.80+.06), xx=2.6+Math.sin(t*2.3)*3.6, r=6.8-2.4*t;
+    ellipse(c,xx,yy,r,r*1.16,hair.color);
+    if(j%2===0)ellipse(c,xx-1.5,yy-1.4,r*.42,r*.50,hair.strand);}
+   ellipse(c,2.4,-54.5,3.8,2.5,hair.strand);
+  }else if(hair.style==='braid'){
+   // A plait: lobes crossing left and right down the back, a tie and a short tuft below it.
+   for(let j=0;j<6;j++){const t=j/5, yy=-47+t*(len*.74+.08), xx=(j%2?2.2:-2.2), r=4.9-1.2*t;
+    c.save();c.translate(xx,yy);c.rotate((j%2?1:-1)*.52);ellipse(c,0,0,r*1.20,r*.90,hair.color);c.restore();
+    if(j%2===0)ellipse(c,xx*.35,yy-1.2,r*.42,r*.34,hair.strand);}
+   ellipse(c,0,-47+len*.74+.14,3.4,2.5,hair.strand);
+   ellipse(c,-1.2,-47+len*.74+.26,1.6,3.2,hair.color);ellipse(c,1.4,-47+len*.74+.26,1.6,3.0,hair.color);
+  }else if(hair.style==='bun'){
+   // A bun high on the back of the head with the band that holds it and a bright sheen.
+   ellipse(c,0,-61.5,8.0,7.2,hair.color);
+   ellipse(c,-2.4,-63.4,3.4,2.1,hair.strand);
+   ellipse(c,0,-55.4,5.6,2.3,hair.strand);
+  }else if(hair.kind==='curls'){
    for(let j=0;j<5;j++){const t=j/4, yy=-42+t*len*.96, r=8.4-1.6*t;
     for(const si of [-1,1]){ellipse(c,si*(10.5+3.4*t),yy+Math.sin(j*2.1)*1.4,r,r,hair.color);ellipse(c,si*(8.4+3.2*t),yy-1.4,r*.45,r*.45,hair.strand);}
     ellipse(c,0,yy+2.2,r*1.16,r*1.16,hair.color);}
@@ -145,13 +164,14 @@ export function avatar(c:C,x:number,y:number,s:number,photo:HTMLImageElement|und
  ellipse(c,0,-48,16.7,16.7,outline);ellipse(c,0,-48,14.9,14.9,tint);
  if(photo?.naturalWidth){c.save();c.beginPath();c.arc(0,-48,14,0,Math.PI*2);c.clip();c.drawImage(photo,-14,-62,28,28);c.restore();}
  if(hair){
-  // front strands framing the face
-  for(const si of [-1,1])ellipse(c,si*14.6,-45,3.6,hair.kind==='curls'?6.4:9.6,hair.color);
-  if(hair.kind==='curls')for(const si of [-1,1])ellipse(c,si*10.6,-31,5.4,5.4,hair.color);
+  // front strands framing the face — short for the tied cuts, long for the loose ones
+  const tied=hair.style==='ponytail'||hair.style==='braid'||hair.style==='bun';
+  for(const si of [-1,1])ellipse(c,si*14.6,tied?-46.5:-45,3.6,tied?6.2:hair.kind==='curls'?6.4:9.6,hair.color);
+  if(hair.kind==='curls'&&!tied)for(const si of [-1,1])ellipse(c,si*10.6,-31,5.4,5.4,hair.color);
  }
  c.restore();
 }
-export function wardrobeArt(c:C,photo:HTMLImageElement|undefined,look:Outfit,tint:string,hair?:{kind:string;len:number;color:string;strand:string}){
+export function wardrobeArt(c:C,photo:HTMLImageElement|undefined,look:Outfit,tint:string,hair?:{kind:string;len:number;color:string;strand:string;style?:string}){
  c.clearRect(0,0,300,210);c.fillStyle=grad(c,0,210,['#fff3fb','#ffe0f4']);c.fillRect(0,0,300,210);ellipse(c,150,95,64,68,'#fff9fa');
  for(let i=0;i<8;i++){const a=i/8*6.283;star(c,150+Math.sin(a)*93,96+Math.cos(a)*67,4+i%3*3,i%2?'#fca0d5':'#ffb551');}
  avatar(c,150,177,2.28,photo,look,tint,0,0,'#fff7ff',0,hair);

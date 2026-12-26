@@ -1,6 +1,6 @@
 import {ADMIN_PHOTO} from './adminPhoto';
 import React,{useEffect,useRef,useState} from 'react';
-import {girls,hairTraits,getGirl,garmentsWith,type GirlId,type Profile} from './data';
+import {girls,hairOf,getGirl,garmentsWith,type GirlId,type Profile} from './data';
 import {mergeRecords,removeRecord,editRecord,setRecord,dateKey,dateLabel,NAME_MAX,type ScoreRecord} from './records';
 import {scoresConfig,sharedConfigured,fetchRemoteScores,editRemoteScores} from './scores';
 
@@ -237,12 +237,12 @@ export function Admin({profile,write,records,onRecords,onAdminChange,onClose}:{p
    <section className="ps-admin-sec" aria-label="פתיחת כל הדמויות">
     <h3>דמויות</h3>
     <div className="ps-admin-chars">
-     {girls.map(g=>{const owned=profile.owned.includes(g.id),t=hairTraits[g.id];
+     {girls.map(g=>{const owned=profile.owned.includes(g.id);
       return <button type="button" key={g.id} className={'ps-admin-char'+(g.id===preview?' ps-admin-picked':'')}
         data-girl={g.id} data-owned={owned?'1':'0'} aria-pressed={g.id===preview} onClick={()=>setPreview(g.id)}>
         <img src={g.photo} alt=""/>
         <span><b>{g.name}</b><small data-val="price">{g.price?g.price.toLocaleString('he-IL'):'חינם'}</small>
-        <small data-val="hair">{t.label}</small>
+        <small data-val="hair">{hairOf(profile,g.id).label}</small>
         <em className={owned?'ps-admin-open':'ps-admin-locked'}>{owned?'פתוחה':'נעולה'}</em></span>
        </button>;})}
     </div>
@@ -250,7 +250,7 @@ export function Admin({profile,write,records,onRecords,onAdminChange,onClose}:{p
      <img src={girl.photo} alt={girl.name}/>
      <div><b>{girl.name}</b>
       <small>מזהה: {girl.id}</small>
-      <small>שיער: {hairTraits[girl.id].label}</small>
+      <small>שיער: {hairOf(profile,girl.id).label}</small>
       <small>מחיר: {girl.price?`${girl.price.toLocaleString('he-IL')} מטבעות`:'חינם'} · {profile.owned.includes(girl.id)?'פתוחה':'נעולה'}</small>
      </div>
     </div>

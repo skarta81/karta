@@ -7,17 +7,17 @@ export type ScoreRecord={name:string;distance:number;date:string;ts:number};
 export type BoardRow={name:string;distance:number;date:string};
 
 export const RECORDS_KEY='pink-sprint.records.v1';
-export const NAME_KEY='pink-sprint.records.name.v1';
-export const BOARD_SIZE=10;
-export const NAME_MAX=16;
+export const TODAY_SIZE=20;   // D9: 20 today scores
+export const ALL_SIZE=50;     // D9: 50 all-time scores
+export const NAME_MAX=20;     // D9: name required, up to 20 chars
 export const MAX_RECORDS=400;
 
 const pad=(n:number)=>String(n).padStart(2,'0');
 /** Local calendar date (never UTC): the daily board resets at the player's own midnight. */
 export const dateKey=(d=new Date())=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 export const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
-/** Display form of a date key: 2026-12-26 -> 26.12.2026. */
-export const dateLabel=(date:string)=>DATE_RE.test(date)?`${date.slice(8,10)}.${date.slice(5,7)}.${date.slice(0,4)}`:date;
+/** Display form of a date key (D9): 2026-12-26 -> 26.12.26. */
+export const dateLabel=(date:string)=>DATE_RE.test(date)?`${date.slice(8,10)}.${date.slice(5,7)}.${date.slice(2,4)}`:date;
 
 /** A name as the boards show it: trimmed, single-spaced, bounded. Anything else becomes ''. */
 export function cleanName(raw:any):string{
@@ -71,9 +71,16 @@ function bestByName(list:ScoreRecord[],keep:(r:ScoreRecord)=>boolean,limit:numbe
  return [...by.values()].sort(byDistance).slice(0,limit).map(r=>({name:r.name,distance:r.distance,date:r.date}));
 }
 /** Today's board: only runs dated today (local date), so it is empty again after midnight. */
-export const boardToday=(list:ScoreRecord[],today=dateKey(),limit=BOARD_SIZE)=>bestByName(list,r=>r.date===today,limit);
+export const boardToday=(list:ScoreRecord[],today=dateKey(),limit=TODAY_SIZE)=>bestByName(list,r=>r.date===today,limit);
 /** All-time board: each player's best run ever, with the date it was set. */
-export const boardAllTime=(list:ScoreRecord[],limit=BOARD_SIZE)=>bestByName(list,()=>true,limit);
+export const boardAllTime=(list:ScoreRecord[],limit=ALL_SIZE)=>bestByName(list,()=>true,limit);
+/** Do two lists hold the same records? Used to tell whether local saves still need a shared push. */
+export function recordsEqual(a:any,b:any):boolean{
+ const x=normalizeRecords(a),y=normalizeRecords(b);
+ if(x.length!==y.length)return false;
+ const seen=new Set(y.map(r=>`${keyOf(r)}|${r.distance}|${r.ts}`));
+ return x.every(r=>seen.has(`${keyOf(r)}|${r.distance}|${r.ts}`));
+}
 
 // ---- device storage (localStorage is the offline copy; never throws) ----
 function storage():Storage|null{try{return typeof localStorage!=='undefined'?localStorage:null;}catch{return null;}}
@@ -85,14 +92,4 @@ export function persistRecords(list:ScoreRecord[]):ScoreRecord[]{
  const clean=normalizeRecords(list),s=storage();
  if(s){try{s.setItem(RECORDS_KEY,JSON.stringify(clean));}catch{}}
  return clean;
-}
-/** The name the player used last time (so the next save is prefilled and only needs a confirm). */
-export function savedName():string{
- const s=storage();if(!s)return'';
- try{return cleanName(s.getItem(NAME_KEY)||'');}catch{return'';}
-}
-export function rememberName(name:string):string{
- const n=cleanName(name),s=storage();
- if(s){try{if(n)s.setItem(NAME_KEY,n);else s.removeItem(NAME_KEY);}catch{}}
- return n;
 }

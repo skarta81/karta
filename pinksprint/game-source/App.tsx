@@ -12,7 +12,7 @@ import {CopCut} from './CopCut';
 import {Admin,AdminCode,adminOn,setAdmin} from './Admin';
 import {ADMIN_PHOTO} from './adminPhoto';
 import {DEBUG,dbg} from './debug';
-import {loadRecords,persistRecords,addRecord,mergeRecords,boardToday,boardAllTime,dateKey,dateLabel,savedName,rememberName,cleanName,type ScoreRecord} from './records';
+import {loadRecords,persistRecords,addRecord,mergeRecords,recordsEqual,boardToday,boardAllTime,dateKey,dateLabel,cleanName,NAME_MAX,type ScoreRecord} from './records';
 import {scoresConfig,fetchRemoteScores,pushRemoteScores} from './scores';
 
 type Mode='home'|'running'|'pause'|'end';
@@ -56,11 +56,22 @@ export function App(){
  useEffect(()=>{
   const cfg=scoresConfig();if(!cfg.repo)return;
   let live=true;setShared('loading');
+  // Offline saves are queued in localStorage: when the shared board is reachable again (here or on
+  // the next save) the merge is pushed, so nothing saved while offline is lost from the shared table.
+  const flush=()=>{
+   if(!cfg.token)return;
+   const merged=persistRecords(loadRecords());
+   pushRemoteScores(merged,cfg).then(res=>{
+    if(!live||!res.ok)return;
+    setRecords(persistRecords(mergeRecords(merged,res.records||[])));setShared('ok');
+   }).catch(()=>{});
+  };
   fetchRemoteScores(cfg).then(res=>{
    if(!live)return;
    if(!res.ok){setShared('local');return;}
    const merged=persistRecords(mergeRecords(loadRecords(),res.records));
    setRecords(merged);setShared('ok');
+   if(!recordsEqual(merged,res.records))flush();
   }).catch(()=>{if(live)setShared('local');});
   return()=>{live=false;};
  },[]);
@@ -201,13 +212,14 @@ export function App(){
  // The name field opens prefilled with the last name used on this device, so a repeat player only has
  // to confirm (they can still edit it). Saving always writes localStorage first and then tries the
  // shared board; if the shared board is not configured or unreachable the score is still kept here.
- const openSave=()=>{setSaveNote('');setSaved('idle');setSaveName((n:string)=>n||savedName());setSaveOpen(true);};
+ const openSave=()=>{setSaveNote('');setSaved('idle');setSaveName((n:string)=>n||profile.name||'');setSaveOpen(true);};
  const saveRecord=async()=>{
   if(saved==='saving')return;
   const name=cleanName(saveName);
   if(!name){setSaveNote('צריך להזין שם כדי לשמור שיא.');return;}
   const next=persistRecords(addRecord(records,name,Math.max(0,Math.round(hud.score)),dateKey()));
-  setRecords(next);rememberName(name);setSaveOpen(false);setSaveNote('');
+  // D16: the name is saved in the profile so the next save opens prefilled (still editable).
+  setRecords(next);write(p=>({...p,name}));setSaveOpen(false);setSaveNote('');
   const cfg=scoresConfig();
   if(!cfg.repo||!cfg.token){
    setSaved('saved');
@@ -309,7 +321,7 @@ export function App(){
 {saved!=='saved'&&(saveOpen
  ?<div className="ps-save-form" role="group" aria-label="שמירת שיא">
     <label htmlFor="ps-save-name">השם שלך</label>
-    <input id="ps-save-name" className="ps-save-name" data-val="save-name" type="text" value={saveName} onChange={e=>setSaveName(e.target.value)} maxLength={16} placeholder="איך קוראים לך?" disabled={saved==='saving'} autoComplete="off" enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void saveRecord();}}}/>
+    <input id="ps-save-name" className="ps-save-name" data-val="save-name" type="text" value={saveName} onChange={e=>setSaveName(e.target.value)} maxLength={NAME_MAX} placeholder="איך קוראים לך?" disabled={saved==='saving'} autoComplete="off" enterKeyHint="done" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void saveRecord();}}}/>
     <div className="ps-save-actions"><button type="button" className="ps-primary" data-val="save-confirm" onClick={()=>void saveRecord()} disabled={saved==='saving'||!saveName.trim()}>{saved==='saving'?'שומרת…':'שמור שיא'}</button><button type="button" className="ps-secondary" onClick={()=>{setSaveOpen(false);setSaveNote('');}} disabled={saved==='saving'}>ביטול</button></div>
    </div>
  :<button type="button" className="ps-secondary ps-save-open" data-val="save-record" onClick={openSave}>♛ שמור שיא</button>)}
@@ -325,13 +337,13 @@ export function App(){
     <div className="ps-board" data-board="today">
      <div className="ps-board-head"><h3>שיאי היום</h3><span className="ps-board-date" data-date={todayKey}>{dateLabel(todayKey)}</span></div>
      {todayRows.length
-      ?<ol className="ps-board-rows">{todayRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)}</b></li>)}</ol>
+      ?<ol className="ps-board-rows">{todayRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b></li>)}</ol>
       :<p className="ps-board-empty">אין עדיין שיאים היום — צאו לרוץ וקבעו שיא!</p>}
     </div>
     <div className="ps-board" data-board="all">
      <div className="ps-board-head"><h3>שיאי כל הזמנים</h3><span className="ps-board-date">{allRows.length?'המובילים':'ריק'}</span></div>
      {allRows.length
-      ?<ol className="ps-board-rows">{allRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)}</b><time className="ps-record-date" dateTime={r.date}>{dateLabel(r.date)}</time></li>)}</ol>
+      ?<ol className="ps-board-rows">{allRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b><time className="ps-record-date" dateTime={r.date}>{dateLabel(r.date)}</time></li>)}</ol>
       :<p className="ps-board-empty">עוד אין שיאים — הראשונה שתשמור שיא תופיע כאן!</p>}
     </div>
     <p className="ps-records-note" role="status">{shared==='ok'?'השיאים משותפים דרך GitHub. אפשר להמשיך לשחק גם בלי חיבור — השיאים יישמרו במכשיר ויתמזגו בהמשך.':'השיאים נשמרים במכשיר הזה בלבד כשהטבלה המשותפת לא זמינה.'}</p>

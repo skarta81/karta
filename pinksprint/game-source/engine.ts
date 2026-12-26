@@ -4,7 +4,7 @@ export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar'|'magnet
 export type Power='magnet'|'chili';
 export type Spark={x:number;y:number;vx:number;vy:number;life:number};
 export type Pickup={lane:number;z:number;value:number;special:boolean;power?:Power};
-export type Race={runner:GirlId;chaser:ChaserId;world:number;t:number;lane:number;visualLane:number;air:number;crouch:number;roof:number;ride:Item|null;coins:number;score:number;tier:number;tierFlash:number;speed:number;travel:number;wave:number;next:number;scroll:number;items:Item[];sparks:Spark[];pickups:Pickup[];status:'running'|'pause'|'end';reason:'crash'|'quit';coinFlash:number;stare:number;fall:number;catchT:number;magnetT:number;chiliT:number;chiliSpeed:number;dist:number;shield:number;grace:boolean;nearMiss:number;nearFlash:number;nearCool:number;nextPower:number;nextKind:Power;};
+export type Race={runner:GirlId;chaser:ChaserId;world:number;t:number;lane:number;visualLane:number;air:number;crouch:number;roof:number;ride:Item|null;coins:number;score:number;tier:number;tierFlash:number;speed:number;travel:number;wave:number;next:number;scroll:number;items:Item[];sparks:Spark[];pickups:Pickup[];status:'running'|'pause'|'end';reason:'crash'|'quit';coinFlash:number;stare:number;fall:number;catchT:number;magnetT:number;chiliT:number;chiliSpeed:number;dist:number;shield:number;grace:boolean;nearMiss:number;nearFlash:number;nearCool:number;nextPower:number;nextKind:Power;bump:number;bumps:number;powerWait:number;};
 /** Jump arc: JUMP_TIME seconds in the air, JUMP_HEIGHT pixels at the apex, CLEAR_HEIGHT clears a block. */
 export const JUMP_TIME=.70,JUMP_HEIGHT=100,CLEAR_HEIGHT=30;
 export const CROUCH_TIME=.62;
@@ -56,19 +56,39 @@ export const tierOf=(score:number)=>clamp(Math.floor(score/TIER_POINTS),0,MAX_TI
 export const speedFactor=(tier:number)=>Math.pow(TIER_STEP,clamp(tier,0,MAX_TIER));
 export const tierSpeed=(tier:number)=>BASE_SPEED*speedFactor(tier);
 /** The run's score is measured in metres: the HUD and the result screen call it "מרחק" (distance).
- *  Every power-up (magnet / chilli pepper) sits on the track every POWER_GAP_MIN..POWER_GAP_MAX metres. */
-export const POWER_TIME=10,POWER_GAP_MIN=300,POWER_GAP_MAX=600,MAGNET_PULL=1.6,CHILI_SPEED=2;
+ *  Every power-up (magnet / chilli pepper) sits on the track POWER_GAP_BASE metres ahead, scaled by the
+ *  tier's speed factor (see POWER_GAP_BASE below). */
+/** Power-ups: 10 seconds of magnet or chilli each. The gap between them grows with the pace — ~500 m at
+ *  the start, then 500 m × the current speed tier's factor, capped at POWER_GAP_MAX — so the two powers
+ *  keep coming for the whole run without ever becoming a constant drip. POWER_GAP_MIN is the shortest
+ *  gap the jitter can produce. */
+/** Coin rows sit COIN_ROW of z apart; the magnet reaches MAGNET_AHEAD in front of the runner — about
+ *  two rows, i.e. the coins she is just about to reach. Coins level with her or in those two rows are
+ *  pulled in from all three lanes; anything further down the track stays where it is and is collected
+ *  the ordinary way when she gets there. */
+export const COIN_ROW=.073,MAGNET_AHEAD=2*COIN_ROW;
+export const POWER_TIME=10,POWER_GAP_BASE=500,POWER_GAP_JITTER=.2,POWER_GAP_MAX=1400,MAGNET_PULL=1.6,CHILI_SPEED=2;
+/** The distance from here to the next power-up: the base gap scaled by the tier's speed, ± the jitter. */
+export const powerGapFor=(tier:number)=>Math.round(Math.min(POWER_GAP_MAX,POWER_GAP_BASE*speedFactor(tier)));
+export const POWER_GAP_MIN=Math.round(POWER_GAP_BASE*(1-POWER_GAP_JITTER));
 /** Near miss: she passes an obstacle without touching it. The warning zone is about 15 cm wide on
  *  either side of a real hit (a lane is ~1 m wide, so 15 cm = .15 of a lane; the jump arc peaks at
  *  1 m = 100 px, so 15 cm of clearance = 15 px). A near miss never kills: it only raises a warning,
  *  at most once every NEAR_COOLDOWN seconds so the "אופס!" banner cannot machine-gun. */
 export const NEAR_SIDE=.15,NEAR_DUCK=.15,NEAR_CLEAR=15,NEAR_FLASH=1.1,NEAR_COOLDOWN=2;
+/** Side brush: touching the SIDE of a vehicle or obstacle no longer ends the run — she is shoved one
+ *  lane away from it (only into a lane that is really free), the "כמעט" warning shows, and SHOVE_GRACE
+ *  seconds of protection keep the shove itself from chaining into a crash. A head-on hit in the same
+ *  lane is still a crash, and so is a brush with no free lane to be thrown into. */
+export const SHOVE_GRACE=.5;
+/** How far of a lane the shove throws her body at once (she keeps sliding the rest of the way). */
+export const SHOVE_PUSH=.25;
 /** A paid continue puts her back at the same spot with a short shield so she cannot die on the spot. */
 export const CONTINUE_COST=5000,RESCUE_SHIELD=2;
 /** Obstacles are solid; coins and power-ups are not. */
 export const isObstacle=(t:Item['type'])=>t==='block'||t==='train'||t==='bar';
 export function makeRace(runner:GirlId,chaser:ChaserId,world:number):Race {
- return {runner,chaser,world,t:0,lane:0,visualLane:0,air:0,crouch:0,roof:0,ride:null,coins:0,score:0,tier:0,tierFlash:0,speed:BASE_SPEED,travel:0,wave:0,next:0,scroll:0,items:[],sparks:[],pickups:[],status:'running',reason:'quit',coinFlash:0,stare:STARE_TIME,fall:0,catchT:0,magnetT:0,chiliT:0,chiliSpeed:0,dist:0,shield:0,grace:false,nearMiss:0,nearFlash:0,nearCool:0,nextPower:0,nextKind:'magnet'};
+ return {runner,chaser,world,t:0,lane:0,visualLane:0,air:0,crouch:0,roof:0,ride:null,coins:0,score:0,tier:0,tierFlash:0,speed:BASE_SPEED,travel:0,wave:0,next:0,scroll:0,items:[],sparks:[],pickups:[],status:'running',reason:'quit',coinFlash:0,stare:STARE_TIME,fall:0,catchT:0,magnetT:0,chiliT:0,chiliSpeed:0,dist:0,shield:0,grace:false,nearMiss:0,nearFlash:0,nearCool:0,nextPower:0,nextKind:'magnet',bump:0,bumps:0,powerWait:0};
 }
 const live=(r:Race)=>r.status==='running'&&r.stare<=0&&r.reason!=='crash';
 export function move(r:Race,delta:number){if(live(r))r.lane=clamp(r.lane+delta,-1,1);}
@@ -98,7 +118,7 @@ function wave(r:Race, rng:()=>number){
  const n=r.wave++, first=n===0, lane=first?0:Math.floor(rng()*3)-1;
  const add=(l:number,z:number,type:Item['type'],opts:{special?:boolean;cars?:number}={})=>{const it:Item={lane:l,z,type};if(opts.special)it.special=true;if(opts.cars)it.cars=opts.cars;r.items.push(it);return it;};
  // The first coin line already starts close to the runner, so the run opens with coins in reach.
- if(first){for(let k=0;k<6;k++)add(0,.45-k*.073,'coin',{special:k===3});return;}
+ if(first){for(let k=0;k<6;k++)add(0,.45-k*COIN_ROW,'coin',{special:k===3});return;}
  const block=n===1?0:lane;
  const isTrain=n===1||n%3!==0;
  // Mix the three vehicle sizes: a bus, the regular train, and now and then a long multi-car train.
@@ -115,7 +135,7 @@ function wave(r:Race, rng:()=>number){
  const bar=n>=2&&rng()<.42;
  if(bar)add(safe,.135,'bar');
  const coins:Item[]=[];
- for(let k=0;k<6;k++){if(bar&&k<2)continue;coins.push(add(safe,.12-k*.073,'coin'));}
+ for(let k=0;k<6;k++){if(bar&&k<2)continue;coins.push(add(safe,.12-k*COIN_ROW,'coin'));}
  // One golden coin at the back of the line, now and then.
  if(coins.length&&rng()<GOLDEN_CHANCE)coins[coins.length-1].special=true;
  if(!pair&&n>=4&&n%3===0)add(other??0,.04,'block');
@@ -123,16 +143,27 @@ function wave(r:Race, rng:()=>number){
 }
 // Power-ups roll their own dice (Math.random) instead of the wave rng, so the obstacle/coin stream a
 // seeded run draws stays exactly what it was before power-ups existed.
-const powerGap=()=>POWER_GAP_MIN+Math.floor(Math.random()*(POWER_GAP_MAX-POWER_GAP_MIN+1));
+const powerGap=(r:Race)=>{const g=powerGapFor(r.tier);return Math.round(g*(1-POWER_GAP_JITTER+Math.random()*POWER_GAP_JITTER*2));};
 /** Drop a power-up on the track in a lane where no obstacle is waiting, or say there is no room yet.
  *  The kind alternates (magnet, chilli, magnet, ...) so both show up over a single run. */
 function spawnPower(r:Race){
- const free=[-1,0,1].filter(l=>!r.items.some(e=>isObstacle(e.type)&&e.lane===l&&e.z>-.52&&e.z<.16));
- if(!free.length)return false;
- const lane=free[Math.min(free.length-1,Math.floor(Math.random()*free.length))];
+ // A lane is usable when no obstacle is about to pass through the spot the pickup appears on.
+ const busy=(l:number,from:number,to:number)=>r.items.some(e=>isObstacle(e.type)&&e.lane===l&&e.z>from&&e.z<to);
+ const free=[-1,0,1].filter(l=>!busy(l,-.52,.16));
+ const lane=free.length?free[Math.min(free.length-1,Math.floor(Math.random()*free.length))]:-1;
+ if(lane<0)return false;
  const kind=r.nextKind;r.nextKind=kind==='magnet'?'chili':'magnet';
  r.items.push({lane,z:-.19,type:kind});
  return true;
+}
+/** A power-up that has been waiting too long (every lane blocked wave after wave) is dropped anyway, in
+ *  the lane with the most room ahead, so the two powers keep coming for the whole run and never stop. */
+function forcePower(r:Race){
+ const room=(l:number)=>{let d=1e9;for(const e of r.items)if(isObstacle(e.type)&&e.lane===l)d=Math.min(d,Math.abs(e.z+.19));return d;};
+ const lane=[-1,0,1].sort((a,b)=>room(b)-room(a))[0];
+ const kind=r.nextKind;r.nextKind=kind==='magnet'?'chili':'magnet';
+ r.items.push({lane,z:-.19,type:kind});
+ return lane;
 }
 /** Is she inside a solid obstacle right now? Used to extend the chilli's invincibility when it runs
  *  out while she is still passing through one (a train body, a block, a bar gate). */
@@ -146,11 +177,22 @@ function insideSolid(r:Race,half:number,duck:number,alt:number){
  }
  return false;
 }
+/** Is `lane` clear of solid obstacles at the depth the runner is at? A side brush may only throw her
+ *  into a lane that is really free — never out of one obstacle and straight into another. */
+function laneFree(r:Race,lane:number,duck:number,alt:number){
+ for(const e of r.items){
+  if(e.collected||e.lane!==lane)continue;
+  if(e.type==='train'){if(touchesRunner(e.z,TRAIN_DEPTH)||roofUnder(e.z,roofTailOf(e)))return false;}
+  else if(e.type==='block'&&!e.cleared){if(touchesRunner(e.z,BLOCK_DEPTH)&&alt<CLEAR_HEIGHT)return false;}
+  else if(e.type==='bar'&&!e.cleared){if(touchesRunner(e.z,BAR_DEPTH)&&duck<BAR_DUCK&&alt<BAR_CLEAR)return false;}
+ }
+ return true;
+}
 /** A paid continue after a crash: she is back on the same spot with the same distance and coins,
  *  plus RESCUE_SHIELD seconds of protection so she cannot be killed the moment she resumes. */
 export function rescue(r:Race){
  if(r.status!=='end'||r.reason!=='crash')return false;
- r.status='running';r.reason='quit';r.fall=0;r.catchT=0;r.shield=RESCUE_SHIELD;r.nearFlash=0;
+ r.status='running';r.reason='quit';r.fall=0;r.catchT=0;r.shield=RESCUE_SHIELD;r.nearFlash=0;r.bump=0;
  r.speed=r.chiliT>0?r.chiliSpeed:tierSpeed(r.tier);
  return true;
 }
@@ -179,14 +221,22 @@ export function tick(r:Race,dt:number,rng=Math.random){
  r.t+=dt;
  // Distance in metres: 36 m/s on her own feet, twice that while the chilli pepper burns (D12).
  r.dist+=36*dt*(r.chiliT>0?2:1);r.score=Math.floor(r.dist);
- // Power-ups: one is dropped every POWER_GAP_MIN..POWER_GAP_MAX metres of distance, never into a lane
+ // Power-ups: one is dropped every 500 m scaled by the current tier's speed (up to POWER_GAP_MAX), never into a lane
  // an obstacle is already using. The magnet and the chilli keep their own timers and can run together.
- if(!r.nextPower)r.nextPower=r.score+powerGap();
- if(r.score>=r.nextPower){if(spawnPower(r))r.nextPower=r.score+powerGap();else r.nextPower=r.score+20;}
+ if(!r.nextPower){r.nextPower=r.score+powerGap(r);r.powerWait=r.score;}
+ // A power-up lands every POWER_GAP_MIN..MAX metres for the whole run. When every lane happens to be
+ // taken the drop is retried a few metres later; if it keeps being blocked for twice the longest gap
+ // it is placed wherever there is the most room, so magnet and chilli never stop coming.
+ if(r.score>=r.nextPower){
+  if(spawnPower(r)){r.nextPower=r.score+powerGap(r);r.powerWait=r.score;}
+  else if(r.score-r.powerWait>=POWER_GAP_MAX*2){forcePower(r);r.nextPower=r.score+powerGap(r);r.powerWait=r.score;}
+  else r.nextPower=r.score+12;
+ }
  const chiliWasOn=r.chiliT>0;
  if(r.chiliT>0)r.chiliT=Math.max(0,r.chiliT-dt);
  if(r.magnetT>0)r.magnetT=Math.max(0,r.magnetT-dt);
  if(r.shield>0)r.shield=Math.max(0,r.shield-dt);
+ if(r.bump>0)r.bump=Math.max(0,r.bump-dt);
  if(r.nearCool>0)r.nearCool=Math.max(0,r.nearCool-dt);
  r.nearFlash=Math.max(0,r.nearFlash-dt);
  // Every TIER_POINTS the run steps up a speed tier; the change is flagged so the HUD can shout about it.
@@ -205,19 +255,34 @@ export function tick(r:Race,dt:number,rng=Math.random){
  const duck=crouchAmount(r), half=BODY_HALF-.10*duck, alt=altitude(r), airborne=alt>=CLEAR_HEIGHT;
  // The chilli's invincibility lasts until she is clear of whatever she was passing through: if it
  // runs out mid-train (or mid-block/mid-gate) she stays untouchable until she is outside it.
- if(chiliWasOn&&!chili&&insideSolid(r,half,duck,alt))r.grace=true;
- else if(r.grace&&!insideSolid(r,half,duck,alt))r.grace=false;
+ // When the pepper burns out its speed multiplier goes with it (the next pepper reads the pace she
+ // is really running at then), and if she is still inside an obstacle the grace holds her safe.
+ if(chiliWasOn&&!chili){r.chiliSpeed=0;if(insideSolid(r,half,duck,alt))r.grace=true;}
+ if(r.grace&&!insideSolid(r,half,duck,alt))r.grace=false;
  // The chili pepper (the continue shield, and the grace above) let her run straight through obstacles.
- const invincible=chili||r.shield>0||r.grace;
+ const invincible=chili||r.shield>0||r.grace||r.bump>0;
  const crash=()=>{r.reason='crash';r.fall=FALL_TIME;};
  // A near miss: she squeaks past an obstacle without touching it. A warning, never a crash — once per
  // obstacle, and at most one warning every NEAR_COOLDOWN seconds.
- const near=(e:Item)=>{if(e.near||invincible||r.nearCool>0)return;e.near=true;r.nearMiss++;r.nearFlash=NEAR_FLASH;r.nearCool=NEAR_COOLDOWN;};
+ const near=(e:Item,force=false)=>{if(e.near||invincible||(r.nearCool>0&&!force))return;e.near=true;r.nearMiss++;r.nearFlash=NEAR_FLASH;r.nearCool=NEAR_COOLDOWN;};
+ // A side brush: she grazes the side of an obstacle instead of running into its front. She is thrown
+ // one lane away from it, the warning shows and a short bump shield keeps the shove from chaining into
+ // a crash. With no free lane on her side there is nowhere to be pushed: that is still a crash.
+ const sideBrush=(e:Item):boolean=>{
+  if(invincible)return true;
+  const dir=Math.sign(r.lane-e.lane)||Math.sign(r.visualLane-e.lane)||1;
+  const target=clamp(e.lane+dir,-1,1);
+  if(target===e.lane||!laneFree(r,target,duck,alt))return false;
+  r.lane=target;r.visualLane=clamp(target-dir*SHOVE_PUSH,-1,1);
+  r.bump=SHOVE_GRACE;r.bumps++;near(e,true);
+  return true;
+ };
  for(const e of r.items){
   e.z+=v*dt*(e.type==='train'?1.23:1);
-  // The magnet drags every coin on the track to her: the lane slides toward hers and the depth closes
-  // fast until the coin is level with her, where the coin branch below picks it up.
-  if(magnet&&e.type==='coin'&&!e.collected){
+  // The magnet drags in the coins she is passing: the lane slides toward hers and the depth closes
+  // fast until the coin is level with her, where the coin branch below picks it up. Coins still ahead
+  // further down the track are left alone (they are collected normally when she gets there).
+  if(magnet&&e.type==='coin'&&!e.collected&&e.z>=RUNNER_Z-MAGNET_AHEAD){
    e.lane+=(r.visualLane-e.lane)*Math.min(1,dt*7);
    if(e.z<RUNNER_Z)e.z=Math.min(COIN_REACH-.002,e.z+MAGNET_PULL*dt);
   }
@@ -231,7 +296,7 @@ export function tick(r:Race,dt:number,rng=Math.random){
    // Below roof level the train is solid the whole way: no jumping over it, no passing through it.
    if(touchesRunner(e.z,TRAIN_DEPTH)){
     if(under){if(invincible)continue;crash();break;}
-    if(gap<=half+TRAIN_HALF+NEAR_SIDE)near(e);   // she brushed past the side of the vehicle
+    if(gap<=half+TRAIN_HALF+NEAR_SIDE&&!sideBrush(e)){crash();break;}   // she grazed the side of the vehicle
    }
    continue;
   }
@@ -243,7 +308,7 @@ export function tick(r:Race,dt:number,rng=Math.random){
      else if(airborne){e.cleared=true;if(alt<CLEAR_HEIGHT+NEAR_CLEAR)near(e);}   // a hop that only just clears it
      else{crash();break;}
     }
-    else if(gap<=half+BLOCK_HALF+NEAR_SIDE)near(e);
+    else if(gap<=half+BLOCK_HALF+NEAR_SIDE&&!sideBrush(e)){crash();break;}
    }
    continue;
   }
@@ -259,7 +324,7 @@ export function tick(r:Race,dt:number,rng=Math.random){
      else if(invincible)e.cleared=true;
      else{crash();break;}
     }
-    else if(gap<=half+BAR_HALF+NEAR_SIDE)near(e);
+    else if(gap<=half+BAR_HALF+NEAR_SIDE&&!sideBrush(e)){crash();break;}
    }
    continue;
   }

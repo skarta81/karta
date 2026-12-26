@@ -3,8 +3,8 @@ import {FileCard,useLocalState} from '@instinct/files';
 import {girls,getGirl,worlds,selections,starter,poster,cop,castFor,normalizeProfile,hairTraits,unlock,garmentPrices,fitOwns,fit,outfitFor,worldPrices,ownsWorld,unlockWorld,type Profile,type Girl,type GirlId,type Outfit} from './data';
 import {X,foot,wardrobeArt,clamp} from './art';
 import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,NEAR_COOLDOWN,POWER_TIME,CHILI_SPEED,type Race} from './engine';
-import {immersive,VW,VH} from './immersive';
-import {render3D,release3D,projectTrack} from './runner3d';
+import {immersive,VW,VH,artSkyLoaded} from './immersive';
+import {render3D,release3D,projectTrack,skyPainted} from './runner3d';
 import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
 import {Garment} from './Garment';
 import {Intro} from './Intro';
@@ -23,6 +23,8 @@ const nums=<bdi aria-hidden="true">✦</bdi>;
 /** Everything the HUD shows about the run in progress: distance, coins, speed tier, active power-up,
  *  the short shield after a paid continue, and the near-miss flash. */
 const hudOf=(r:Race)=>({coins:r.coins,score:r.score,tier:r.tier,magnetT:r.magnetT,chiliT:r.chiliT,shield:r.shield,nearFlash:r.nearFlash,nearMiss:r.nearMiss});
+/** The countdown second a power is showing (10..1), or 0 when it is off. */
+const tickOf=(t:number)=>t>0?Math.min(10,Math.ceil(t)):0;
 /** The active power-ups as one word for a data-* mirror: '', 'magnet', 'chili' or 'magnet+chili'. */
 const powerName=(m:number,c:number)=>[m>0?'magnet':'',c>0?'chili':''].filter(Boolean).join('+');
 /** Distance is shown in metres: 1 score unit is 1 m, written "1,234 מ׳". */
@@ -89,7 +91,7 @@ export function App(){
   }).catch(()=>{if(live)setShared('local');});
   return()=>{live=false;};
  },[]);
- const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0),nearRef=useRef(0);
+ const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0),nearRef=useRef(0),bumpRef=useRef(0),tickRef=useRef(0);
  const [front,setFront]=useState(false),[warnings,setWarnings]=useState('');const viewRef=useRef(false),warningRef=useRef('');
  // The policewoman cut-in (her face, close up) that plays at the start and again after the catch.
  const [cut,setCut]=useState<''|'stare'|'smile'>('');const cutRef=useRef<''|'stare'|'smile'>('');
@@ -157,7 +159,8 @@ export function App(){
     if(DEBUG&&gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);
      art.dataset.power=powerName(r.magnetT,r.chiliT);art.dataset.powerT=Math.max(r.magnetT,r.chiliT).toFixed(2);
      art.dataset.magnetT=r.magnetT.toFixed(2);art.dataset.chiliT=r.chiliT.toFixed(2);art.dataset.shield=r.shield.toFixed(2);
-     art.dataset.near=String(r.nearMiss);art.dataset.nearFlash=r.nearFlash.toFixed(2);}
+     art.dataset.near=String(r.nearMiss);art.dataset.nearFlash=r.nearFlash.toFixed(2);
+     art.dataset.bump=r.bump.toFixed(2);art.dataset.bumps=String(r.bumps);art.dataset.visualLane=r.visualLane.toFixed(3);}
     gameStage.current?.classList.toggle('ps-fall-shake',r.fall>0);
     if(r.tier!==tierRef.current){tierRef.current=r.tier;if(r.tier>0){const tier=r.tier;setSpeedFlash(tier);setTimeout(()=>setSpeedFlash(t=>t===tier?0:t),1600);}}
     if(!fell.current&&r.fall>0){fell.current=true;sfx('hit');}
@@ -165,6 +168,11 @@ export function App(){
     if(r.pickups.some(p=>p.power)){r.pickups=r.pickups.filter(p=>!p.power);sfx('power');}
     // A near miss: she squeezed past an obstacle — a warning chime to go with the banner.
     if(r.nearMiss!==nearRef.current){nearRef.current=r.nearMiss;sfx('near');}
+    // A side brush shoved her aside: a thump and a shower of sparks off her hip.
+    if(r.bumps!==bumpRef.current){bumpRef.current=r.bumps;for(let k=0;k<11;k++)r.sparks.push({x:X(r.visualLane,foot),y:foot-26-height(r),vx:(Math.random()-.5)*170,vy:-26-Math.random()*74,life:.44});sfx('bump');}
+    // The last three seconds of a power count down with a beep each second.
+    const beat=Math.max(tickOf(r.magnetT),tickOf(r.chiliT));
+    if(beat!==tickRef.current){if(beat>0&&beat<=3)sfx('tick');tickRef.current=beat;}
     if(prev!==r.coins){for(let k=0;k<7;k++)r.sparks.push({x:X(r.visualLane,foot),y:foot-23-height(r),vx:(Math.random()-.5)*108,vy:-20-Math.random()*52,life:.4});const got=r.pickups.splice(0);if(got.length)for(const p of got){flyCoin(p.lane,p.z,p.value,p.special);sfx('coin');}else{flyCoin(r.visualLane,RUNNER_Z);sfx('coin');}}
     if(r.status==='end')finish(r);
     else if(now-refresh>68){setHud(hudOf(r));if(viewRef.current){const w=[1,0,-1].map(l=>r.items.some(i=>isObstacle(i.type)&&i.lane===l&&i.z>.52&&i.z<(i.type==='train'?1.29:.985))?'1':'0').join('');if(w!==warningRef.current){warningRef.current=w;setWarnings(w);}}
@@ -187,8 +195,10 @@ export function App(){
     s.items=Array.from({length:7},(_,k)=>({lane:1,z:.36+k*.1,type:'coin' as const}));s.items.push({lane:-1,z:.68,type:'train'});home.sample=s;}
     const sample=home.sample!;
     const assets=String(assetsRef.current);
-    if(el.dataset.homeWorld!==key||el.dataset.homeAssets!==assets){
-     if(homeGL.current&&render3D(homeGL.current,sample,p,ims,true)){el.dataset.renderer='webgl';}else{immersive(c,sample,p,ims,true);el.dataset.renderer='canvas';}el.dataset.homeWorld=key;el.dataset.homeAssets=assets;
+    // The preview is a still: redraw it when the world, the photos or a world's backdrop picture changes.
+    const sky=skyPainted+'.'+artSkyLoaded;
+    if(el.dataset.homeWorld!==key||el.dataset.homeAssets!==assets||el.dataset.homeSky!==sky){
+     if(homeGL.current&&render3D(homeGL.current,sample,p,ims,true)){el.dataset.renderer='webgl';}else{immersive(c,sample,p,ims,true);el.dataset.renderer='canvas';}el.dataset.homeWorld=key;el.dataset.homeAssets=assets;el.dataset.homeSky=sky;
     }
    }
    id=requestAnimationFrame(frame);
@@ -218,7 +228,7 @@ export function App(){
    if(document.fullscreenEnabled && gameStage.current?.requestFullscreen){void gameStage.current.requestFullscreen().catch(()=>{});}
   }
   // Same policewoman every run: she stares you down, then gives chase.
-  const r=makeRace(g.id,cop.id,profile.world);raceRef.current=r;fell.current=false;tierRef.current=0;nearRef.current=0;setSpeedFlash(0);setHud(hudOf(r));banked.current=0;setContinued(false);setMode('running');
+  const r=makeRace(g.id,cop.id,profile.world);raceRef.current=r;fell.current=false;tierRef.current=0;nearRef.current=0;bumpRef.current=0;tickRef.current=0;setSpeedFlash(0);setHud(hudOf(r));banked.current=0;setContinued(false);setMode('running');
   requestAnimationFrame(()=>focusRef.current?.focus({preventScroll:true}));
  };
  const pause=useCallback(()=>{const r=raceRef.current;if(!r||r.status!=='running'||r.fall>0)return;r.status='pause';setMode('pause');},[]);
@@ -346,6 +356,9 @@ export function App(){
       {mode==='running'&&hud.chiliT>0&&<div className="ps-chili-flash" aria-hidden="true" style={{opacity:.35+.55*Math.abs(Math.sin(hud.chiliT*9))}}/>}
       {mode==='running'&&hud.magnetT>0&&<div className="ps-magnet-glow" aria-hidden="true" style={{opacity:.35+.45*Math.abs(Math.sin(hud.magnetT*5.5))}}/>}
       {mode==='running'&&hud.nearFlash>0&&<div className="ps-nearflash" role="status" data-near={hud.nearMiss} style={{opacity:Math.min(1,hud.nearFlash*2.2),transform:`scale(${(1+.12*Math.min(1,(NEAR_FLASH-hud.nearFlash)*6)).toFixed(3)})`}}><span aria-hidden="true">😮</span> אופס! כמעט נתפסת!</div>}
+      {mode==='running'&&(hud.magnetT>0||hud.chiliT>0)&&<div className="ps-countdown" role="status" aria-label="זמן הכוחות שנשאר">
+        {([['magnet','🧲','מגנט',hud.magnetT],['chili','🌶️','פלפל',hud.chiliT]] as const).filter(row=>row[3]>0).map(([k,icon,label,t])=>{const secs=Math.max(1,Math.ceil(t)),hot=secs<=3;return <div key={k} className={'ps-countdown-row'+(hot?' ps-countdown-hot':'')} data-power={k} data-secs={secs} data-time={t.toFixed(2)} data-hot={hot?'1':'0'}><span aria-hidden="true">{icon}</span><b>{label}</b><i>{secs}</i></div>;})}
+      </div>}
       {cut&&mode==='running'&&<CopCut kind={cut} photo={copPhoto}/>}
       {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עליית מהירות" data-tier={speedFlash}><span aria-hidden="true">⚡</span> מהירות! <b>×{speedFactor(speedFlash).toFixed(1)}</b></div>}
       {front&&mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{warnings.split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}

@@ -1,7 +1,7 @@
 import {trainThemes,paintTrainGuest,trainGuests,townLabels,labelsFor} from './trainArt';
 import {parisGuest} from './parisGuests';
 import { type C, box, ellipse, line, poly, clamp, themeIcon, blocker, coin, avatar, officer } from './art';
-import {getGirl,worlds,outfitFor,hairTraits,type Profile} from './data';
+import {getGirl,worlds,outfitFor,hairTraits,skyPhotos,type Profile} from './data';
 import {height,altitude,crouchAmount,carsOf,FALL_TIME,CATCH_TIME,type Race} from './engine';
 export const VW=360,VH=752,FT=574;
 const mid=180,hor=221,spread=100,reach=1.34;
@@ -52,15 +52,32 @@ function torch2d(c:C,x:number,y:number,s:number,t=0){
  sq(c,x+(Math.sin(t*7)*8-4)*s,y-(64+Math.sin(t*11)*6)*s,1.6*s,'#ffd766');
 }
 function cloud(c:C,x:number,y:number,s:number,alpha=.6){c.save();c.globalAlpha=alpha;ellipse(c,x,y,s,s*.23,'#fff1ff');ellipse(c,x-s*.38,y-s*.1,s*.43,s*.3,'#fff1ff');ellipse(c,x+s*.24,y-s*.21,s*.38,s*.36,'#fef5ff');ellipse(c,x+s*.54,y+s*.01,s*.43,s*.24,'#fde7fb');c.restore();}
+// The backdrop pictures of the two worlds that come from the owner's own photos, loaded once.
+/** Bumped when a backdrop picture arrives, so the home preview's still frame redraws with it. */
+export let artSkyLoaded=0;
+const skyArt:Record<number,HTMLImageElement|null>={};
+function skyPicture(w:number){if(w in skyArt)return skyArt[w];const src=skyPhotos[w];if(!src){skyArt[w]=null;return null;}
+ const img=new Image();img.onload=()=>{artSkyLoaded++;};img.src=src;skyArt[w]=img;return img;}
 function sky(c:C,w:number,t:number,poster:HTMLImageElement|undefined){
  const p=base[w];c.fillStyle=grad(c,0,280,[p.top,p.mid,p.fog]);c.fillRect(0,0,VW,VH);
- const sun=c.createRadialGradient(183,182,8,183,182,173);sun.addColorStop(0,'#fff9d68c');sun.addColorStop(1,'#fff9d600');c.fillStyle=sun;c.fillRect(0,0,VW,352);
- for(let i=0;i<25;i++){const x=(57*i+9)%358,y=15+(43*i)%197; sq(c,x,y,1.5+i%4*.75+Math.sin(t*2+i)*.7,i%3===0?p.glint+'ab':'#fff4fc7c');}
- for(let i=0;i<7;i++){const x=((i*87+t*5)%475)-56,y=69+i%4*30;cloud(c,x,y,23+i%3*12,w===3?.56:.31);}
- for(let row=0;row<2;row++){
+ const pic=skyPicture(w),hasPic=!!(pic&&pic.naturalWidth);
+ if(hasPic&&pic){
+  // The world's own picture as the horizon: cover-cropped into the sky band, then faded into the
+  // world's haze so the track the game draws below it still reads. The painted sky is what shows
+  // while the picture loads, and what stays if it never does.
+  const bottom=176,sc=Math.max(VW/pic.naturalWidth,bottom/pic.naturalHeight),dw=pic.naturalWidth*sc,dh=pic.naturalHeight*sc;
+  c.save();c.beginPath();c.rect(0,0,VW,bottom);c.clip();c.drawImage(pic,(VW-dw)/2,bottom-dh,dw,dh);c.restore();
+  const fade=c.createLinearGradient(0,bottom*.6,0,bottom*1.12);fade.addColorStop(0,p.fog+'00');fade.addColorStop(1,p.fog);
+  c.fillStyle=fade;c.fillRect(0,bottom*.6,VW,bottom*.55);
+ }else{
+  const sun=c.createRadialGradient(183,182,8,183,182,173);sun.addColorStop(0,'#fff9d68c');sun.addColorStop(1,'#fff9d600');c.fillStyle=sun;c.fillRect(0,0,VW,352);
+  for(let i=0;i<25;i++){const x=(57*i+9)%358,y=15+(43*i)%197; sq(c,x,y,1.5+i%4*.75+Math.sin(t*2+i)*.7,i%3===0?p.glint+'ab':'#fff4fc7c');}
+  for(let i=0;i<7;i++){const x=((i*87+t*5)%475)-56,y=69+i%4*30;cloud(c,x,y,23+i%3*12,w===3?.56:.31);}
+  for(let row=0;row<2;row++){
    c.fillStyle=p.a[row+2]+(row?'83':'5f');c.beginPath();c.moveTo(0,224);
    for(let i=0;i<10;i++){const x=i*40;c.quadraticCurveTo(x+13,166+(i*13+row*29)%45,x+42,226-row*5);}
    c.lineTo(VW,345);c.lineTo(0,345);c.fill();
+  }
  }
  if(w===4){const path=[[181,77],[183,103],[187,150],[194,189],[205,219],[197,219],[190,202],[173,202],[166,219],[158,219],[170,182],[175,146],[179,105]];poly(c,path,'#544059');line(c,168,193,194,193,'#654658',3);line(c,174,166,188,166,'#654658',2);line(c,180,77,180,62,'#654658',1.4);box(c,153,172,56,4,1,'#734f58');for(const [i,ladybug] of [true,false].entries()){c.save();c.translate(153+i*28,138);c.scale(.24,.24);parisGuest(c,ladybug);c.restore();}}
  if(w===3&&poster?.naturalWidth){
@@ -69,7 +86,7 @@ function sky(c:C,w:number,t:number,poster:HTMLImageElement|undefined){
    line(c,93,221,93,247,'#ceadf0',4);line(c,267,221,267,247,'#ceadf0',4);
    for(let i=0;i<7;i++)sq(c,87+i*30,233,3,'#f9d9ff');
  }
- if(w===5){
+ if(w===5&&!hasPic){
   // The store's far wall and the big red sign hanging over the aisle, with a yellow price tag.
   c.fillStyle=grad(c,146,262,['#fff3da','#ecd3ad']);c.fillRect(0,146,VW,116);
   box(c,0,146,VW,7,0,'#e8cfa6');
@@ -83,7 +100,7 @@ function sky(c:C,w:number,t:number,poster:HTMLImageElement|undefined){
   line(c,88,16,88,30,'#8d2430',3);line(c,272,16,272,30,'#8d2430',3);
   c.restore();
  }
- if(w===6){
+ if(w===6&&!hasPic){
   // Turquoise sea, karst cliffs, palms and the carved stone sign standing above the treeline.
   const sea=grad(c,146,214,['#9ff2e2','#3cc6ce','#2192b4']);c.fillStyle=sea;c.fillRect(0,146,VW,78);
   for(let i=0;i<3;i++){const x=[46,152,280][i],top=[118,104,132][i];

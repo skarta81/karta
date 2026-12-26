@@ -27,7 +27,7 @@ with sync_playwright() as p:
         pg = ctx.new_page()
         pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         pg.on("console", lambda m: errors.append(f"console.error: {m.text[:200]}") if m.type == "error" and "favicon" not in m.text else None)
-        pg.add_init_script("localStorage.setItem('pink-sprint.intro.v1','true');window.__psDebugOn=true;")
+        pg.add_init_script("localStorage.setItem('ps_ok','1');localStorage.setItem('pink-sprint.intro.v1','true');window.__psDebugOn=true;")
         if no_gl:
             pg.add_init_script("(()=>{const orig=HTMLCanvasElement.prototype.getContext;"
                                "HTMLCanvasElement.prototype.getContext=function(t,...a){if(String(t).startsWith('webgl'))return null;return orig.call(this,t,...a);};})()")

@@ -4,7 +4,7 @@ export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar'|'magnet
 export type Power='magnet'|'chili';
 export type Spark={x:number;y:number;vx:number;vy:number;life:number};
 export type Pickup={lane:number;z:number;value:number;special:boolean;power?:Power};
-export type Race={runner:GirlId;chaser:ChaserId;world:number;t:number;lane:number;visualLane:number;air:number;crouch:number;roof:number;ride:Item|null;coins:number;score:number;tier:number;tierFlash:number;speed:number;travel:number;wave:number;next:number;scroll:number;items:Item[];sparks:Spark[];pickups:Pickup[];status:'running'|'pause'|'end';reason:'crash'|'quit';coinFlash:number;stare:number;fall:number;catchT:number;magnetT:number;chiliT:number;shield:number;grace:boolean;nearMiss:number;nearFlash:number;nearCool:number;nextPower:number;nextKind:Power;};
+export type Race={runner:GirlId;chaser:ChaserId;world:number;t:number;lane:number;visualLane:number;air:number;crouch:number;roof:number;ride:Item|null;coins:number;score:number;tier:number;tierFlash:number;speed:number;travel:number;wave:number;next:number;scroll:number;items:Item[];sparks:Spark[];pickups:Pickup[];status:'running'|'pause'|'end';reason:'crash'|'quit';coinFlash:number;stare:number;fall:number;catchT:number;magnetT:number;chiliT:number;chiliSpeed:number;dist:number;shield:number;grace:boolean;nearMiss:number;nearFlash:number;nearCool:number;nextPower:number;nextKind:Power;};
 /** Jump arc: JUMP_TIME seconds in the air, JUMP_HEIGHT pixels at the apex, CLEAR_HEIGHT clears a block. */
 export const JUMP_TIME=.70,JUMP_HEIGHT=100,CLEAR_HEIGHT=30;
 export const CROUCH_TIME=.62;
@@ -68,7 +68,7 @@ export const CONTINUE_COST=5000,RESCUE_SHIELD=2;
 /** Obstacles are solid; coins and power-ups are not. */
 export const isObstacle=(t:Item['type'])=>t==='block'||t==='train'||t==='bar';
 export function makeRace(runner:GirlId,chaser:ChaserId,world:number):Race {
- return {runner,chaser,world,t:0,lane:0,visualLane:0,air:0,crouch:0,roof:0,ride:null,coins:0,score:0,tier:0,tierFlash:0,speed:BASE_SPEED,travel:0,wave:0,next:0,scroll:0,items:[],sparks:[],pickups:[],status:'running',reason:'quit',coinFlash:0,stare:STARE_TIME,fall:0,catchT:0,magnetT:0,chiliT:0,shield:0,grace:false,nearMiss:0,nearFlash:0,nearCool:0,nextPower:0,nextKind:'magnet'};
+ return {runner,chaser,world,t:0,lane:0,visualLane:0,air:0,crouch:0,roof:0,ride:null,coins:0,score:0,tier:0,tierFlash:0,speed:BASE_SPEED,travel:0,wave:0,next:0,scroll:0,items:[],sparks:[],pickups:[],status:'running',reason:'quit',coinFlash:0,stare:STARE_TIME,fall:0,catchT:0,magnetT:0,chiliT:0,chiliSpeed:0,dist:0,shield:0,grace:false,nearMiss:0,nearFlash:0,nearCool:0,nextPower:0,nextKind:'magnet'};
 }
 const live=(r:Race)=>r.status==='running'&&r.stare<=0&&r.reason!=='crash';
 export function move(r:Race,delta:number){if(live(r))r.lane=clamp(r.lane+delta,-1,1);}
@@ -151,7 +151,7 @@ function insideSolid(r:Race,half:number,duck:number,alt:number){
 export function rescue(r:Race){
  if(r.status!=='end'||r.reason!=='crash')return false;
  r.status='running';r.reason='quit';r.fall=0;r.catchT=0;r.shield=RESCUE_SHIELD;r.nearFlash=0;
- r.speed=tierSpeed(r.tier)*(r.chiliT>0?CHILI_SPEED:1);
+ r.speed=r.chiliT>0?r.chiliSpeed:tierSpeed(r.tier);
  return true;
 }
 export function tick(r:Race,dt:number,rng=Math.random){
@@ -176,7 +176,9 @@ export function tick(r:Race,dt:number,rng=Math.random){
   if(r.fall<=0&&r.catchT>=CATCH_TIME)r.status='end';
   return;
  }
- r.t+=dt;r.score=Math.floor(r.t*36);
+ r.t+=dt;
+ // Distance in metres: 36 m/s on her own feet, twice that while the chilli pepper burns (D12).
+ r.dist+=36*dt*(r.chiliT>0?2:1);r.score=Math.floor(r.dist);
  // Power-ups: one is dropped every POWER_GAP_MIN..POWER_GAP_MAX metres of distance, never into a lane
  // an obstacle is already using. The magnet and the chilli keep their own timers and can run together.
  if(!r.nextPower)r.nextPower=r.score+powerGap();
@@ -191,9 +193,11 @@ export function tick(r:Race,dt:number,rng=Math.random){
  const tier=tierOf(r.score);
  if(tier>r.tier){r.tier=tier;r.tierFlash=TIER_FLASH;}
  r.tierFlash=Math.max(0,r.tierFlash-dt);
- // The chilli pepper doubles the speed tier's pace for its ten seconds; the rest is a smooth blend.
+ // The chilli pepper is a hard x2 of the speed she had when she grabbed it: tier-ups during its ten
+ // seconds do not change it, and when it ends the speed blends back to the current tier's pace.
  const chili=r.chiliT>0, magnet=r.magnetT>0;
- r.speed+=(tierSpeed(tier)*(chili?CHILI_SPEED:1)-r.speed)*(1-Math.exp(-dt/.30));
+ if(chili){if(r.chiliSpeed<=0)r.chiliSpeed=r.speed*CHILI_SPEED;r.speed=r.chiliSpeed;}
+ else r.speed+=(tierSpeed(tier)-r.speed)*(1-Math.exp(-dt/.30));
  const v=r.speed;r.travel+=v*dt;
  r.visualLane+=(r.lane-r.visualLane)*Math.min(1,dt*15);r.air=Math.max(0,r.air-dt);r.crouch=Math.max(0,r.crouch-dt);r.scroll=(r.scroll+v*dt)%1;
  r.coinFlash=Math.max(0,r.coinFlash-dt);
@@ -263,7 +267,8 @@ export function tick(r:Race,dt:number,rng=Math.random){
    if(e.collected||e.z<RUNNER_Z||e.z>COIN_REACH)continue;
    if(gap>half+COIN_HALF)continue;
    e.collected=true;
-   if(e.type==='magnet')r.magnetT=POWER_TIME;else r.chiliT=POWER_TIME;
+   if(e.type==='magnet')r.magnetT=POWER_TIME;
+   else {r.chiliT=POWER_TIME;r.chiliSpeed=r.speed*CHILI_SPEED;}
    r.pickups.push({lane:e.lane,z:e.z,value:0,special:false,power:e.type});
    continue;
   }

@@ -130,7 +130,7 @@ export function App(){
    pending=(r&&r.status==='running')?Math.min(pending+elapsed,MAX_DT*2):0;
    if(r&&r.status==='running'){
     let left=pending;pending=0;
-    const prev=r.coins,boost=dbg()?.boost;if(boost&&r.t<boost/36)r.t=boost/36;
+    const prev=r.coins,boost=dbg()?.boost;if(boost&&r.dist<boost){r.t=Math.max(r.t,boost/36);r.dist=boost;}
     while(left>1e-9&&r.status==='running'){const step=Math.min(left,MAX_DT);left-=step;tick(r,step);}
     // Test-only mirrors of the pose/animation state (same style as the datasets the 3D renderer sets).
     // Test-only seam: `window.__psDebug.near = 1` fires one near-miss flash so a UI test can see the

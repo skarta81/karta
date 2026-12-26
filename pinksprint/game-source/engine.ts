@@ -263,7 +263,14 @@ function fairGuard(r:Race){
    if(cut<0||e.z<r.items[cut].z)cut=i;               // the one furthest back goes first
   }
   if(cut<0)return;
+  const dead=r.items[cut];
   r.items.splice(cut,1);
+  // A train taken off the track takes the coins that were riding its roof with it: their roof is
+  // gone, so nobody could ever collect them and they would just hang in the air over an empty lane.
+  if(dead.type==='train'&&r.items.some(o=>o.roof)){
+   const [lo,hi]=spanOf(dead);
+   for(let i=r.items.length-1;i>=0;i--){const o=r.items[i];if(o.roof&&!o.collected&&o.lane===dead.lane&&o.z>=lo-.08&&o.z<=hi+.08)r.items.splice(i,1);}
+  }
  }
 }
 // Power-ups roll their own dice (Math.random) instead of the wave rng, so the obstacle/coin stream a

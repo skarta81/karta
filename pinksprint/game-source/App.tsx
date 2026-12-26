@@ -145,13 +145,13 @@ export function App(){
    setRecords(merged);setShared('ok');setRefreshed(n=>n+1);
    if(!recordsEqual(merged,res.records))flush();
   }).catch(keepLocal).finally(()=>{syncBusy.current=false;syncAt.current=Date.now();setRefreshing(false);});
- },[],);
+ },[]);
  // Once on load, and again every time the „שיאים” tab is opened: a record a friend just saved shows
  // up without a reload. The tab pull is skipped inside 4s of the last one (see syncShared).
  useEffect(()=>{
   if(!sharedConfigured(scoresConfig()))return;
   setShared('loading');syncShared(true);
-},[]);
+ },[syncShared]);
  useEffect(()=>{if(tab==='records')syncShared();},[tab,syncShared]);
  const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0),nearRef=useRef(0),bumpRef=useRef(0),tickRef=useRef(0);
  const [front,setFront]=useState(false),[warnings,setWarnings]=useState('');const viewRef=useRef(false),warningRef=useRef('');
@@ -552,8 +552,8 @@ export function App(){
    {mode==='home'&&<div className="ps-home-help"><p className="ps-tip">החליקי לצדדים כדי לזוז, למעלה כדי לקפוץ ולמטה כדי להתכופף, או השתמשי בחצים שעל המסך. כשרכבת מתקרבת, עִברי לנתיב אחר.</p><button type="button" className="ps-secondary ps-replay" onClick={()=>setIntroReplay(n=>n+1)}>▶ איך משחקים</button></div>}
   </>}
   {tab==='records'&&<section className="ps-section ps-pages ps-records" aria-label="טבלת שיאים" data-shared={shared==='ok'?'1':shared==='local'?'0':''} data-refreshed={refreshed}>
-    <div className="ps-section-title"><h2>שיאים</h2><span>{shared==='ok'?'טבלה משותפת':'שיאים במכשיר הזה'}</span></div>
-    <div className="ps-records-refresh-row"><button type="button" className="ps-secondary ps-records-refresh" data-val="records-refresh" aria-label="רענון טבלת השיאים" aria-busy={refreshing} disabled={refreshing} onClick={()=>syncShared(true)}><span aria-hidden="true">↻</span> {refreshing?'מרענן…':'רענן'}</button>{shared==='local'&&<small className="ps-records-offline" role="status">הטבלה המשותפת לא זמינה כרגע — ננסה שוב ברענון הבא</small>}</div>
+    <div className="ps-section-title"><h2>שיאים</h2><span>{shared==='ok'?'טבלה משותפת':'שיאים במכשיר הזה'}</span><button type="button" className="ps-secondary ps-records-refresh" data-val="records-refresh" aria-label="רענון טבלת השיאים" aria-busy={refreshing} disabled={refreshing} onClick={()=>syncShared(true)}><span aria-hidden="true">↻</span> {refreshing?'מרענן…':'רענן'}</button></div>
+    {shared==='local'&&<small className="ps-records-offline" role="status">הטבלה המשותפת לא זמינה כרגע — ננסה שוב ברענון הבא</small>}
     <p className="ps-desc">שיאי היום מתאפסים כל חצות (לפי התאריך במכשיר). {shared==='ok'?'השיאים משותפים לכל מי שפותח את המשחק.':'אין חיבור לטבלה המשותפת — השיאים נשמרים במכשיר הזה ומתמזגים כשהיא זמינה.'}</p>
     <div className="ps-board" data-board="today">
      <div className="ps-board-head"><h3>שיאי היום</h3><span className="ps-board-date" data-date={todayKey}>{dateLabel(todayKey)}</span></div>

@@ -202,9 +202,9 @@ function makeBloom(renderer:any,scene:any,camera:any,w:number,h:number){
  const cam=new T.OrthographicCamera(-1,1,1,-1,0,1),geo=new T.PlaneGeometry(2,2);
  const vs='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const mkMat=(fs:string,uniforms:any)=>new T.ShaderMaterial({vertexShader:vs,fragmentShader:fs,uniforms,depthTest:false,depthWrite:false});
- const brightMat=mkMat('uniform sampler2D tD;uniform float th;varying vec2 vUv;void main(){vec4 c=texture2D(tD,vUv);float l=max(c.r,max(c.g,c.b));float k=max(0.,l-th)/max(1e-4,1.-th);gl_FragColor=vec4(c.rgb*k,1.);}',{tD:{value:sceneRT.texture},th:{value:.72}});
+ const brightMat=mkMat('uniform sampler2D tD;uniform float th;varying vec2 vUv;void main(){vec4 c=texture2D(tD,vUv);float l=max(c.r,max(c.g,c.b));float k=max(0.,l-th)/max(1e-4,1.-th);gl_FragColor=vec4(c.rgb*k,1.);}',{tD:{value:sceneRT.texture},th:{value:.80}});
  const blurMat=mkMat('uniform sampler2D tD;uniform vec2 dir;varying vec2 vUv;void main(){vec4 s=texture2D(tD,vUv)*.227;s+=texture2D(tD,vUv+dir*1.3846)*.316;s+=texture2D(tD,vUv-dir*1.3846)*.316;s+=texture2D(tD,vUv+dir*3.2308)*.070;s+=texture2D(tD,vUv-dir*3.2308)*.070;gl_FragColor=s;}',{tD:{value:null},dir:{value:new T.Vector2()}});
- const compMat=mkMat('uniform sampler2D tS;uniform sampler2D tB;uniform float k;varying vec2 vUv;void main(){vec4 c=texture2D(tS,vUv);vec3 b=texture2D(tB,vUv).rgb;gl_FragColor=vec4(pow(c.rgb+b*k,vec3(.4545)),1.);}',{tS:{value:sceneRT.texture},tB:{value:blurA.texture},k:{value:.85}});
+ const compMat=mkMat('uniform sampler2D tS;uniform sampler2D tB;uniform float k;varying vec2 vUv;void main(){vec4 c=texture2D(tS,vUv);vec3 b=texture2D(tB,vUv).rgb;gl_FragColor=vec4(pow(c.rgb+b*k,vec3(.4545)),1.);}',{tS:{value:sceneRT.texture},tB:{value:blurA.texture},k:{value:.55}});
  const quad=new T.Mesh(geo,brightMat),qs=new T.Scene();qs.add(quad);
  const pass=(m:any,target:any)=>{quad.material=m;renderer.setRenderTarget(target);renderer.render(qs,cam);};
  return {
@@ -364,7 +364,7 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
  const rail=mat(0x9e90a5,.28,.6),metal=heroMat(p.metal,.26,.52,.35),light=soft(p.light),cream=mat(0xe6c7ab), pink=mat(p.pastel),gold=heroMat(0xe79e31,.22,.55,.45),goldCore=heroMat(0xffde72,.24,.35,.35), black=mat(0x332638),rust=mat(0x775664,.81);
  // The coins glow a little from the inside: emissive costs no draw call, and it is what makes a coin
  // row read against a busy world's wall.
- gold.emissive=new T.Color(0x4d2400);gold.emissiveIntensity=.35;goldCore.emissive=new T.Color(0x6b3c00);goldCore.emissiveIntensity=.40;
+ gold.emissive=new T.Color(0x4d2400);gold.emissiveIntensity=.22;goldCore.emissive=new T.Color(0x6b3c00);goldCore.emissiveIntensity=.26;
  if(env)for(const m of [metal,gold,goldCore] as any[]){m.envMap=env.texture;m.envMapIntensity=.9;}
  const shadowMap=texture(64,64,c=>{const g=c.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#170e21d9');g.addColorStop(.45,'#170e2180');g.addColorStop(1,'#170e2100');c.fillStyle=g;c.fillRect(0,0,64,64);});
  const chunks:any[]=[];
@@ -684,7 +684,7 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
  // A soft additive halo ball: cheap glow that reads from every angle (the coin spin would turn a flat
  // billboard edge-on half the time).
  const haloMat=(color:any,opacity:number)=>new T.MeshBasicMaterial({color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false});
- const goldenHalo=haloMat(0xffe27a,.20),magnetHalo=haloMat(0x7ff2ff,.22),chiliHalo=haloMat(0xff7a3c,.24);
+ const goldenHalo=haloMat(0xffe27a,.14),magnetHalo=haloMat(0x7ff2ff,.20),chiliHalo=haloMat(0xff7a3c,.22);
  const coins=Array.from({length:28},()=>{const a=group(sc);const bore=mesh(a,disc,gold,0,0,0,.307,.083,.307);bore.rotation.x=Math.PI/2;for(const s of [-1,1]){const ring=mesh(a,new T.TorusGeometry(.244,.029,9,34),goldCore,0,0,s*.050,1,1,1);box(a,goldCore,0,0,s*.054,.103,.107,.026).rotation.z=Math.PI/4;}return a;});
 // The golden coin (worth five normal ones): bigger, lit from inside and ringed with a bright halo.
 const goldBright=new T.MeshStandardMaterial({color:0xffd23c,emissive:0xffa800,emissiveIntensity:.9,roughness:.22,metalness:.45,fog:false});

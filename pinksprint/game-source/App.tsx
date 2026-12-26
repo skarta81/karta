@@ -103,7 +103,7 @@ export function App(){
  // Admin mode: after the admin code, the policewoman close-ups show the real portrait (localStorage flag).
  const [admin,setAdminMode]=useState(()=>adminOn());
  const [pendingFit,setPendingFit]=useState<{kind:keyof Outfit;index:number}|null>(null);
- const [looksId,setLooksId]=useState<GirlId|null>(null),[mirrorAngle,setMirrorAngle]=useState(false),[lookCategory,setLookCategory]=useState<keyof Outfit>('top');
+ const [looksId,setLooksId]=useState<GirlId|null>(null),[lookCategory,setLookCategory]=useState<keyof Outfit>('top');
  // Three-dimensional turning of the figure in the designer: drag with a pointer, or let it spin on its own.
  const spinRef=useRef(0),dragRef=useRef<{x:number;a:number}|null>(null);
  const imageRefs=useRef<Record<string,HTMLImageElement>>({});
@@ -211,13 +211,13 @@ export function App(){
    const dt=Math.min(.06,(now-(then||now))/1000);then=now;
    if(!dragRef.current)spinRef.current+=dt*.75;
    const gl=mirrorGL.current;
-   if(gl&&renderWardrobe(gl,wardrobeGirl.id,look,mirrorAngle,imageRefs.current[wardrobeGirl.id],spinRef.current))el.dataset.renderer='webgl';
+   if(gl&&renderWardrobe(gl,wardrobeGirl.id,look,false,imageRefs.current[wardrobeGirl.id],spinRef.current))el.dataset.renderer='webgl';
    else if(c){c.setTransform(2,0,0,2,0,0);wardrobeArt(c,imageRefs.current[wardrobeGirl.id],look,wardrobeGirl.tint,hairTraits[wardrobeGirl.id]);el.dataset.renderer='canvas';}
    if(DEBUG)el.dataset.spin=spinRef.current.toFixed(2);
    id=requestAnimationFrame(frame);
   };
   id=requestAnimationFrame(frame);return()=>cancelAnimationFrame(id);
- },[tab,loaded,wardrobeGirl,look,mirrorAngle]);
+ },[tab,loaded,wardrobeGirl,look]);
  const play=()=>{
   if(!save.ready)return;
   viewRef.current=false;setFront(false);warningRef.current='';setWarnings('');
@@ -434,7 +434,7 @@ export function App(){
    <div className="ps-wardrobe"><div className="ps-mirror" aria-label={`סיבוב התלת-ממד של ${wardrobeGirl.name}`}
     onPointerDown={e=>{dragRef.current={x:e.clientX,a:spinRef.current};e.currentTarget.setPointerCapture?.(e.pointerId);}}
     onPointerMove={e=>{const d=dragRef.current;if(!d)return;spinRef.current=d.a+(e.clientX-d.x)*.013;}}
-    onPointerUp={()=>{dragRef.current=null;}} onPointerCancel={()=>{dragRef.current=null;}}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><img src={wardrobeGirl.photo} alt=""/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairTraits[wardrobeGirl.id].label}</small></span></div><span className="ps-spin-hint">גררי לסובב ↻</span><button className="ps-mirror-angle" type="button" aria-pressed={mirrorAngle} onClick={()=>setMirrorAngle(v=>!v)}>{mirrorAngle?'מבט קדמי':'מבט מהצד'}</button></div>
+    onPointerUp={()=>{dragRef.current=null;}} onPointerCancel={()=>{dragRef.current=null;}}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><img src={wardrobeGirl.photo} alt=""/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairTraits[wardrobeGirl.id].label}</small></span></div><span className="ps-spin-hint">גררי לסובב ↻</span></div>
    <div className="ps-looks"><div className="ps-look-cats" aria-label="סוג פריט">{selections.map(row=><button key={row.key} type="button" aria-pressed={lookCategory===row.key} onClick={()=>{setLookCategory(row.key);setPendingFit(null);setMessage('');}}>{row.key==='pants'?'מכנס':row.label}</button>)}</div>{selections.filter(row=>row.key===lookCategory).map(row=><fieldset key={row.key}><legend>{row.label}</legend><div>{row.items.map((item,i)=>{const owns=fitOwns(profile,row.key,i),price=garmentPrices[row.key][i],wearing=look[row.key]===i;return <button type="button" key={item} className="ps-garment-option" aria-pressed={wearing} disabled={!save.ready} onClick={()=>{setPendingFit(null);setMessage('');if(owns)write(p=>fit(p,wardrobeGirl.id,row.key,i));else if(profile.coins>=price)setPendingFit({kind:row.key,index:i});else setMessage(`צריך עוד ${fmt(price-profile.coins)} מטבעות בשביל ${item}.`);}}><Garment kind={row.key} index={i}/><span>{item}</span><small>{wearing?'✓ נלבש':owns?(price?'נקנה':'חינם'):`✦ ${fmt(price)} מטבעות`}</small></button>;})}</div></fieldset>)}</div></div>
 
    {pendingFit&&<div className="ps-purchase ps-fit-purchase" role="region" aria-label="אישור קנייה בארון"><p>לקנות ולהלביש {selections.find(x=>x.key===pendingFit.kind)?.items[pendingFit.index]} ב־{fmt(garmentPrices[pendingFit.kind][pendingFit.index])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{write(p=>fit(p,wardrobeGirl.id,pendingFit.kind,pendingFit.index,true));setPendingFit(null);setMessage('הפריט בארון כבר לבוש!');}}>לקנות ולהלביש</button><button type="button" className="ps-secondary" onClick={()=>setPendingFit(null)}>ביטול</button></div>}

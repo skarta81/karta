@@ -224,8 +224,9 @@ function spawnPower(r:Race){
  // A lane is usable when no obstacle is about to pass through the spot the pickup appears on.
  const busy=(l:number,from:number,to:number)=>r.items.some(e=>isObstacle(e.type)&&e.lane===l&&e.z>from&&e.z<to);
  const free=[-1,0,1].filter(l=>!busy(l,-.52,.16));
- const lane=free.length?free[Math.min(free.length-1,Math.floor(Math.random()*free.length))]:-1;
- if(lane<0)return false;
+ // -1 is the left lane, so "no free lane" has to be tested on the list itself, never on the lane number.
+ if(!free.length)return false;
+ const lane=free[Math.floor(Math.random()*free.length)];
  const kind=r.nextKind;r.nextKind=kind==='magnet'?'chili':'magnet';
  r.items.push({lane,z:-.19,type:kind});
  return true;
@@ -320,7 +321,9 @@ export function tick(r:Race,dt:number,rng=Math.random){
  // The chilli pepper is a hard x2 of the speed she had when she grabbed it: tier-ups during its ten
  // seconds do not change it, and when it ends the speed blends back to the current tier's pace.
  const chili=r.chiliT>0, magnet=r.magnetT>0;
- if(chili){if(r.chiliSpeed<=0)r.chiliSpeed=r.speed*CHILI_SPEED;r.speed=r.chiliSpeed;}
+ // The pepper doubles the pace of the tier she is in — never whatever speed she happened to be
+ // carrying (a second pepper right after the first one ends used to double the leftovers again).
+ if(chili){if(r.chiliSpeed<=0)r.chiliSpeed=tierSpeed(r.tier)*CHILI_SPEED;r.speed=r.chiliSpeed;}
  else r.speed+=(tierSpeed(tier)-r.speed)*(1-Math.exp(-dt/.30));
  const v=r.speed;r.travel+=v*dt;
  r.visualLane+=(r.lane-r.visualLane)*Math.min(1,dt*15);r.air=Math.max(0,r.air-dt);r.crouch=Math.max(0,r.crouch-dt);r.scroll=(r.scroll+v*dt)%1;
@@ -356,7 +359,7 @@ export function tick(r:Race,dt:number,rng=Math.random){
   // The magnet drags in the coins she is passing: the lane slides toward hers and the depth closes
   // fast until the coin is level with her, where the coin branch below picks it up. Coins still ahead
   // further down the track are left alone (they are collected normally when she gets there).
-  if(magnet&&e.type==='coin'&&!e.collected&&e.z>=RUNNER_Z-MAGNET_AHEAD){
+  if(magnet&&e.type==='coin'&&!e.collected&&e.z>=RUNNER_Z-MAGNET_AHEAD&&e.z<=COIN_REACH){
    e.lane+=(r.visualLane-e.lane)*Math.min(1,dt*7);
    if(e.z<RUNNER_Z)e.z=Math.min(COIN_REACH-.002,e.z+MAGNET_PULL*dt);
   }
@@ -407,7 +410,7 @@ export function tick(r:Race,dt:number,rng=Math.random){
    if(gap>half+COIN_HALF)continue;
    e.collected=true;
    if(e.type==='magnet')r.magnetT=POWER_TIME;
-   else {r.chiliT=POWER_TIME;r.chiliSpeed=r.speed*CHILI_SPEED;}
+   else {r.chiliT=POWER_TIME;r.chiliSpeed=tierSpeed(r.tier)*CHILI_SPEED;}
    r.pickups.push({lane:e.lane,z:e.z,value:0,special:false,power:e.type});
    continue;
   }

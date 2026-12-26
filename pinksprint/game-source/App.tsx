@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {FileCard,useLocalState} from '@instinct/files';
 import {girls,getGirl,worlds,selections,starter,poster,cop,castFor,normalizeProfile,hairTraits,unlock,garmentPrices,fitOwns,fit,outfitFor,worldPrices,ownsWorld,unlockWorld,type Profile,type Girl,type GirlId,type Outfit} from './data';
 import {X,foot,wardrobeArt,clamp} from './art';
-import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,NEAR_COOLDOWN,POWER_TIME,CHILI_SPEED,type Race} from './engine';
+import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,tierSpeed,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,NEAR_COOLDOWN,POWER_TIME,CHILI_SPEED,type Race} from './engine';
 import {immersive,VW,VH,artSkyLoaded} from './immersive';
 import {render3D,release3D,projectTrack,skyPainted} from './runner3d';
 import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
@@ -155,7 +155,7 @@ export function App(){
     // Test-only seam: `window.__psDebug.power = 'chili' | 'magnet'` grants that power now, so a UI test
     // can see its chip / aura / red flash without waiting for the right pickup (the rules themselves
     // are covered by the engine tests).
-    if(DEBUG){const d=dbg();if(d&&d.power){const k=d.power;d.power=0;if(k==='chili'){r.chiliT=POWER_TIME;r.chiliSpeed=r.speed*CHILI_SPEED;}else if(k==='magnet')r.magnetT=POWER_TIME;}}
+    if(DEBUG){const d=dbg();if(d&&d.power){const k=d.power;d.power=0;if(k==='chili'){r.chiliT=POWER_TIME;r.chiliSpeed=tierSpeed(r.tier)*CHILI_SPEED;}else if(k==='magnet')r.magnetT=POWER_TIME;}}
     if(DEBUG&&gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);
      art.dataset.power=powerName(r.magnetT,r.chiliT);art.dataset.powerT=Math.max(r.magnetT,r.chiliT).toFixed(2);
      art.dataset.magnetT=r.magnetT.toFixed(2);art.dataset.chiliT=r.chiliT.toFixed(2);art.dataset.shield=r.shield.toFixed(2);

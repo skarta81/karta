@@ -1,9 +1,10 @@
 import type { GirlId, ChaserId } from './data';
 import { clamp } from './art';
-export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar';cars?:number;checked?:boolean;collected?:boolean;cleared?:boolean;special?:boolean};
+export type Item={lane:number;z:number;type:'coin'|'block'|'train'|'bar'|'magnet'|'chili';cars?:number;checked?:boolean;collected?:boolean;cleared?:boolean;special?:boolean;near?:boolean};
+export type Power='magnet'|'chili';
 export type Spark={x:number;y:number;vx:number;vy:number;life:number};
-export type Pickup={lane:number;z:number;value:number;special:boolean};
-export type Race={runner:GirlId;chaser:ChaserId;world:number;t:number;lane:number;visualLane:number;air:number;crouch:number;roof:number;ride:Item|null;coins:number;score:number;tier:number;tierFlash:number;speed:number;travel:number;wave:number;next:number;scroll:number;items:Item[];sparks:Spark[];pickups:Pickup[];status:'running'|'pause'|'end';reason:'crash'|'quit';coinFlash:number;stare:number;fall:number;catchT:number;};
+export type Pickup={lane:number;z:number;value:number;special:boolean;power?:Power};
+export type Race={runner:GirlId;chaser:ChaserId;world:number;t:number;lane:number;visualLane:number;air:number;crouch:number;roof:number;ride:Item|null;coins:number;score:number;tier:number;tierFlash:number;speed:number;travel:number;wave:number;next:number;scroll:number;items:Item[];sparks:Spark[];pickups:Pickup[];status:'running'|'pause'|'end';reason:'crash'|'quit';coinFlash:number;stare:number;fall:number;catchT:number;magnetT:number;chiliT:number;shield:number;grace:boolean;nearMiss:number;nearFlash:number;nearCool:number;nextPower:number;nextKind:Power;};
 /** Jump arc: JUMP_TIME seconds in the air, JUMP_HEIGHT pixels at the apex, CLEAR_HEIGHT clears a block. */
 export const JUMP_TIME=.70,JUMP_HEIGHT=100,CLEAR_HEIGHT=30;
 export const CROUCH_TIME=.62;
@@ -54,8 +55,20 @@ export const BASE_SPEED=.26,TIER_POINTS=500,TIER_STEP=1.10,MAX_TIER=8,TIER_FLASH
 export const tierOf=(score:number)=>clamp(Math.floor(score/TIER_POINTS),0,MAX_TIER);
 export const speedFactor=(tier:number)=>Math.pow(TIER_STEP,clamp(tier,0,MAX_TIER));
 export const tierSpeed=(tier:number)=>BASE_SPEED*speedFactor(tier);
+/** The run's score is measured in metres: the HUD and the result screen call it "מרחק" (distance).
+ *  Every power-up (magnet / chilli pepper) sits on the track every POWER_GAP_MIN..POWER_GAP_MAX metres. */
+export const POWER_TIME=10,POWER_GAP_MIN=300,POWER_GAP_MAX=600,MAGNET_PULL=1.6,CHILI_SPEED=2;
+/** Near miss: she passes an obstacle without touching it. The warning zone is about 15 cm wide on
+ *  either side of a real hit (a lane is ~1 m wide, so 15 cm = .15 of a lane; the jump arc peaks at
+ *  1 m = 100 px, so 15 cm of clearance = 15 px). A near miss never kills: it only raises a warning,
+ *  at most once every NEAR_COOLDOWN seconds so the "אופס!" banner cannot machine-gun. */
+export const NEAR_SIDE=.15,NEAR_DUCK=.15,NEAR_CLEAR=15,NEAR_FLASH=1.1,NEAR_COOLDOWN=2;
+/** A paid continue puts her back at the same spot with a short shield so she cannot die on the spot. */
+export const CONTINUE_COST=5000,RESCUE_SHIELD=2;
+/** Obstacles are solid; coins and power-ups are not. */
+export const isObstacle=(t:Item['type'])=>t==='block'||t==='train'||t==='bar';
 export function makeRace(runner:GirlId,chaser:ChaserId,world:number):Race {
- return {runner,chaser,world,t:0,lane:0,visualLane:0,air:0,crouch:0,roof:0,ride:null,coins:0,score:0,tier:0,tierFlash:0,speed:BASE_SPEED,travel:0,wave:0,next:0,scroll:0,items:[],sparks:[],pickups:[],status:'running',reason:'quit',coinFlash:0,stare:STARE_TIME,fall:0,catchT:0};
+ return {runner,chaser,world,t:0,lane:0,visualLane:0,air:0,crouch:0,roof:0,ride:null,coins:0,score:0,tier:0,tierFlash:0,speed:BASE_SPEED,travel:0,wave:0,next:0,scroll:0,items:[],sparks:[],pickups:[],status:'running',reason:'quit',coinFlash:0,stare:STARE_TIME,fall:0,catchT:0,magnetT:0,chiliT:0,shield:0,grace:false,nearMiss:0,nearFlash:0,nearCool:0,nextPower:0,nextKind:'magnet'};
 }
 const live=(r:Race)=>r.status==='running'&&r.stare<=0&&r.reason!=='crash';
 export function move(r:Race,delta:number){if(live(r))r.lane=clamp(r.lane+delta,-1,1);}
@@ -108,6 +121,39 @@ function wave(r:Race, rng:()=>number){
  if(!pair&&n>=4&&n%3===0)add(other??0,.04,'block');
  if(!isTrain&&n%4===3)for(let k=0;k<3;k++)add(block,.01-k*.085,'coin');
 }
+// Power-ups roll their own dice (Math.random) instead of the wave rng, so the obstacle/coin stream a
+// seeded run draws stays exactly what it was before power-ups existed.
+const powerGap=()=>POWER_GAP_MIN+Math.floor(Math.random()*(POWER_GAP_MAX-POWER_GAP_MIN+1));
+/** Drop a power-up on the track in a lane where no obstacle is waiting, or say there is no room yet.
+ *  The kind alternates (magnet, chilli, magnet, ...) so both show up over a single run. */
+function spawnPower(r:Race){
+ const free=[-1,0,1].filter(l=>!r.items.some(e=>isObstacle(e.type)&&e.lane===l&&e.z>-.52&&e.z<.16));
+ if(!free.length)return false;
+ const lane=free[Math.min(free.length-1,Math.floor(Math.random()*free.length))];
+ const kind=r.nextKind;r.nextKind=kind==='magnet'?'chili':'magnet';
+ r.items.push({lane,z:-.19,type:kind});
+ return true;
+}
+/** Is she inside a solid obstacle right now? Used to extend the chilli's invincibility when it runs
+ *  out while she is still passing through one (a train body, a block, a bar gate). */
+function insideSolid(r:Race,half:number,duck:number,alt:number){
+ for(const e of r.items){
+  if(e.collected)continue;
+  const gap=Math.abs(e.lane-r.visualLane);
+  if(e.type==='train'){if(r.ride!==e&&gap<=half+TRAIN_HALF&&touchesRunner(e.z,TRAIN_DEPTH))return true;}
+  else if(e.type==='block'){if(!e.cleared&&gap<=half+BLOCK_HALF&&touchesRunner(e.z,BLOCK_DEPTH)&&alt<CLEAR_HEIGHT)return true;}
+  else if(e.type==='bar'){if(!e.cleared&&gap<=half+BAR_HALF&&touchesRunner(e.z,BAR_DEPTH)&&duck<BAR_DUCK&&alt<BAR_CLEAR)return true;}
+ }
+ return false;
+}
+/** A paid continue after a crash: she is back on the same spot with the same distance and coins,
+ *  plus RESCUE_SHIELD seconds of protection so she cannot be killed the moment she resumes. */
+export function rescue(r:Race){
+ if(r.status!=='end'||r.reason!=='crash')return false;
+ r.status='running';r.reason='quit';r.fall=0;r.catchT=0;r.shield=RESCUE_SHIELD;r.nearFlash=0;
+ r.speed=tierSpeed(r.tier)*(r.chiliT>0?CHILI_SPEED:1);
+ return true;
+}
 export function tick(r:Race,dt:number,rng=Math.random){
  if(r.status!=='running')return;
  // One tick never integrates more than MAX_DT, whatever the host clock says.
@@ -131,19 +177,46 @@ export function tick(r:Race,dt:number,rng=Math.random){
   return;
  }
  r.t+=dt;r.score=Math.floor(r.t*36);
+ // Power-ups: one is dropped every POWER_GAP_MIN..POWER_GAP_MAX metres of distance, never into a lane
+ // an obstacle is already using. The magnet and the chilli keep their own timers and can run together.
+ if(!r.nextPower)r.nextPower=r.score+powerGap();
+ if(r.score>=r.nextPower){if(spawnPower(r))r.nextPower=r.score+powerGap();else r.nextPower=r.score+20;}
+ const chiliWasOn=r.chiliT>0;
+ if(r.chiliT>0)r.chiliT=Math.max(0,r.chiliT-dt);
+ if(r.magnetT>0)r.magnetT=Math.max(0,r.magnetT-dt);
+ if(r.shield>0)r.shield=Math.max(0,r.shield-dt);
+ if(r.nearCool>0)r.nearCool=Math.max(0,r.nearCool-dt);
+ r.nearFlash=Math.max(0,r.nearFlash-dt);
  // Every TIER_POINTS the run steps up a speed tier; the change is flagged so the HUD can shout about it.
  const tier=tierOf(r.score);
  if(tier>r.tier){r.tier=tier;r.tierFlash=TIER_FLASH;}
  r.tierFlash=Math.max(0,r.tierFlash-dt);
- r.speed+=(tierSpeed(tier)-r.speed)*(1-Math.exp(-dt/.30));
+ // The chilli pepper doubles the speed tier's pace for its ten seconds; the rest is a smooth blend.
+ const chili=r.chiliT>0, magnet=r.magnetT>0;
+ r.speed+=(tierSpeed(tier)*(chili?CHILI_SPEED:1)-r.speed)*(1-Math.exp(-dt/.30));
  const v=r.speed;r.travel+=v*dt;
  r.visualLane+=(r.lane-r.visualLane)*Math.min(1,dt*15);r.air=Math.max(0,r.air-dt);r.crouch=Math.max(0,r.crouch-dt);r.scroll=(r.scroll+v*dt)%1;
  r.coinFlash=Math.max(0,r.coinFlash-dt);
  if(r.t>=r.next){wave(r,rng);r.next=r.t+Math.max(1.22,2.02-r.t*.009);}
  const duck=crouchAmount(r), half=BODY_HALF-.10*duck, alt=altitude(r), airborne=alt>=CLEAR_HEIGHT;
+ // The chilli's invincibility lasts until she is clear of whatever she was passing through: if it
+ // runs out mid-train (or mid-block/mid-gate) she stays untouchable until she is outside it.
+ if(chiliWasOn&&!chili&&insideSolid(r,half,duck,alt))r.grace=true;
+ else if(r.grace&&!insideSolid(r,half,duck,alt))r.grace=false;
+ // The chili pepper (the continue shield, and the grace above) let her run straight through obstacles.
+ const invincible=chili||r.shield>0||r.grace;
  const crash=()=>{r.reason='crash';r.fall=FALL_TIME;};
+ // A near miss: she squeaks past an obstacle without touching it. A warning, never a crash — once per
+ // obstacle, and at most one warning every NEAR_COOLDOWN seconds.
+ const near=(e:Item)=>{if(e.near||invincible||r.nearCool>0)return;e.near=true;r.nearMiss++;r.nearFlash=NEAR_FLASH;r.nearCool=NEAR_COOLDOWN;};
  for(const e of r.items){
   e.z+=v*dt*(e.type==='train'?1.23:1);
+  // The magnet drags every coin on the track to her: the lane slides toward hers and the depth closes
+  // fast until the coin is level with her, where the coin branch below picks it up.
+  if(magnet&&e.type==='coin'&&!e.collected){
+   e.lane+=(r.visualLane-e.lane)*Math.min(1,dt*7);
+   if(e.z<RUNNER_Z)e.z=Math.min(COIN_REACH-.002,e.z+MAGNET_PULL*dt);
+  }
   const gap=Math.abs(e.lane-r.visualLane);
   if(e.type==='train'){
    const under=gap<=half+TRAIN_HALF, overRoof=under&&roofUnder(e.z,roofTailOf(e));
@@ -152,22 +225,46 @@ export function tick(r:Race,dt:number,rng=Math.random){
    // hops from one roof to the next: mid-air over the neighbouring lane, its roof catches her.
    if(overRoof&&alt>=ROOF_LAND){r.ride=e;r.roof=ROOF_HEIGHT;r.air=0;r.crouch=0;continue;}
    // Below roof level the train is solid the whole way: no jumping over it, no passing through it.
-   if(touchesRunner(e.z,TRAIN_DEPTH)&&under){crash();break;}
+   if(touchesRunner(e.z,TRAIN_DEPTH)){
+    if(under){if(invincible)continue;crash();break;}
+    if(gap<=half+TRAIN_HALF+NEAR_SIDE)near(e);   // she brushed past the side of the vehicle
+   }
    continue;
   }
   if(e.type==='block'){
    // Blocks are solid: they have to be jumped over or avoided lane-wise, the whole time they overlap.
-   if(!e.cleared&&touchesRunner(e.z,BLOCK_DEPTH)&&gap<=half+BLOCK_HALF){
-    if(airborne)e.cleared=true;else{crash();break;}
+   if(!e.cleared&&touchesRunner(e.z,BLOCK_DEPTH)){
+    if(gap<=half+BLOCK_HALF){
+     if(invincible)e.cleared=true;
+     else if(airborne){e.cleared=true;if(alt<CLEAR_HEIGHT+NEAR_CLEAR)near(e);}   // a hop that only just clears it
+     else{crash();break;}
+    }
+    else if(gap<=half+BLOCK_HALF+NEAR_SIDE)near(e);
    }
    continue;
   }
   if(e.type==='bar'){
    // A low bar gate: a crouch gets you under it, and a jump from the ground lifts you right into it.
    // Coming down from high above the track (a hop off a vehicle roof) clears the bar over the top.
-   if(!e.cleared&&touchesRunner(e.z,BAR_DEPTH)&&gap<=half+BAR_HALF){
-    if(duck>=BAR_DUCK||alt>=BAR_CLEAR)e.cleared=true;else{crash();break;}
+   if(!e.cleared&&touchesRunner(e.z,BAR_DEPTH)){
+    if(gap<=half+BAR_HALF){
+     if(duck>=BAR_DUCK||alt>=BAR_CLEAR){
+      e.cleared=true;
+      if((duck>=BAR_DUCK&&duck<BAR_DUCK+NEAR_DUCK)||(alt>=BAR_CLEAR&&alt<BAR_CLEAR+NEAR_CLEAR))near(e);
+     }
+     else if(invincible)e.cleared=true;
+     else{crash();break;}
+    }
+    else if(gap<=half+BAR_HALF+NEAR_SIDE)near(e);
    }
+   continue;
+  }
+  if(e.type==='magnet'||e.type==='chili'){
+   if(e.collected||e.z<RUNNER_Z||e.z>COIN_REACH)continue;
+   if(gap>half+COIN_HALF)continue;
+   e.collected=true;
+   if(e.type==='magnet')r.magnetT=POWER_TIME;else r.chiliT=POWER_TIME;
+   r.pickups.push({lane:e.lane,z:e.z,value:0,special:false,power:e.type});
    continue;
   }
   // A coin is only in reach while it is still level with the runner; once it has gone past her

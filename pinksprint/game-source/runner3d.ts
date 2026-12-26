@@ -318,6 +318,35 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
   mesh(a,new T.TorusGeometry(.50*s,.012,8,30),goldHalo2,0,0,0,1,1,1);
   for(let k=0;k<4;k++){const ang=k*Math.PI/2+.4;bulb(a,goldHalo,Math.cos(ang)*.56*s,Math.sin(ang)*.56*s,0,.048,.048,.03);}
   return a;});
+ // Power-up pickups: a horseshoe magnet (cyan ring) and a chilli pepper (red ring), drawn on a
+ // billboard so the icon reads from either camera, floating in a glowing ring above the track.
+ const magnetTex=texture(128,128,c=>{
+  c.clearRect(0,0,128,128);c.lineCap='butt';c.lineJoin='round';c.strokeStyle='#e5324f';c.lineWidth=21;
+  c.beginPath();c.arc(64,60,29,Math.PI,0);c.moveTo(35,60);c.lineTo(35,86);c.moveTo(93,60);c.lineTo(93,86);c.stroke();
+  c.fillStyle='#eef3fb';c.fillRect(25,82,20,19);c.fillRect(83,82,20,19);
+  c.fillStyle='#ffffff5c';c.fillRect(29,26,7,26);c.fillRect(85,26,7,26);
+ });
+ const chiliTex=texture(128,128,c=>{
+  c.clearRect(0,0,128,128);
+  c.fillStyle='#e02b2b';c.beginPath();c.moveTo(50,40);c.bezierCurveTo(80,32,100,52,93,80);c.bezierCurveTo(86,108,48,116,28,106);c.bezierCurveTo(44,90,38,62,50,40);c.fill();
+  c.fillStyle='#ff8f8f';c.beginPath();c.ellipse(64,60,6,15,-.42,0,6.3);c.fill();
+  c.strokeStyle='#3f9b4a';c.lineWidth=9;c.lineCap='round';c.beginPath();c.moveTo(50,40);c.bezierCurveTo(56,27,69,23,80,25);c.stroke();
+  c.fillStyle='#ffffff4d';c.beginPath();c.ellipse(44,52,2.6,6,-.5,0,6.3);c.fill();
+ });
+ const powerObj=(tex:any,ring:any,halo:any)=>{const a=group(sc);
+  const pic=mesh(a,new T.PlaneGeometry(1.42,1.42),new T.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.12,side:T.DoubleSide,toneMapped:false,fog:false}),0,0,0,1,1,1);
+  a.userData.pic=pic;
+  const r1=mesh(a,new T.TorusGeometry(.62,.034,9,34),soft(ring),0,0,0,1,1,1);
+  const r2=mesh(a,new T.TorusGeometry(.83,.016,8,30),soft(halo),0,0,0,1,1,1);
+  a.userData.rings=[r1,r2];return a;};
+ const powers={magnet:Array.from({length:4},()=>powerObj(magnetTex,0x7ff2ff,0x4fd8ff)),chili:Array.from({length:4},()=>powerObj(chiliTex,0xffbe4a,0xff5a2e))};
+ // Aura rings that follow the runner: a cyan ring for the magnet, a red burning ring for the chilli.
+ const auraOf=(color:any,glowColor:any)=>{const g=group(sc);const m=soft(color);
+  for(let k=0;k<3;k++){const ring=mesh(g,new T.TorusGeometry(1.02+k*.33,.030+k*.008,8,38),m,0,0,0,1,1,1);ring.rotation.x=Math.PI/2;}
+  for(let k=0;k<8;k++){const ang=k/8*Math.PI*2;bulb(g,m,Math.cos(ang)*1.40,.10+Math.sin(k*1.7)*.14,k%2?-.40:.40,.062,.062,.062);}
+  g.userData.glow=bulb(g,new T.MeshBasicMaterial({color:glowColor,transparent:true,opacity:.16,depthWrite:false,fog:false}),0,1.15,0,.92,1.12,.92);
+  g.visible=false;return g;};
+ const aura=auraOf(0x7ff2ff,0x8fe8ff),burn=auraOf(0xff5a2e,0xff3b1e);
  const gateSign=texture(256,96,c=>{c.fillStyle='#3a1b4d';c.beginPath();c.roundRect(0,0,256,96,18);c.fill();c.fillStyle='#ffd75e';c.beginPath();c.roundRect(7,7,242,82,13);c.fill();
   c.fillStyle='#3a1b4d';c.beginPath();c.moveTo(34,24);c.lineTo(62,24);c.lineTo(62,46);c.lineTo(82,46);c.lineTo(48,74);c.lineTo(14,46);c.lineTo(34,46);c.closePath();c.fill();
   c.font='800 46px Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('להתכופף',168,52,170);});
@@ -332,7 +361,7 @@ function makeStage(out:HTMLCanvasElement,w:number){watchGL(out);const surface=ou
  });
  const blocks=Array.from({length:9},()=>{const a=group(sc);box(a,rust,0,.78,0,1.79,1.4,1.91);box(a,pink,0,1.48,0,1.85,.15,1.96);box(a,black,0,.15,0,1.88,.21,1.92);box(a,metal,0,.49,.989,1.84,.15,.032);for(const k of [-1,1])bulb(a,soft(0xffd285),k*.61,.48,1.014,.117,.096,.053);const pr=group(a,0,1.50,0);pr.scale.setScalar(.58);model(pr,w,p,goldCore,light);return a;});
  out.dataset.trainRoof=JSON.stringify(roof);
- return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0};
+ return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,powers,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0};
 }
 function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();s.renderer.dispose();}
 /** Where a track position (lane,z) sits on screen, 0..1 in the 3D canvas. Used so a collected coin
@@ -346,7 +375,7 @@ export function release3D(out:HTMLCanvasElement){const s=state.get(out);if(s)fre
 export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<string,HTMLImageElement>,preview=false,front=false){
  let s=state.get(out);if(s===false)return false;
  try{if(!s||s.w!==r.world){if(s)free(s);s=null;s=makeStage(out,r.world);state.set(out,s);}
- const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trainPools,trainList}=s;
+ const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trainPools,trainList,powers,aura,burn}=s;
  const key=[r.runner,preview?'':r.chaser,Number(!!images[r.runner]?.naturalWidth),Number(!!images[r.chaser]?.naturalWidth),...Object.values(outfitFor(p,r.runner))].join('.');
  if(s.humanKey!==key){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);
  s.runner=makeRaceHuman(sc,r.runner,outfitFor(p,r.runner),false,images[r.runner]);s.chaser=preview?null:makeRaceHuman(sc,r.chaser,outfitFor(p,r.runner),true,undefined);s.humanKey=key;}
@@ -368,6 +397,11 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
  moveRaceHuman(runner,t,j,r.lane-r.visualLane,false,preview,front,crouchAmount(r),0,down,0,runTraits[r.runner]?.limp||0);
  runner.root.position.y+=r.roof/48;   // up on a train roof she runs along the roof, not on the track
  steps.runner.position.x=x;steps.runner.position.z=runner.root.position.z;steps.runner.material.opacity=.77-j*.19;
+ // Power-up auras: the magnet ring spins around her, the chilli pepper burns red around her.
+ const auraOn=!preview&&r.magnetT>0, burnOn=!preview&&r.chiliT>0;
+ aura.visible=auraOn;burn.visible=burnOn;
+ if(auraOn){aura.position.set(x,r.roof/48+.06,runner.root.position.z);aura.rotation.y=t*2.6;aura.scale.setScalar(1+.07*Math.sin(t*6.2));if(aura.userData.glow)aura.userData.glow.material.opacity=.10+.10*Math.abs(Math.sin(t*3.4));}
+ if(burnOn){burn.position.set(x,r.roof/48+.06,runner.root.position.z);burn.rotation.y=t*7.6;burn.scale.setScalar(1+.11*Math.sin(t*13));if(burn.userData.glow)burn.userData.glow.material.opacity=.12+.22*Math.abs(Math.sin(t*9.5));}
  if(DEBUG){const box=new T.Box3().setFromObject(runner.root);out.dataset.runnerTop=box.max.y.toFixed(2);out.dataset.runnerHeight=(box.max.y-box.min.y).toFixed(2);}
  if(chaser){
   // She follows the runner: the same lane, slightly to the side, a short gap behind her, cutting across lanes with a little lag.
@@ -402,8 +436,8 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   if(d){out.dataset.chaserY=(chaser.root.position.y||0).toFixed(2);out.dataset.chaserRot=chaser.root.rotation.y.toFixed(2);
    const cb=new T.Box3().setFromObject(chaser.root);out.dataset.chaserBox=[cb.min.x,cb.max.x,cb.max.y].map(v=>v.toFixed(2)).join(',');
    const rb=new T.Box3().setFromObject(runner.root);out.dataset.runnerBox=[rb.min.x,rb.max.x,rb.max.y].map(v=>v.toFixed(2)).join(',');}}
- let nc=0,nb=0,nr=0,ng=0;const liveTrains=[],usedTrains=new Set<any>();
- for(const row of [coins,golden,blocks,bars,trainList])for(const a of row)a.visible=false;
+ let nc=0,nb=0,nr=0,ng=0,nm=0,nch=0;const liveTrains=[],usedTrains=new Set<any>();
+ for(const row of [coins,golden,blocks,bars,trainList,powers.magnet,powers.chili])for(const a of row)a.visible=false;
  for(const item of r.items){
   const z=(item.z-1)*28;
   if(item.type==='train'){
@@ -421,6 +455,15 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
    continue;
   }
   if(z<-73||z>4.5)continue;
+  if(item.type==='magnet'||item.type==='chili'){
+   // A power-up pickup: the icon floats in its ring, spinning slowly and bobbing above the track.
+   const a=item.type==='magnet'?powers.magnet[nm++]:powers.chili[nch++];if(!a)continue;
+   a.visible=true;a.position.set(item.lane*2.55,1.34+Math.sin(t*3.1+item.z*12)*.11,z);
+   a.rotation.y=Math.sin(t*1.9+item.z*5)*.32;a.rotation.z=Math.sin(t*2.6+item.z*7)*.12;
+   for(const ring of a.userData.rings)ring.rotation.z=t*2.4+item.z*4;
+   if(a.userData.pic)a.userData.pic.scale.setScalar(1+.06*Math.sin(t*6+item.z*9));
+   continue;
+  }
   const a=item.type==='coin'?(item.special?golden[ng++]:coins[nc++]):item.type==='bar'?bars[nr++]:blocks[nb++];if(!a)continue;
   a.visible=true;a.position.set(item.lane*2.55,item.type==='coin'?(item.special?1.13:1.01)+Math.sin(t*2+item.z*15)*.033:0,z);
   if(item.type==='coin'){a.rotation.y=t*(item.special?3.6:2)+item.z*3;if(item.special)a.scale.setScalar(1+.07*Math.sin(t*7+item.z*9));}

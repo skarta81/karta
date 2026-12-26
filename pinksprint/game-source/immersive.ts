@@ -185,6 +185,24 @@ function laneTrain(c:C,w:number,lane:number,z:number,cam:number,cars=3){
   if(i===0){if(w===0||w===1)box(c,x+7*k,y-b-9*k,6*k,9*k,1.5*k,p.trim);if(w===2)box(c,x-2*k,y-b-10*k,4*k,10*k,1.5*k,p.trim);if(w===3)ellipse(c,x,y-b-4*k,5*k,2.5*k,p.trim);if(w===4)line(c,x+8*k,y-b,x+4*k,y-b-10*k,p.trim,1.8*k);}
  }
 }
+/** A power-up pickup on the 2D track: the magnet or the chilli pepper in a glowing ring. */
+function powerIcon(c:C,kind:'magnet'|'chili',x:number,y:number,s:number,t:number){
+ const ring=kind==='magnet'?'#7ff2ff':'#ffbe4a';
+ c.save();c.translate(x,y);
+ ellipse(c,0,0,s*3.2,s*2.4,kind==='magnet'?'#7ff2ff2e':'#ff8a4a33');
+ c.strokeStyle=ring;c.lineWidth=Math.max(1.3,s*.30);c.beginPath();c.ellipse(0,0,s*2.4,s*1.8,0,0,7);c.stroke();
+ c.scale(s,s);c.rotate(Math.sin(t*2.4)*.12);
+ if(kind==='magnet'){
+  c.strokeStyle='#e5324f';c.lineWidth=1.05;c.lineCap='butt';c.lineJoin='round';
+  c.beginPath();c.arc(0,-.1,1.45,Math.PI,0);c.moveTo(-1.45,-.1);c.lineTo(-1.45,1.15);c.moveTo(1.45,-.1);c.lineTo(1.45,1.15);c.stroke();
+  c.fillStyle='#eef3fb';c.fillRect(-2.0,1.05,1.05,.95);c.fillRect(.95,1.05,1.05,.95);
+ } else {
+  c.fillStyle='#e02b2b';c.beginPath();c.moveTo(-.55,-1.45);c.bezierCurveTo(.9,-1.85,2,.55,1.3,2.05);c.bezierCurveTo(.6,3.3,-1.6,3.5,-2.5,2.8);c.bezierCurveTo(-1.65,1.55,-1.55,-.4,-.55,-1.45);c.fill();
+  c.fillStyle='#ff8f8f';c.beginPath();c.ellipse(.35,-.35,.30,.72,-.42,0,6.3);c.fill();
+  c.strokeStyle='#3f9b4a';c.lineWidth=.52;c.lineCap='round';c.beginPath();c.moveTo(-.55,-1.45);c.bezierCurveTo(-.15,-2.25,.65,-2.55,1.35,-2.35);c.stroke();
+ }
+ c.restore();
+}
 export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElement>, preview=false){
  const w=r.world,pal=base[w],t=r.t,cam=r.visualLane*8,sc=r.scroll;
  sky(c,w,t,ims.poster);floor(c,pal,w,sc,cam);
@@ -205,6 +223,7 @@ export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElemen
   if(item.type==='coin'){coin(c,x,y-23*s,s*1.18,t+item.z*4);}
   else if(item.type==='train'){laneTrain(c,w,item.lane,item.z,cam,carsOf(item));}
   else if(item.type==='bar'){barGate(c,x,y,s);}
+  else if(item.type==='magnet'||item.type==='chili'){powerIcon(c,item.type,x,y-42*s,s*1.9,t+item.z*3);}
   else{
    const wide=24*s, zBack=Math.max(0,item.z-.14), xBack=qx(item.lane,zBack,cam), yBack=qy(zBack), back=qscale(zBack)*23;
    poly(c,[[x-wide-2,y-1],[x+wide+2,y-1],[xBack+back,yBack],[xBack-back,yBack]],'#22123066');
@@ -229,6 +248,16 @@ export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElemen
   c.restore();
  }
  const running=r.status==='running'&&r.fall<=0&&r.catchT<=0,gait=Math.abs(Math.sin(t*18));
+ // Power-up glow around her: cyan rings for the magnet, a pulsing red heat for the chilli pepper.
+ if(!preview&&(r.magnetT>0||r.chiliT>0)){
+  const ph=Math.abs(Math.sin(t*(r.chiliT>0?11:6)));
+  if(r.chiliT>0){c.save();c.globalAlpha=.16+.24*ph;ellipse(c,rx,FT-72,54,88,'#ff2a18');c.restore();}
+  if(r.magnetT>0){
+   c.save();c.globalAlpha=.20+.20*ph;ellipse(c,rx,FT-8,96,30,'#7ff2ff');
+   c.globalAlpha=.5+.4*ph;c.strokeStyle='#7ff2ff';for(let i=0;i<3;i++){c.lineWidth=2.3;c.beginPath();c.ellipse(rx,FT-8-5*i,70+i*22,19+i*7,0,0,7);c.stroke();}
+   c.restore();
+  }
+ }
  c.save();c.translate(rx+6*tumble,FT);c.rotate(clamp((r.lane-r.visualLane)*.32,-.18,.18)+.028*Math.sin(t*18)+tumble*1.0);
  avatar(c,0,0,1.94,ims[active.id],outfitFor(p,active.id),active.tint,t*18,jump+(running?gait*2.4:0),'#fff1ff',crouchAmount(r),hairTraits[active.id]);c.restore();
  for(let j=0;j<10;j++){const k=(t*.55+j*.141)%1,sg=j%2?1:-1,x=mid+sg*(90+80*k),y=330+340*k;

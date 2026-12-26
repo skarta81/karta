@@ -69,12 +69,26 @@
     blip(1568,0.55,'sine',t+0.36,0.32); blip(2349,0.42,'sine',t+0.37,0.13);
     for(var k=0;k<5;k++) blip(3136+k*180,0.09,'sine',t+0.30+k*0.06,0.055);
   }
+  // Power-up picked up: a bright rising shimmer, different from the coin chime.
+  function sfxPower(){ if(!ctx) return; var t=ctx.currentTime;
+    var up=[523,659,784,1046,1318]; for(var i=0;i<up.length;i++){ blip(up[i],0.20,'triangle',t+i*0.045,0.30); blip(up[i]*2,0.14,'sine',t+i*0.045+0.01,0.10); }
+    blip(1568,0.42,'sine',t+0.24,0.28); blip(2093,0.34,'sine',t+0.27,0.12);
+  }
+  // Near miss: a short "whoop" — she was almost caught, but she is still running.
+  function sfxNear(){ if(!ctx) return; var t=ctx.currentTime;
+    var o=ctx.createOscillator(), g=ctx.createGain(); o.type='triangle';
+    o.frequency.setValueAtTime(880,t); o.frequency.exponentialRampToValueAtTime(300,t+0.20);
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.30,t+0.02); g.gain.exponentialRampToValueAtTime(0.0005,t+0.22);
+    o.connect(g); g.connect(sfxGain); o.start(t); o.stop(t+0.24);
+    blip(520,0.09,'square',t+0.10,0.14);
+  }
   // Called by the game itself at the exact moment of a pickup / collision / jump / purchase.
   window.__psSfx=function(name){
     if(name==='mute') { return; }
     ensure(); if(!ctx||muted) return;
     if(ctx.state==='suspended'){ try{ ctx.resume(); }catch(e){} }
     if(name==='coin') sfxCoin(); else if(name==='hit') sfxHit(); else if(name==='jump') sfxJump(); else if(name==='buy') sfxBuy();
+    else if(name==='power') sfxPower(); else if(name==='near') sfxNear();
   };
 
   // ---- music follows the run: plays while the runner is on the track, muted on home/pause/end ----

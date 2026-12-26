@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {FileCard,useLocalState} from '@instinct/files';
 import {girls,getGirl,worlds,selections,starter,poster,cop,castFor,normalizeProfile,hairTraits,unlock,garmentPrices,fitOwns,fit,outfitFor,worldPrices,ownsWorld,unlockWorld,type Profile,type Girl,type GirlId,type Outfit} from './data';
 import {X,foot,wardrobeArt,clamp} from './art';
-import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,type Race} from './engine';
+import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,type Race} from './engine';
 import {immersive,VW,VH} from './immersive';
 import {render3D,release3D,projectTrack} from './runner3d';
 import {renderWardrobe,releaseWardrobe} from './wardrobe3d';
@@ -18,6 +18,13 @@ type Tab='track'|'girls'|'wardrobe';
 const digits=new Intl.NumberFormat('he-IL');
 const fmt=(v:number)=>digits.format(v);
 const nums=<bdi aria-hidden="true">✦</bdi>;
+/** Everything the HUD shows about the run in progress: distance, coins, speed tier, active power-up,
+ *  the short shield after a paid continue, and the near-miss flash. */
+const hudOf=(r:Race)=>({coins:r.coins,score:r.score,tier:r.tier,magnetT:r.magnetT,chiliT:r.chiliT,shield:r.shield,nearFlash:r.nearFlash,nearMiss:r.nearMiss});
+/** The active power-ups as one word for a data-* mirror: '', 'magnet', 'chili' or 'magnet+chili'. */
+const powerName=(m:number,c:number)=>[m>0?'magnet':'',c>0?'chili':''].filter(Boolean).join('+');
+/** Distance is shown in metres: 1 score unit is 1 m, written "1,234 מ׳". */
+const metres=(v:number)=>`${fmt(v)} מ׳`;
 
 export function App(){
  // Sounds are fired from the real game events (pickup / crash / jump), not from DOM text changes.
@@ -44,8 +51,12 @@ export function App(){
  const profile=useMemo(()=>normalizeProfile(stored),[stored]);
  const write=useCallback((next:Profile|((p:Profile)=>Profile))=>{writeStored((p:any)=>normalizeProfile(typeof next==='function'?next(normalizeProfile(p)):next));},[writeStored]);
  const [tab,setTab]=useState<Tab>('track'),[mode,setMode]=useState<Mode>('home');
- const [hud,setHud]=useState({coins:0,score:0,tier:0}),[message,setMessage]=useState('');
- const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0);
+ const [hud,setHud]=useState({coins:0,score:0,tier:0,magnetT:0,chiliT:0,shield:0,nearFlash:0,nearMiss:0}),[message,setMessage]=useState('');
+ // One paid continue per run: the button lives on the result screen of a crash, and never comes back.
+ const [continued,setContinued]=useState(false);
+ // Coins already banked for the current run (a paid continue ends the same run twice).
+ const banked=useRef(0);
+ const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0),nearRef=useRef(0);
  const [front,setFront]=useState(false),[warnings,setWarnings]=useState('');const viewRef=useRef(false),warningRef=useRef('');
  // The policewoman cut-in (her face, close up) that plays at the start and again after the catch.
  const [cut,setCut]=useState<''|'stare'|'smile'>('');const cutRef=useRef<''|'stare'|'smile'>('');
@@ -78,8 +89,11 @@ export function App(){
  const finish=useCallback((r:Race)=>{
   if(ended.current===r)return;ended.current=r;
   cutRef.current='';setCut('');
-  r.status='end';setHud({coins:r.coins,score:r.score,tier:r.tier});
-  write(p=>({...p,coins:p.coins+r.coins,scores:{...p.scores,[r.runner]:Math.max(p.scores[r.runner],r.score)}}));
+  r.status='end';setHud(hudOf(r));
+  // Only the coins that were not banked by an earlier end of this run: a paid continue ends the same
+  // run twice, and the coins already in the bank must not be counted again.
+  const add=Math.max(0,r.coins-banked.current);banked.current=r.coins;
+  write(p=>({...p,coins:p.coins+add,scores:{...p.scores,[r.runner]:Math.max(p.scores[r.runner],r.score)}}));
   setMode('end');
  },[write]);
  useEffect(()=>{if(tab!=='track')return;
@@ -100,13 +114,23 @@ export function App(){
     const prev=r.coins,boost=dbg()?.boost;if(boost&&r.t<boost/36)r.t=boost/36;
     while(left>1e-9&&r.status==='running'){const step=Math.min(left,MAX_DT);left-=step;tick(r,step);}
     // Test-only mirrors of the pose/animation state (same style as the datasets the 3D renderer sets).
-    if(DEBUG&&gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);}
+    // Test-only seam: `window.__psDebug.near = 1` fires one near-miss flash so a UI test can see the
+    // banner without waiting for a real close call (the rule itself is covered by the engine tests).
+    if(DEBUG){const d=dbg();if(d&&d.near){d.near=0;r.nearMiss++;r.nearFlash=NEAR_FLASH;}}
+    if(DEBUG&&gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);
+     art.dataset.power=powerName(r.magnetT,r.chiliT);art.dataset.powerT=Math.max(r.magnetT,r.chiliT).toFixed(2);
+     art.dataset.magnetT=r.magnetT.toFixed(2);art.dataset.chiliT=r.chiliT.toFixed(2);art.dataset.shield=r.shield.toFixed(2);
+     art.dataset.near=String(r.nearMiss);art.dataset.nearFlash=r.nearFlash.toFixed(2);}
     gameStage.current?.classList.toggle('ps-fall-shake',r.fall>0);
     if(r.tier!==tierRef.current){tierRef.current=r.tier;if(r.tier>0){const tier=r.tier;setSpeedFlash(tier);setTimeout(()=>setSpeedFlash(t=>t===tier?0:t),1600);}}
     if(!fell.current&&r.fall>0){fell.current=true;sfx('hit');}
+    // A power-up picked up on the track announces itself on the pickup queue (a zero-value pickup).
+    if(r.pickups.some(p=>p.power)){r.pickups=r.pickups.filter(p=>!p.power);sfx('power');}
+    // A near miss: she squeezed past an obstacle — a warning chime to go with the banner.
+    if(r.nearMiss!==nearRef.current){nearRef.current=r.nearMiss;sfx('near');}
     if(prev!==r.coins){for(let k=0;k<7;k++)r.sparks.push({x:X(r.visualLane,foot),y:foot-23-height(r),vx:(Math.random()-.5)*108,vy:-20-Math.random()*52,life:.4});const got=r.pickups.splice(0);if(got.length)for(const p of got){flyCoin(p.lane,p.z,p.value,p.special);sfx('coin');}else{flyCoin(r.visualLane,RUNNER_Z);sfx('coin');}}
     if(r.status==='end')finish(r);
-    else if(now-refresh>68){setHud({coins:r.coins,score:r.score,tier:r.tier});if(viewRef.current){const w=[1,0,-1].map(l=>r.items.some(i=>i.type!=='coin'&&i.lane===l&&i.z>.52&&i.z<(i.type==='train'?1.29:.985))?'1':'0').join('');if(w!==warningRef.current){warningRef.current=w;setWarnings(w);}}
+    else if(now-refresh>68){setHud(hudOf(r));if(viewRef.current){const w=[1,0,-1].map(l=>r.items.some(i=>isObstacle(i.type)&&i.lane===l&&i.z>.52&&i.z<(i.type==='train'?1.29:.985))?'1':'0').join('');if(w!==warningRef.current){warningRef.current=w;setWarnings(w);}}
      // The policewoman's face fills the screen while she stares, and again once she has caught you.
      const nextCut:''|'stare'|'smile'=r.stare>0?'stare':(r.catchT>0&&r.catchT/CATCH_TIME>.35?'smile':'');
      if(nextCut!==cutRef.current){cutRef.current=nextCut;setCut(nextCut);}
@@ -156,11 +180,22 @@ export function App(){
    if(document.fullscreenEnabled && gameStage.current?.requestFullscreen){void gameStage.current.requestFullscreen().catch(()=>{});}
   }
   // Same policewoman every run: she stares you down, then gives chase.
-  const r=makeRace(g.id,cop.id,profile.world);raceRef.current=r;fell.current=false;tierRef.current=0;setSpeedFlash(0);setHud({coins:0,score:0,tier:0});setMode('running');
+  const r=makeRace(g.id,cop.id,profile.world);raceRef.current=r;fell.current=false;tierRef.current=0;nearRef.current=0;setSpeedFlash(0);setHud(hudOf(r));banked.current=0;setContinued(false);setMode('running');
   requestAnimationFrame(()=>focusRef.current?.focus({preventScroll:true}));
  };
  const pause=useCallback(()=>{const r=raceRef.current;if(!r||r.status!=='running'||r.fall>0)return;r.status='pause';setMode('pause');},[]);
  const resume=()=>{const r=raceRef.current;if(!r||r.status!=='pause')return;r.status='running';setMode('running');requestAnimationFrame(()=>focusRef.current?.focus({preventScroll:true}));};
+ // Paid continue: once per run, 5000 coins out of the bank, back on the track at the same distance
+ // with two seconds of shield so she cannot be caught again on the spot.
+ const doContinue=()=>{
+  const r=raceRef.current;if(!r||r.status!=='end'||r.reason!=='crash'||continued)return;
+  if(hot.current.profile.coins<CONTINUE_COST)return;
+  if(!rescue(r))return;
+  write(p=>({...p,coins:Math.max(0,p.coins-CONTINUE_COST)}));
+  setContinued(true);ended.current=null;fell.current=false;cutRef.current='';setCut('');
+  setHud(hudOf(r));setMode('running');
+  requestAnimationFrame(()=>focusRef.current?.focus({preventScroll:true}));
+ };
  useEffect(()=>{
   const onKey=(e:KeyboardEvent)=>{const r=raceRef.current;if(r?.status!=='running'||e.ctrlKey||e.metaKey||e.altKey)return;
    if(e.code==='ArrowLeft'||e.code==='ArrowRight'||e.code==='ArrowUp'||e.code==='ArrowDown'||e.code==='Space'||e.code==='Escape'){
@@ -236,6 +271,9 @@ export function App(){
       <div className="ps-playfield">
       <canvas ref={setGameGL} className="ps-scene3d ps-scene-game" width={448} height={936} aria-hidden="true"/>
       <canvas ref={gameCanvas} width={448} height={936} className="ps-game-art" aria-label="מסלול ריצה עם שלושה נתיבים" onPointerDown={e=>{if(mode!=='running')return;pointer.current={x:e.clientX,y:e.clientY,id:e.pointerId};e.currentTarget.setPointerCapture?.(e.pointerId);}} onPointerUp={onSwipeEnd} onPointerCancel={()=>{pointer.current=null;}}/>
+      {mode==='running'&&hud.chiliT>0&&<div className="ps-chili-flash" aria-hidden="true" style={{opacity:.22+.55*Math.abs(Math.sin(hud.chiliT*9))}}/>}
+      {mode==='running'&&hud.magnetT>0&&<div className="ps-magnet-glow" aria-hidden="true" style={{opacity:.35+.45*Math.abs(Math.sin(hud.magnetT*5.5))}}/>}
+      {mode==='running'&&hud.nearFlash>0&&<div className="ps-nearflash" role="status" data-near={hud.nearMiss} style={{opacity:Math.min(1,hud.nearFlash*2.2),transform:`scale(${(1+.12*Math.min(1,(NEAR_FLASH-hud.nearFlash)*6)).toFixed(3)})`}}><span aria-hidden="true">😮</span> אופס! כמעט נתפסת!</div>}
       {cut&&mode==='running'&&<CopCut kind={cut} photo={copPhoto}/>}
       {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עליית מהירות" data-tier={speedFlash}><span aria-hidden="true">⚡</span> מהירות! <b>×{speedFactor(speedFlash).toFixed(1)}</b></div>}
       {front&&mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{warnings.split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
@@ -249,13 +287,20 @@ export function App(){
       </div>
       <div className="ps-controls" dir="ltr" aria-label="לחצני ריצה"><button type="button" aria-label="שמאלה" disabled={mode!=='running'} onClick={()=>control(-1)}>←</button><button type="button" aria-label="קפיצה" disabled={mode!=='running'} onClick={()=>control(0)}>↑</button><button type="button" aria-label="ימינה" disabled={mode!=='running'} onClick={()=>control(1)}>→</button><button type="button" className="ps-duck" aria-label="התכופפות" disabled={mode!=='running'} onClick={()=>control(2)}>↓</button></div>
        <div className="ps-run-stats" dir="rtl">
-       <div className="ps-stat"><small>נקודות</small><b data-val="score">{fmt(hud.score)}</b></div>
+       <div className="ps-stat"><small>מרחק</small><b data-val="score" dir="ltr">{metres(hud.score)}</b></div>
        <div className="ps-stat ps-gold"><small>מטבעות</small><b data-val="coins">{fmt(hud.coins)}</b></div>
-       <div className="ps-stat ps-speed" data-tier={hud.tier} data-speed={speedFactor(hud.tier).toFixed(2)} title="מהירות הריצה"><small>מהירות</small><b>×{speedFactor(hud.tier).toFixed(1)}</b></div>
+       <div className="ps-stat ps-speed" data-tier={hud.tier} data-speed={(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(2)} title="מהירות הריצה"><small>מהירות</small><b>×{(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(1)}</b></div>
        </div>
+       {mode==='running'&&hud.magnetT>0&&<div className="ps-power" data-power="magnet" data-time={hud.magnetT.toFixed(2)} role="status"><span aria-hidden="true">🧲</span><b>מגנט</b><i>{Math.max(1,Math.ceil(hud.magnetT))}</i></div>}
+       {mode==='running'&&hud.chiliT>0&&<div className="ps-power" data-power="chili" data-time={hud.chiliT.toFixed(2)} role="status"><span aria-hidden="true">🌶️</span><b>פלפל חריף</b><i>{Math.max(1,Math.ceil(hud.chiliT))}</i></div>}
       </div>
       {mode==='pause'&&<div className="ps-shade"><section className="ps-result"><span aria-hidden="true">Ⅱ</span><h2>רגע לנשום</h2><button type="button" className="ps-primary" onClick={resume}>להמשיך לרוץ</button><button type="button" className="ps-secondary" onClick={()=>finish(race)}>לסיים את הריצה</button></section></div>}
-      {mode==='end'&&<div className="ps-shade"><section className="ps-result">{race.reason==='crash'?<CopCut kind="smile" className="ps-copcut-mini" photo={copPhoto}/>:<span aria-hidden="true">⚑</span>}<h2>{race.reason==='crash'?'נתפסת!':'הריצה הסתיימה'}</h2><p className="ps-captured">{race.reason==='crash'?`${castFor(race.chaser).name} השיגה אותך`:`${getGirl(race.runner).name} רצה עד הסוף`}</p><div className="ps-resultscores"><div><b>{fmt(hud.score)}</b><small>נקודות</small></div><div><b>{fmt(hud.coins)}</b><small>מטבעות לבנק</small></div></div><button type="button" className="ps-primary" onClick={play}>עוד ריצה ⚡</button><button type="button" className="ps-secondary" onClick={leaveGame}>בחזרה למסלול</button></section></div>}
+      {mode==='end'&&<div className="ps-shade"><section className="ps-result">{race.reason==='crash'?<CopCut kind="smile" className="ps-copcut-mini" photo={copPhoto}/>:<span aria-hidden="true">⚑</span>}<h2>{race.reason==='crash'?'נתפסת!':'הריצה הסתיימה'}</h2><p className="ps-captured">{race.reason==='crash'?`${castFor(race.chaser).name} השיגה אותך`:`${getGirl(race.runner).name} רצה עד הסוף`}</p><div className="ps-resultscores"><div><b>{metres(hud.score)}</b><small>מרחק</small></div><div><b>{fmt(hud.coins)}</b><small>מטבעות לבנק</small></div></div>
+{race.reason==='crash'&&!continued&&(profile.coins>=CONTINUE_COST
+ ?<button type="button" className="ps-continue" data-val="continue" onClick={doContinue}>המשך מאותה נקודה (5000)</button>
+ :<button type="button" className="ps-continue" data-val="continue" disabled aria-disabled="true">המשך מאותה נקודה (5000)</button>)}
+{race.reason==='crash'&&!continued&&profile.coins<CONTINUE_COST&&<p className="ps-continue-note" role="status">המשך עולה 5000 מטבעות — חסרים {fmt(CONTINUE_COST-profile.coins)} מטבעות</p>}
+<button type="button" className="ps-primary" onClick={play}>עוד ריצה ⚡</button><button type="button" className="ps-secondary" onClick={leaveGame}>בחזרה למסלול</button></section></div>}
     </>}
     </div>
    </dialog>
@@ -266,7 +311,7 @@ export function App(){
      return <article className={'ps-girl'+(active?' ps-picked':'')+(k.id==='shaked'?' ps-legend':'')} key={k.id} style={{'--girl':k.tint} as React.CSSProperties} data-girl={k.id} data-buyable={owned?'0':'1'}
       onClick={e=>{if(!save.ready||active)return;if((e.target as HTMLElement).closest('button'))return;choose(k);}}>
       <div className="ps-portrait"><img src={k.photo} alt={k.name}/>{k.id==='shaked'&&<span className="ps-badge">✦ אגדית</span>}{active&&<span className="ps-badge">✓ נבחרה</span>}</div>
-      <div className="ps-girl-info"><h3>{k.name}</h3><small data-val="best">שיא: <b>{fmt(profile.scores[k.id])}</b></small>
+      <div className="ps-girl-info"><h3>{k.name}</h3><small data-val="best">שיא מרחק: <b>{fmt(profile.scores[k.id])}</b></small>
       <button type="button" disabled={!save.ready||active} onClick={e=>{e.stopPropagation();choose(k);}} aria-label={owned?`לבחור את ${k.name}`:`פתיחת ${k.name} ב-${k.price} מטבעות`}>{active?'רצה עכשיו':owned?'לבחור':<><span className="ps-inlinecoin">{nums}</span> {fmt(k.price)}</>}</button></div>
      </article>;
     })}</div>

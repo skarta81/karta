@@ -182,7 +182,8 @@ function sky(host:any,p:any,w:number){const S=1280,el=document.createElement('ca
   if(DEBUG)host.dataset.sky=img&&img.naturalWidth?'photo':'painted';
   // D33: the world's own painted sky (gradient bands, clouds, stars, sun/moon, neon, aurora, lightning,
   // ceiling glow) — see skyArt.ts. It is painted once into this texture and never per frame.
-  paintSkyBase(c,w,S,fog);
+  const asp=(host.width||S)/(host.height||S);   // the canvas is portrait: round things are squashed to match
+  paintSkyBase(c,w,S,fog,asp);
   if(img&&img.naturalWidth){
    const iw=img.naturalWidth,ih=img.naturalHeight,bottom=S*SKY_BAND,sc=Math.max(S/iw,bottom/ih),dw=iw*sc,dh=ih*sc;
    c.save();c.beginPath();c.rect(0,0,S,bottom);c.clip();
@@ -192,7 +193,7 @@ function sky(host:any,p:any,w:number){const S=1280,el=document.createElement('ca
    c.fillStyle=fade;c.fillRect(0,bottom*.62,S,bottom*.45);
   }
   // ...and the details that sit on top of either the painted sky or the owner's picture.
-  paintSkyOver(c,w,S);
+  paintSkyOver(c,w,S,asp);
  };
  paint();
  const s=new T.CanvasTexture(el);s.colorSpace=T.SRGBColorSpace;s.anisotropy=ANISO;

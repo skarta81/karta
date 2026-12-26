@@ -536,6 +536,9 @@ export function App(){
       onClick={e=>{if(!save.ready||active)return;if((e.target as HTMLElement).closest('button'))return;choose(k);}}>
       <div className="ps-portrait"><Face src={k.photo} name={k.name} tint={k.tint}/>{k.id==='shaked'&&<span className="ps-badge">✦ אגדית</span>}{active&&<span className="ps-badge">✓ נבחרה</span>}</div>
       <div className="ps-girl-info"><h3>{k.name}</h3><small data-val="best">שיא מרחק: <b>{fmt(profile.scores[k.id])}</b></small>
+      {/* D29: every girl's price is on her card, including the one you start with (so the four new
+          prices are all visible in the shop, not only the ones still locked). */}
+      <small data-val="price">שווי {fmt(k.price)} ✦</small>
       <button type="button" disabled={!save.ready||active} onClick={e=>{e.stopPropagation();choose(k);}} aria-label={owned?`לבחור את ${k.name}`:`פתיחת ${k.name} ב-${k.price} מטבעות`}>{active?'רצה עכשיו':owned?'לבחור':<><span className="ps-inlinecoin">{nums}</span> {fmt(k.price)}</>}</button></div>
      </article>;
     })}</div>

@@ -41,8 +41,8 @@ export const selections = [
  {key:'shoes', label:'נעליים', items:['כפכפים','נעליים בסגנון סמבה','אדידס סמבה','אדידס קמפוס','UGG נעל בית טאן','אדידס ריצה שחור-לבן']},
 ] as const;
 export type Outfit = Record<typeof selections[number]['key'], number>;
-export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[] };
-export const starter:Profile = {coins:0,owned:['doron'],runner:'doron',world:0,worlds:[0],
+export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[]; name?:string };
+export const starter:Profile = {coins:0,owned:['doron'],runner:'doron',world:0,worlds:[0],name:'',
  looks:{doron:{top:0,coat:0,pants:0,socks:1,shoes:1},mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1}},scores:{doron:0,mia:0,adi:0,noy:0,shaked:0}};
 export function getGirl(id:GirlId) { return girls.find(g=>g.id===id) || girls[0]; }
 /** The policewoman who chases the runner: the same illustrated face every run (never a photo). */
@@ -90,7 +90,10 @@ export function normalizeProfile(raw:any):Profile {
  const garments=Array.isArray(r.garments)
   ?[...new Set<string>(r.garments.filter((g:any)=>typeof g==='string'))].slice(0,200)
   :undefined;
- return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,worlds:ownedWorlds,looks,scores,garments};
+ // D16: the player's name lives in the profile (prefilled on the next save; several players on one
+ // device just edit it). Cleaned like every leaderboard name: trimmed, single spaces, up to 20 chars.
+ const name=typeof r.name==='string'?r.name.replace(/\s+/g,' ').trim().slice(0,20):'';
+ return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,worlds:ownedWorlds,looks,scores,garments,name};
 }
 /** Is this world (background) unlocked? The first one is always free. */
 export const ownsWorld=(p:Profile,i:number)=>i===0||(Array.isArray(p.worlds)&&p.worlds.includes(i));

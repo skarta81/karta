@@ -416,7 +416,7 @@ export function App(){
     </>}
     </div>
    </dialog>
-   {mode==='home'&&<div className="ps-home-help"><p className="ps-tip">החליקי לצדדים כדי לזוז, למעלה כדי לקפוץ ולמטה כדי להתכופף, או השתמשי בחצים שעל המסך. כשרכבת מתקרבת, עִברי לנתיב אחר.</p><button type="button" className="ps-secondary ps-replay" onClick={()=>setIntroReplay(n=>n+1)}>▶ סרטון ההסבר</button></div>}
+   {mode==='home'&&<div className="ps-home-help"><p className="ps-tip">החליקי לצדדים כדי לזוז, למעלה כדי לקפוץ ולמטה כדי להתכופף, או השתמשי בחצים שעל המסך. כשרכבת מתקרבת, עִברי לנתיב אחר.</p><button type="button" className="ps-secondary ps-replay" onClick={()=>setIntroReplay(n=>n+1)}>▶ איך משחקים</button></div>}
   </>}
   {tab==='records'&&<section className="ps-section ps-pages ps-records" aria-label="טבלת שיאים" data-shared={shared==='ok'?'1':shared==='local'?'0':''}>
     <div className="ps-section-title"><h2>שיאים</h2><span>{shared==='ok'?'טבלה משותפת':'שיאים במכשיר הזה'}</span></div>
@@ -424,13 +424,13 @@ export function App(){
     <div className="ps-board" data-board="today">
      <div className="ps-board-head"><h3>שיאי היום</h3><span className="ps-board-date" data-date={todayKey}>{dateLabel(todayKey)}</span></div>
      {todayRows.length
-      ?<ol className="ps-board-rows">{todayRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b></li>)}</ol>
+      ?<ol className="ps-board-rows">{todayRows.map((r,i)=><li key={r.name+'|'+r.date} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b></li>)}</ol>
       :<p className="ps-board-empty">אין עדיין שיאים היום — צאו לרוץ וקבעו שיא!</p>}
     </div>
     <div className="ps-board" data-board="all">
      <div className="ps-board-head"><h3>שיאי כל הזמנים</h3><span className="ps-board-date">{allRows.length?'המובילים':'ריק'}</span></div>
      {allRows.length
-      ?<ol className="ps-board-rows">{allRows.map((r,i)=><li key={r.name} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b><time className="ps-record-date" dateTime={r.date}>{dateLabel(r.date)}</time></li>)}</ol>
+      ?<ol className="ps-board-rows">{allRows.map((r,i)=><li key={r.name+'|'+r.date} className="ps-record-row" data-rank={i+1} data-name={r.name} data-distance={r.distance} data-date={r.date}><b className="ps-rank">{i+1}</b><span className="ps-record-name">{r.name}</span><b className="ps-record-dist">{fmt(r.distance)} מ׳</b><time className="ps-record-date" dateTime={r.date}>{dateLabel(r.date)}</time></li>)}</ol>
       :<p className="ps-board-empty">עוד אין שיאים — הראשונה שתשמור שיא תופיע כאן!</p>}
     </div>
     <p className="ps-records-note" role="status">{shared==='ok'?'השיאים משותפים דרך GitHub. אפשר להמשיך לשחק גם בלי חיבור — השיאים יישמרו במכשיר ויתמזגו בהמשך.':'השיאים נשמרים במכשיר הזה בלבד כשהטבלה המשותפת לא זמינה.'}</p>

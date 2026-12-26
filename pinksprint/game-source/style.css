@@ -324,3 +324,7 @@ a broken <img>. Sized to match the photo it replaces in each chip it appears in.
 .ps-portrait .ps-face-fallback{width:min(69%,98px);font-size:38px;border:3px solid #fff7f9;box-shadow:0 3px 8px #6f305640}
 .ps-fitting-id .ps-face-fallback{width:27px;height:27px;font-size:14px;border:0}
 .ps-bought-card .ps-face-fallback{width:124px;height:124px;font-size:56px;border:4px solid #ffe9a6;box-shadow:0 8px 26px #6d3a0866}
+
+/* A browser whose dialog cannot be made modal (showModal throws) still shows the explainer: an open
+dialog outside the top layer is laid out in the page flow, so pin it over the game like the modal one. */
+.ps-intro[open]{position:fixed;inset:0;margin:auto;height:fit-content;z-index:30000}

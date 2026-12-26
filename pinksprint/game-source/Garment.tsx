@@ -3,7 +3,11 @@ import type { Outfit } from './data';
 export function Garment({kind,index}:{kind:keyof Outfit;index:number}){
  const id=useId().replace(/:/g,''); const fill=`url(#${id}-fabric)`,ink=kind==='top'&&index===0?'#bfaebb':kind==='coat'?'#a85d89':kind==='pants'&&index<3?'#4d5572':'#2b2031';
  const palettes:Record<keyof Outfit,string[][]>={top:[['#fff','#e1d9e3','#fafafa'],['#58505f','#201c29','#443548'],['#565167','#211b2c','#423348'],['#e6bac2','#5b3838','#43282a'],['#f2ebd0','#1a2438','#12192a']],coat:[['#fff','#f6e3ef','#fff'],['#f3c3dc','#bf7ca4','#e3a3c3'],['#f4dec0','#bc9771','#dcc19d'],['#a87a60','#643929','#885539'],['#7c5544','#36201a','#1c100c'],['#515257','#18181b','#111113']],pants:[['#8fb3dc','#557bb5','#304b7a'],['#b8b7bf','#777b88','#6d697b'],['#d1ccd5','#a4a0ae','#777487'],['#4b394f','#221a2e','#473447'],['#1f424e','#122b34','#091a21'],['#e2e4e8','#c9ccd1','#969aa0'],['#2b3c4e','#182533','#0e1722'],['#c2dbec','#88b6d9','#588eb9']],socks:[['#fff','#f6e3ef','#fff'],['#fff','#e9deea','#faf6fb']],shoes:[['#ffb4d5','#c85099','#6b2e6c'],['#6b546a','#2e273b','#423149'],['#f7f8fa','#f2f4f6','#9b948d'],['#f3f3f1','#8e8f91','#6c6d70'],['#d6aa7e','#c89667','#b37f53'],['#f2f4f8','#1c1e22','#111215']]};
- const p=palettes[kind][index], seams=p[0]+'cc';
+ const list=palettes[kind]||[];
+ // A hand-edited save (or a garment added to the list before its art) can ask for an index that is not
+ // in this kind's palette list: fall back to the neutral cream fabric instead of crashing the wardrobe.
+ const pick=Number.isInteger(index)&&index>=0&&index<list.length?list[index]:null;
+ const p=pick||['#fff','#e9dfe5','#fafafa'], seams=p[0]+'cc';
  const svg=(children:React.ReactNode)=><svg className="ps-garment-art" aria-hidden="true" viewBox="0 0 84 62" width="84" height="62"><defs>
  <linearGradient id={id+'-fabric'} x1="0%" y1="0%" x2="92%" y2="94%"><stop stopColor={p[0]}/><stop offset=".58" stopColor={p[1]}/><stop offset="1" stopColor={p[2]}/></linearGradient>
  <pattern id={id+'-weave'} width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3L3 0m-2 3l2-2" stroke={p[0]} strokeWidth=".35" opacity=".44"/></pattern>

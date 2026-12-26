@@ -69,6 +69,12 @@ export function AdminRecords({records,onRecords}:{records:ScoreRecord[];onRecord
  const [del,setDel]=useState<{name:string;date:string;distance:number}|null>(null);
  const [addName,setAddName]=useState(''),[addDist,setAddDist]=useState(''),[addDate,setAddDate]=useState(dateKey());
  const rows=records;
+ /** A typed distance in metres. An empty or blank field is not 0 m: Number('') is 0, which would
+  *  quietly write a 0 m record. Blank (or anything that is not a positive whole number) is refused. */
+ const parseDistance=(raw:string)=>{
+  const text=raw.trim();if(!text)return NaN;
+  const n=Number(text);return Number.isFinite(n)&&n>0?Math.floor(n):NaN;
+ };
  // One write path for all four actions: the mutation is applied to the freshest shared board, the
  // PUT replaces scores.json, and the device's list becomes the same list.
  const apply=async(mutate:(list:ScoreRecord[])=>ScoreRecord[],done:string)=>{
@@ -87,9 +93,9 @@ export function AdminRecords({records,onRecords}:{records:ScoreRecord[];onRecord
  };
  const saveEdit=async()=>{
   if(!edit)return;
-  const name=edit.nameV.replace(/\s+/g,' ').trim().slice(0,NAME_MAX),distance=Math.floor(Number(edit.distV));
+  const name=edit.nameV.replace(/\s+/g,' ').trim().slice(0,NAME_MAX),distance=parseDistance(edit.distV);
   if(!name){setNote('צריך שם כדי לשמור את השורה.');return;}
-  if(!Number.isFinite(distance)||distance<0){setNote('המרחק חייב להיות מספר חיובי במטרים.');return;}
+  if(!Number.isFinite(distance)){setNote('המרחק חייב להיות מספר חיובי במטרים.');return;}
   if(await apply(l=>editRecord(l,edit.name,edit.date,{name,distance}),`השורה עודכנה ל־${name}, ${distance} מ׳`))setEdit(null);
  };
  const doDelete=async()=>{
@@ -97,9 +103,9 @@ export function AdminRecords({records,onRecords}:{records:ScoreRecord[];onRecord
   if(await apply(l=>removeRecord(l,del.name,del.date),`השורה של ${del.name} (${del.distance} מ׳) נמחקה`))setDel(null);
  };
  const doAdd=async()=>{
-  const name=addName.replace(/\s+/g,' ').trim().slice(0,NAME_MAX),distance=Math.floor(Number(addDist)),date=addDate||dateKey();
+  const name=addName.replace(/\s+/g,' ').trim().slice(0,NAME_MAX),distance=parseDistance(addDist),date=addDate||dateKey();
   if(!name){setNote('צריך שם כדי להוסיף שיא.');return;}
-  if(!Number.isFinite(distance)||distance<0){setNote('המרחק חייב להיות מספר חיובי במטרים.');return;}
+  if(!Number.isFinite(distance)){setNote('המרחק חייב להיות מספר חיובי במטרים.');return;}
   if(await apply(l=>setRecord(l,name,distance,date),`השיא של ${name} (${distance} מ׳) נוסף`)){setAddName('');setAddDist('');}
  };
  const refresh=async()=>{

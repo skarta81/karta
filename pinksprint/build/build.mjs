@@ -66,7 +66,9 @@ await build({
   logLevel: 'warning',
 });
 
-const js = readFileSync(join(dist, 'app.js'), 'utf8').replace(/\n+$/, '');
+// The bundle is inlined in a <script> element, so a literal </script> inside a string (a regex, a
+// template, a comment) must not close the element early: escape the slash. 
+const js = readFileSync(join(dist, 'app.js'), 'utf8').replace(/\n+$/, '').replace(/<\/script/gi, '<\\/script');
 const css = readFileSync(join(dist, 'app.css'), 'utf8').replace(/\n+$/, '');
 const OFFLINE_BASE = 'html{background:#f8f4ef}body{margin:0;font-family:Arial,sans-serif}.offline-game{margin:0 auto;padding:12px;box-sizing:border-box;max-width:700px;background:#fff;min-height:100dvh}';
 

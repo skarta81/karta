@@ -6,3 +6,5 @@ pinksprint/policewoman.jpg
 pinksprint/build/dist/
 # Shared leaderboard write token (fine-grained PAT, Contents on the scores repo only).
 pinksprint/game-source/scoresToken.local
+pinksprint/build/*.bundle.mjs
+pinksprint/test/shots/

@@ -25,13 +25,15 @@ export const hairTraits:Record<'doron'|'mia'|'adi'|'noy'|'shaked',{kind:'straigh
 export type GirlId = Girl['id'];
 /** Price of each world in the background shop (world 0 is free). A world is bought once and then
  *  selected like a look; the purchase is stored in the profile (`worlds`). */
-export const worldPrices = [0, 400, 1200, 2600, 5000] as const;
+export const worldPrices = [0, 400, 1200, 2600, 5000, 5000, 8000] as const;
 export const worlds = [
  { name:'ממתקים', sub:'שדרת סוכריות ענק', mark:'🍭', tag:'CANDY CLUB', sky:['#ff77c7','#ffa5e1','#ffe6f3'], ground:'#d349a1', path:'#8b3f82', rail:'#fba6dc', light:'#fff0fa', accents:['#ff3b9b','#fbc050','#75f5d3','#a282ff'], items:['🍬','🍭','🍩','🧁'], danger:'קוביית סוכר' },
  { name:'שוקולד', sub:'מפעל קקאו ונחושת', mark:'🍫', tag:'CHOCO RUSH', sky:['#b37292','#e9a38f','#ffe0ba'], ground:'#a65b56', path:'#623641', rail:'#f8a37b', light:'#ffefd8', accents:['#592845','#8d4560','#ee8a8f','#ffd089'], items:['🍫','🍪','🍓','🍮'], danger:'קוביית שוקולד' },
  { name:'איפור', sub:'מסלול ניאון ומראות איפור', mark:'💄', tag:'GLOSS DISTRICT', sky:['#5e378e','#b65abc','#fbb4dc'], ground:'#ba4f93', path:'#55356d', rail:'#ff9fce', light:'#fbe9ff', accents:['#ee429c','#7a45b7','#fdd297','#ed87e6'], items:['💄','💅','✨','💎'], danger:'לק ענק' },
  { name:'כפולה', sub:'אולפן מרחף בין העננים', mark:'☁️', tag:'KEFULA SKY', sky:['#614dbf','#9ab8ff','#f9bef5'], ground:'#8075d7', path:'#4b4b92', rail:'#d7adff', light:'#f7f2ff', accents:['#7a63e7','#58c9f9','#f55bd9','#fdd779'], items:['🎤','🎬','🎵','⭐'], danger:'זרקור במה' },
  { name:'החיפושית המופלאה', sub:'גגות פריז ומגדל אייפל', mark:'🐞', tag:'PARIS ROOFTOPS', sky:['#54436e','#eb9ea2','#f9d2c4'], ground:'#918299', path:'#72637b', rail:'#f4c0b4', light:'#fff0d9', accents:['#c93f65','#4f4469','#eb987e','#e7cad8'], items:['🐞','✨','🥐','🌙'], danger:'ארובת גג' },
+ { name:'קופה ראשית', sub:'סופר, מדפים ועגלות', mark:'🛒', tag:'KUPA RASHIT', sky:['#a8283a','#ef5b45','#ffe7c2'], ground:'#c8a98c', path:'#8e5c4c', rail:'#ffd3a8', light:'#fff4de', accents:['#e02f30','#ffc24a','#49a76d','#fff5e6'], items:['🛒','🥫','🍪','🧃'], danger:'עגלת קניות' },
+ { name:'הישרדות', sub:'אי טרופי, חוף וג׳ונגל', mark:'🏝️', tag:'HISARDUT', sky:['#1b86bd','#69d4e2','#fdf3c8'], ground:'#e9d29c', path:'#c9a86a', rail:'#fff2c4', light:'#fff6d6', accents:['#1f9d6a','#ffb63d','#2fc4d8','#f3e7c2'], items:['🔥','🌴','🥥','🐚'], danger:'טוטם' },
 ] as const;
 export const selections = [
  {key:'top', label:'חולצה', items:['טי־שירט לבנה','גופייה שחורה','חולצה שחורה ארוכה','חולצה חום מפוספסת ורוד','חולצה כחול-שמנת מפוספסת']},
@@ -41,8 +43,8 @@ export const selections = [
  {key:'shoes', label:'נעליים', items:['כפכפים','נעליים בסגנון סמבה','אדידס סמבה','אדידס קמפוס','UGG נעל בית טאן','אדידס ריצה שחור-לבן']},
 ] as const;
 export type Outfit = Record<typeof selections[number]['key'], number>;
-export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[] };
-export const starter:Profile = {coins:0,owned:['doron'],runner:'doron',world:0,worlds:[0],
+export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; scores:Record<GirlId,number>; garments?:string[]; name?:string };
+export const starter:Profile = {coins:0,owned:['doron'],runner:'doron',world:0,worlds:[0],name:'',
  looks:{doron:{top:0,coat:0,pants:0,socks:1,shoes:1},mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1}},scores:{doron:0,mia:0,adi:0,noy:0,shaked:0}};
 export function getGirl(id:GirlId) { return girls.find(g=>g.id===id) || girls[0]; }
 /** The policewoman who chases the runner: the same illustrated face every run (never a photo). */
@@ -90,7 +92,10 @@ export function normalizeProfile(raw:any):Profile {
  const garments=Array.isArray(r.garments)
   ?[...new Set<string>(r.garments.filter((g:any)=>typeof g==='string'))].slice(0,200)
   :undefined;
- return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,worlds:ownedWorlds,looks,scores,garments};
+ // D16: the player's name lives in the profile (prefilled on the next save; several players on one
+ // device just edit it). Cleaned like every leaderboard name: trimmed, single spaces, up to 20 chars.
+ const name=typeof r.name==='string'?r.name.replace(/\s+/g,' ').trim().slice(0,20):'';
+ return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,worlds:ownedWorlds,looks,scores,garments,name};
 }
 /** Is this world (background) unlocked? The first one is always free. */
 export const ownsWorld=(p:Profile,i:number)=>i===0||(Array.isArray(p.worlds)&&p.worlds.includes(i));

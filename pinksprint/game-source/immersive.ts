@@ -1,4 +1,4 @@
-import {trainThemes,paintTrainGuest,trainGuests,townLabels} from './trainArt';
+import {trainThemes,paintTrainGuest,trainGuests,townLabels,labelsFor} from './trainArt';
 import {parisGuest} from './parisGuests';
 import { type C, box, ellipse, line, poly, clamp, themeIcon, blocker, coin, avatar, officer } from './art';
 import {getGirl,worlds,outfitFor,hairTraits,type Profile} from './data';
@@ -11,6 +11,8 @@ const base=[
  {top:'#482fac',mid:'#b770dd',fog:'#ffb4df',land:'#9460be',asphalt:'#664490',edge:'#ba7ece',a:['#7a41bc','#ce60a5','#9255c2','#c178d8','#653c9b'],glass:'#fbdaf7',metal:'#fbd58e',trim:'#ef8ec9',lane:'#704caa',glint:'#ffeec2'},
  {top:'#34329a',mid:'#668def',fog:'#d7cdff',land:'#807cda',asphalt:'#504990',edge:'#aea8f1',a:['#6a63d3','#9569de','#5b94de','#c275d9','#5962cc'],glass:'#e7d3ff',metal:'#c8d5ff',trim:'#e995fa',lane:'#695bab',glint:'#fff1f8'},
  {top:'#514364',mid:'#e49c9b',fog:'#ffd3ba',land:'#b1959f',asphalt:'#6a6073',edge:'#ba9a9d',a:['#a05e69','#8a677a','#ae8283','#d49a8c','#8e7d8c'],glass:'#ffedc1',metal:'#d0aaac',trim:'#d85374',lane:'#7a687d',glint:'#fff2d5'},
+ {top:'#8f2433',mid:'#e8553f',fog:'#ffe3bd',land:'#d6bd9d',asphalt:'#b08f74',edge:'#f1dcba',a:['#d92f30','#f2c14e','#49a06a','#f8ecd4','#c96a4a'],glass:'#fff2d4',metal:'#ffd9a6',trim:'#e23b2f',lane:'#c9a97f',glint:'#fff6dc'},
+ {top:'#146fa8',mid:'#5fd0e6',fog:'#fdf3c4',land:'#e2cd97',asphalt:'#c9a86a',edge:'#f6eec2',a:['#1f9d6a','#e9d29c','#2fa9c4','#c98a4a','#3fbb7d'],glass:'#c8f5ec',metal:'#ffe2a0',trim:'#ffb347',lane:'#d9bd7e',glint:'#fff8d2'},
 ];
 type Palette=typeof base[number];
 const grad=(c:C,y0:number,y1:number,colors:string[])=>{const g=c.createLinearGradient(0,y0,0,y1);colors.forEach((s,i)=>g.addColorStop(i/(colors.length-1),s));return g;};
@@ -24,6 +26,31 @@ function shade(hex:string,n:number){const key=hex+'~'+n;if(!shades.has(key)){con
 const plane=(c:C,a:number,b:number,z:number,z2:number,h:number,col:string,cam:number)=>poly(c,[P(a,z,h,cam),P(b,z,h,cam),P(b,z2,h,cam),P(a,z2,h,cam)],col);
 const wall=(c:C,x:number,z:number,z2:number,h0:number,h1:number,col:string,cam:number)=>poly(c,[P(x,z,h0,cam),P(x,z2,h0,cam),P(x,z2,h1,cam),P(x,z,h1,cam)],col);
 const endwall=(c:C,x:number,x2:number,z:number,h0:number,h1:number,col:string,cam:number)=>poly(c,[P(x,z,h0,cam),P(x2,z,h0,cam),P(x2,z,h1,cam),P(x,z,h1,cam)],col);
+function palm2d(c:C,x:number,y:number,s:number,lean=0){
+ c.strokeStyle='#8a5a34';c.lineCap='round';c.lineWidth=5*s;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+lean*8*s,y-34*s,x+lean*18*s,y-62*s);c.stroke();
+ for(let i=0;i<7;i++){const a=-2.7+i*.72;c.save();c.translate(x+lean*18*s,y-62*s);c.rotate(a);
+  c.fillStyle=i%2?'#1f9d6a':'#2fbe80';c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(17*s,-13*s,34*s,-3*s);c.quadraticCurveTo(17*s,4*s,0,0);c.fill();c.restore();}
+ ellipse(c,x+lean*18*s-4*s,y-58*s,4*s,3.4*s,'#6d4326');
+}
+/** A palm-thatched beach hut: two stilts, a woven wall and a leaf roof, drawn in track perspective. */
+function hut2d(c:C,x:number,y:number,s:number){
+ box(c,x-34*s,y-30*s,68*s,32*s,3*s,'#c79a5e');box(c,x-34*s,y-7*s,68*s,7*s,2*s,'#8a5a34');
+ for(const dx of [-24,24])box(c,x+dx*s-3*s,y,6*s,10*s,1.5*s,'#7a4b2c');
+ poly(c,[[x-46*s,y-28*s],[x,y-62*s],[x+46*s,y-28*s]],'#e8c86a');
+ poly(c,[[x-46*s,y-28*s],[x-30*s,y-32*s],[x,y-58*s]],'#c9a24a');
+ for(let i=0;i<6;i++)line(c,x-40*s+i*16*s,y-30*s,x-24*s+i*13*s,y-48*s,'#a9853c',1.4*s);
+ box(c,x-8*s,y-24*s,16*s,14*s,2*s,'#7a4b2c');
+}
+/** A bamboo torch: a bound pole with a flame and a warm glow. */
+function torch2d(c:C,x:number,y:number,s:number,t=0){
+ ellipse(c,x,y-58*s,26*s,26*s,'#ffb64a26');
+ line(c,x,y,x-2*s,y-48*s,'#8a5a34',5*s);
+ box(c,x-5*s,y-50*s,11*s,7*s,2*s,'#5d3a22');
+ const f=1+.12*Math.sin(t*9);
+ poly(c,[[x-11*s,y-52*s],[x-6*s,y-(52+26*f)*s],[x-1*s,y-(52+16*f)*s],[x+4*s,y-(52+30*f)*s],[x+11*s,y-52*s],[x+3*s,y-49*s],[x-3*s,y-49*s]],'#ff8a2b');
+ poly(c,[[x-5*s,y-53*s],[x-2*s,y-(53+15*f)*s],[x+1*s,y-(53+9*f)*s],[x+4*s,y-(53+17*f)*s],[x+5*s,y-53*s],[x,y-51*s]],'#ffe073');
+ sq(c,x+(Math.sin(t*7)*8-4)*s,y-(64+Math.sin(t*11)*6)*s,1.6*s,'#ffd766');
+}
 function cloud(c:C,x:number,y:number,s:number,alpha=.6){c.save();c.globalAlpha=alpha;ellipse(c,x,y,s,s*.23,'#fff1ff');ellipse(c,x-s*.38,y-s*.1,s*.43,s*.3,'#fff1ff');ellipse(c,x+s*.24,y-s*.21,s*.38,s*.36,'#fef5ff');ellipse(c,x+s*.54,y+s*.01,s*.43,s*.24,'#fde7fb');c.restore();}
 function sky(c:C,w:number,t:number,poster:HTMLImageElement|undefined){
  const p=base[w];c.fillStyle=grad(c,0,280,[p.top,p.mid,p.fog]);c.fillRect(0,0,VW,VH);
@@ -42,6 +69,33 @@ function sky(c:C,w:number,t:number,poster:HTMLImageElement|undefined){
    line(c,93,221,93,247,'#ceadf0',4);line(c,267,221,267,247,'#ceadf0',4);
    for(let i=0;i<7;i++)sq(c,87+i*30,233,3,'#f9d9ff');
  }
+ if(w===5){
+  // The store's far wall and the big red sign hanging over the aisle, with a yellow price tag.
+  c.fillStyle=grad(c,146,262,['#fff3da','#ecd3ad']);c.fillRect(0,146,VW,116);
+  box(c,0,146,VW,7,0,'#e8cfa6');
+  c.save();c.shadowColor='#ffb570';c.shadowBlur=20;box(c,42,26,276,72,13,'#c1262f');c.shadowBlur=0;
+  box(c,48,32,264,42,9,'#e0332e');
+  c.fillStyle='#fff6e6';c.font='900 29px Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('קופה ראשית',180,54,232);
+  box(c,48,74,264,9,4,'#fbe8c4');
+  for(let i=0;i<8;i++)box(c,54+i*33,77,13,4,1.5,i%2?'#f6c14e':'#fff6e6');
+  poly(c,[[286,86],[332,86],[342,120],[296,120]],'#ffd34a');ellipse(c,322,95,4.4,4.4,'#c1262f');
+  c.fillStyle='#a8281a';c.font='900 15px Arial,sans-serif';c.fillText('1+1',314,110,44);
+  line(c,88,16,88,30,'#8d2430',3);line(c,272,16,272,30,'#8d2430',3);
+  c.restore();
+ }
+ if(w===6){
+  // Turquoise sea, karst cliffs, palms and the carved stone sign standing above the treeline.
+  const sea=grad(c,146,214,['#9ff2e2','#3cc6ce','#2192b4']);c.fillStyle=sea;c.fillRect(0,146,VW,78);
+  for(let i=0;i<3;i++){const x=[46,152,280][i],top=[118,104,132][i];
+   poly(c,[[x-34,224],[x-17,158],[x+2,top],[x+20,160],[x+36,224]],i%2?'#4f8a62':'#3f7554');
+   poly(c,[[x-4,224],[x+3,168],[x+14,172],[x+15,224]],'#2f5b45');}
+  for(let i=0;i<5;i++){const x=22+i*78,y=196+((i*29)%12);ellipse(c,x,y,24,3,'#d9fbf4');}
+  c.save();c.shadowColor='#2c6b5a';c.shadowBlur=18;box(c,84,90,192,48,9,'#e9d7a4');c.shadowBlur=0;
+  box(c,89,95,182,34,7,'#f4e6ba');
+  c.fillStyle='#8a7343';c.font='900 27px Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('הישרדות',180,112,166);
+  c.restore();
+  for(const [px,py,s] of [[30,216,1],[330,214,.92],[96,234,.7],[268,238,.64]])palm2d(c,px,py,s);
+ }
 }
 function floor(c:C,p:Palette,w:number,scroll:number,cam:number){
  const g=grad(c,hor,VH,[p.fog,p.land,shade(p.land,-24)]);c.fillStyle=g;c.fillRect(0,hor+2,VW,VH);
@@ -51,6 +105,9 @@ function floor(c:C,p:Palette,w:number,scroll:number,cam:number){
    plane(c,side*160,side*177,0,reach,0,shade(p.edge,-21),cam);
    if(w===1)plane(c,side*212,side*287,0,reach,0,'#733949',cam);
    if(w===3)plane(c,side*168,side*210,0,reach,0,'#8582dc',cam);
+   if(w===5)plane(c,side*166,side*214,0,reach,0,'#f7e7c8',cam);
+   if(w===6)plane(c,side*206,side*292,0,reach,0,'#5fd3d8',cam);
+   if(w===6)plane(c,side*214,side*290,0,reach,0,'#9df0e4',cam);
    for(let j=0;j<17;j++){
      const z=((j/17+scroll)%1)*reach, z2=Math.min(z+.045,reach);if(z<.018)continue;
      plane(c,side*170,side*377,z,z2,0,j%2?p.glass+'40':shade(p.edge,-24)+'27',cam);
@@ -76,6 +133,45 @@ function floor(c:C,p:Palette,w:number,scroll:number,cam:number){
 function facade(c:C,w:number,p:Palette,side:number,z0:number,z1:number,idx:number,cam:number){
  const x0=side*(161+idx%3*7),x1=side*(265+idx%4*10),h=230+(idx*83)%193,col=p.a[(idx+(side>0?2:0))%5];
  const z=z0+.008,z2=z1-.006; if(z2<=z)return;
+ if(w===5){
+  // A supermarket shelf unit: cream body, red price header and rows of colourful products.
+  endwall(c,x0,x1,z2,0,h,shade('#f8ecd4',-22),cam);
+  wall(c,x0,z,z2,0,h,shade('#f8ecd4',-4),cam);
+  plane(c,x0,x1,z,z2,h,shade('#f8ecd4',-34),cam);
+  wall(c,x0-side*1.2,z,z2,h-40,h,p.a[0],cam);
+  wall(c,x0-side*1.7,z,z2,h-36,h-8,shade(p.a[0],26),cam);
+  if(idx%2===0){const zc=z+(z2-z)*.5,[lx,ly]=P(x0-side*2.2,zc,h-23,cam),fs=Math.max(5,11*qscale(zc));
+   c.save();c.fillStyle='#fff6e6';c.font=`900 ${fs}px Arial,sans-serif`;c.textAlign='center';c.textBaseline='middle';
+   c.fillText(idx%4===0?'מבצע':'קופה',lx,ly,86*qscale(zc));c.restore();}
+  for(let row=0;row<5;row++){
+   const low=26+row*44;if(low+40>h-42)break;
+   wall(c,x0-side*1.9,z,z2,low,low+4,p.metal,cam);
+   for(let j=0;j<5;j++){
+    const zz=z+(z2-z)*(.05+j*.19),zz2=Math.min(z2,z+(z2-z)*(.05+j*.19+.15));if(zz2<=zz)continue;
+    const kind=(idx+j+row)%5,ph=low+12+((idx+row*3+j*5)%4)*7;
+    wall(c,x0-side*2.4,zz,zz2,low+4,ph,[p.a[0],p.trim,p.a[2],p.a[4],p.a[1]][kind],cam);
+    wall(c,x0-side*2.6,zz+.002,zz2-.002,low+4,low+10,shade([p.a[0],p.trim,p.a[2],p.a[4],p.a[1]][kind],-34),cam);
+   }
+  }
+  wall(c,x0-side*.6,z,z2,0,26,shade('#c96a4a',-30),cam);
+  return;
+ }
+ if(w===6){
+  // Jungle edge: a hedge of bushes, palms, a thatched hut and a burning torch by the path.
+  const s=qscale(z2),[bx,by]=P(x0+side*14,z2,0,cam);
+  endwall(c,x0,x1,z2,0,h*.5,shade(p.a[0],-32),cam);
+  wall(c,x0,z,z2,0,h*.48,shade(p.a[0],-20),cam);
+  for(let j=0;j<4;j++){
+   const zq=z+((z2-z)*(j+.6))/4.4,[ux,uy]=P(x0-side*(2+j*7),zq,0,cam),us=qscale(zq);
+   ellipse(c,ux,uy-42*us,42*us,32*us,j%2?'#1f8a5e':'#28a76c');
+   ellipse(c,ux-12*us,uy-62*us,26*us,21*us,'#37bd7c');
+  }
+  palm2d(c,bx,by,s*1.6,side*.35);
+  palm2d(c,bx+side*34*s,by+7*s,s*1.2,-side*.3);
+  if(idx%3===1)hut2d(c,bx+side*8*s,by+3*s,s*1.7);
+  else torch2d(c,bx-side*26*s,by,s*1.35,cam*.1+idx);
+  return;
+ }
  // Roof, front faces, and shaded inner wall.
  const roof=shade(col,-30), face=shade(col,17);
  endwall(c,x0,x1,z2,0,h,face,cam);
@@ -129,6 +225,18 @@ function flyover(c:C,p:Palette,w:number,z:number,cam:number,t:number){
   line(c,l[0],l[1],r[0],r[1],shade(p.top,-30),10*k);line(c,l[0],l[1]-3*k,r[0],r[1]-3*k,p.metal,3*k);
   for(let j=0;j<4;j++){const x=l[0]+(r[0]-l[0])*(j+1)/5;box(c,x-9*k,l[1]-5*k,18*k,16*k,3*k,p.a[0]);line(c,x-6*k,l[1]+8*k,x+6*k,l[1]+8*k,p.glass,2*k);}
   if(z>.22){box(c,midX-30*k,l[1]-8*k,60*k,19*k,4*k,'#5f314d');c.fillStyle=p.glint;c.font=`700 ${10*k}px system-ui`;c.textAlign='center';c.textBaseline='middle';c.fillText('CACAO',midX,l[1]+2*k);}
+ }else if(w===5){
+  // A hanging supermarket banner across the aisle: red ribbon, a big white price board and tags.
+  drawRibbon(l[0],r[0],24*k,0,'#e0332e','#8d1f26');
+  box(c,midX-48*k,l[1]+15*k,96*k,21*k,3*k,'#fff3da');
+  c.fillStyle='#c1262f';c.font=`900 ${12*k}px Arial,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillText('מבצע 1+1',midX,l[1]+26*k,88*k);
+  for(const j of [-1,1])poly(c,[[midX+j*58*k,l[1]+18*k],[midX+j*40*k,l[1]+18*k],[midX+j*36*k,l[1]+40*k],[midX+j*55*k,l[1]+40*k]],'#ffd34a');
+ }else if(w===6){
+  // A palm-frond arch over the track, lit by torches at both ends.
+  drawRibbon(l[0],r[0],26*k,0,'#2aa06a','#1b6d4c');
+  for(let j=0;j<9;j++){const f=(j+.5)/9,x=l[0]+(r[0]-l[0])*f,y=l[1]+4*f*(1-f)*26*k-5*k;
+   c.save();c.translate(x,y);c.rotate((f-.5)*1.2);ellipse(c,0,0,16*k,5.4*k,j%2?'#37bd7c':'#1f8a5e');c.restore();}
+  torch2d(c,l[0],l[1]+9*k,k*.95,t);torch2d(c,r[0],r[1]+9*k,k*.95,t+1);
  }else{
   drawRibbon(l[0],r[0],31*k,0,p.a[2],p.trim);drawRibbon(l[0]-5*k,r[0]+5*k,24*k,17*k,p.a[3],p.glass);
   for(let j=0;j<7;j++){
@@ -140,6 +248,17 @@ function flyover(c:C,p:Palette,w:number,z:number,cam:number,t:number){
 }
 function signals(c:C,w:number,p:Palette,z:number,idx:number,cam:number,t:number){
  const side=idx%2?-1:1, [x,y]=P(side*153,z,0,cam), k=qscale(z);
+ if(w===5){
+   // A price sign on a pole: a red board, a big discount and a yellow tag.
+   line(c,x,y,x,y-84*k,'#b6c0cb',4*k);
+   box(c,x-25*k,y-106*k,50*k,27*k,3*k,'#e0332e');
+   box(c,x-25*k,y-82*k,50*k,3.4*k,1.4*k,'#b4272a');
+   c.fillStyle='#fff6e6';c.font=`900 ${11*k}px Arial,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(idx%2?'מבצע':'-30%',x,y-92*k,42*k);
+   poly(c,[[x+15*k,y-106*k],[x+31*k,y-106*k],[x+36*k,y-89*k],[x+19*k,y-89*k]],'#ffd34a');
+   ellipse(c,x+26*k,y-101*k,2.2*k,2.2*k,'#c1262f');
+   return;
+ }
+ if(w===6){torch2d(c,x,y,k*1.15,t+idx);return;}
  if(idx%3===0){
    line(c,x,y,x,y-96*k,shade(p.top,-24),4*k);
    ellipse(c,x,y-92*k,10*k,7*k,p.metal+'9e');
@@ -178,11 +297,11 @@ function laneTrain(c:C,w:number,lane:number,z:number,cam:number,cars=3){
   for(const j of [-1,1]){const u=x+j*a*.48;box(c,u-9*k,y-32*k,18*k,14*k,2*k,p.glass);ellipse(c,u,y-9*k,3.2*k,2.9*k,'#fff1d3');ellipse(c,u,y+1.1*k,4*k,2.1*k,p.glass);}
   if(i===cars-1&&trainGuests(w).length){for(let j=0;j<3;j++){const u=x+(j-1)*a*.57;c.save();c.translate(u-5*k,y-33*k);c.scale(k*.103,k*.103);paintTrainGuest(c,w,j);c.restore();}}
   // The town name band: as large and as high-contrast as the side of the car allows.
-  if(i===0){const label=townLabels[(((lane+2)%3)+world0(w))%townLabels.length],fs=Math.max(9.5,10.6*k);
+  if(i===0){const labels=labelsFor(w),label=labels[(((lane+2)%3)+world0(w))%labels.length],fs=Math.max(9.5,10.6*k);
    box(c,x-a+2*k,y-b*.46,a*2-4*k,fs*1.5,1.8*k,'#1c0f31');
    box(c,x-a+2*k,y-b*.46+fs*.75-1.6*k,a*2-4*k,1.6*k,1*k,p.trim);
    c.fillStyle='#fff6e2';c.font=`900 ${fs}px Arial,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(label,x,y-b*.46+fs*.02,a*2-8*k);}
-  if(i===0){if(w===0||w===1)box(c,x+7*k,y-b-9*k,6*k,9*k,1.5*k,p.trim);if(w===2)box(c,x-2*k,y-b-10*k,4*k,10*k,1.5*k,p.trim);if(w===3)ellipse(c,x,y-b-4*k,5*k,2.5*k,p.trim);if(w===4)line(c,x+8*k,y-b,x+4*k,y-b-10*k,p.trim,1.8*k);}
+  if(i===0){if(w===0||w===1)box(c,x+7*k,y-b-9*k,6*k,9*k,1.5*k,p.trim);if(w===2)box(c,x-2*k,y-b-10*k,4*k,10*k,1.5*k,p.trim);if(w===3)ellipse(c,x,y-b-4*k,5*k,2.5*k,p.trim);if(w===4)line(c,x+8*k,y-b,x+4*k,y-b-10*k,p.trim,1.8*k);if(w===5){box(c,x+11*k,y-b-14*k,13*k,14*k,3*k,p.trim);box(c,x+9*k,y-b-5*k,4*k,7*k,1*k,p.body);}if(w===6){box(c,x-10*k,y-b-5*k,20*k,5*k,2.4*k,'#b07a44');box(c,x-6*k,y-b-9*k,12*k,3.2*k,1.4*k,'#8a5a34');line(c,x+9*k,y-b,x+6*k,y-b-13*k,'#8a5a34',2*k);poly(c,[[x+1*k,y-b-13*k],[x+6*k,y-b-26*k],[x+11*k,y-b-15*k]],'#ff8a2b');poly(c,[[x+4*k,y-b-15*k],[x+6*k,y-b-22*k],[x+9*k,y-b-16*k]],'#ffe073');}}
  }
 }
 /** A power-up pickup on the 2D track: the magnet or the chilli pepper in a glowing ring. */

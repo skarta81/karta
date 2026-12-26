@@ -54,7 +54,7 @@ export const starter:Profile = {coins:0,owned:['mia'],runner:'mia',world:0,world
  *  היא מומרת למיה — הדמות הראשונה שנשארה — כך ששום התקדמות לא אובדת ואין קריסה. */
 export const retiredIds:Record<string,string>={doron:'mia'};
 /** The girl a retired id now belongs to (the id itself when it was never retired). */
-const live=(id:any)=>typeof id==='string'?(retiredIds[id]??id):id;
+const liveId=(id:any)=>typeof id==='string'?(retiredIds[id]??id):id;
 export function getGirl(id:GirlId) { return girls.find(g=>g.id===id) || girls[0]; }
 /** The policewoman who chases the runner: the same illustrated face every run (never a photo). */
 export const cop = { id:'police', name:'השוטרת', photo:copAvatar, tint:'#8f74e6' } as const;
@@ -104,20 +104,21 @@ export function normalizeProfile(raw:any):Profile {
  // outfit to the girl who took her place instead of falling back to the default pieces.
  const retiredLook=rawLooks?Object.keys(retiredIds).map(k=>rawLooks[k]).find(v=>v&&typeof v==='object')||null:null;
  const flat=rawLooks&&!girls.some(g=>rawLooks[g.id])?(retiredLook||rawLooks):(r.look&&typeof r.look==='object'?r.look:null);
+ const cleanScore=(v:any)=>{const n=Number(v);return Number.isFinite(n)&&n>0?Math.floor(n):0;};
  for(const g of girls){
   const alias=Object.keys(retiredIds).find(k=>retiredIds[k]===g.id);
   const own=(rawLooks&&rawLooks[g.id]&&typeof rawLooks[g.id]==='object')?rawLooks[g.id]:(flat||(alias&&rawLooks&&rawLooks[alias]&&typeof rawLooks[alias]==='object'?rawLooks[alias]:null));
   // A save from before per-girl looks keeps the outfit the player chose (flat); a girl the save never
   // mentions at all wears the outfit she starts the game in, not the shared default.
   looks[g.id]=cleanLook(own||starter.looks[g.id]);
-  const sc=(v:any)=>{const n=Number(v);return Number.isFinite(n)&&n>0?Math.floor(n):0;};
-  scores[g.id]=Math.max(sc(r.scores?.[g.id]),alias?sc(r.scores?.[alias]):0);
+  // D28: the higher of her own score and the retired girl's (a save that played as doron keeps it).
+  scores[g.id]=Math.max(cleanScore(r.scores?.[g.id]),alias?cleanScore(r.scores?.[alias]):0);
  }
  // D28: the retired girl is gone from owned/runner too — whoever owned her now owns the girl she was
  // merged into (no profile is left with an empty cast, none can point at an id that no longer exists).
- const owned:string[]=[...new Set<string>(Array.isArray(r.owned)?r.owned.map(live).filter((id:string)=>girls.some(g=>g.id===id)):[])];
+ const owned:string[]=[...new Set<string>(Array.isArray(r.owned)?r.owned.map(liveId).filter((id:string)=>girls.some(g=>g.id===id)):[])];
  if(!owned.length)owned.push(girls[0].id);
- const wantRunner=live(r.runner);
+ const wantRunner=liveId(r.runner);
  const runner=owned.includes(wantRunner)?wantRunner:owned[0];
  // Owned backgrounds: a pre-shop save that already used another world keeps access to all of them.
  const ownedWorlds:number[]=Array.isArray(r.worlds)

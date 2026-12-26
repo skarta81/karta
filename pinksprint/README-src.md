@@ -33,6 +33,7 @@ PS_ADMIN_CODE=… node build.mjs
 ## מבנה
 - `engine.ts` — פיזיקה: קפיצה, כיפוף, התנגשות, גגות
 - `runner3d.ts`, `wardrobe3d.ts` — תלת-ממד
+- `npcs.ts` — המטיילות הדקורטיביות בצד המסלול („החיפושית המופלאה”, „הישרדות”): אותו מידע משמש את 3D ואת 2D
 - `quality.ts` — דרגות האיכות של הבמה התלת-ממדית (ראו למטה)
 - `art.ts`, `copArt.ts`, `CopCut.tsx` — ציור 2D ותקריבי השוטרת
 - `App.tsx`, `data.ts`, `Admin.tsx`, `style.css`, `debug.ts`

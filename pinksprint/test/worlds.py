@@ -1,4 +1,5 @@
-"""Worlds test: the two new backgrounds (קופה ראשית 5000, הישרדות 8000) are in the shop, locked until
+"""Worlds test: the two new backgrounds (קופה ראשית 10,000, הישרדות 16,000 — D29 doubled every world
+price) are in the shop, locked until
 bought, cost exactly their price, unlock and select on purchase, and the run in them renders — in the
 3D scene and in the 2D fallback when WebGL is unavailable."""
 import sys, json, os
@@ -12,7 +13,7 @@ errors, r = [], {}
 # The profile is seeded once per browser context (init scripts run on every load, so only seed when the
 # save is missing — otherwise a reload after a purchase would reset it).
 SEED = 'try{if(!localStorage.getItem("pink-sprint.v1"))localStorage.setItem("pink-sprint.v1",JSON.stringify(%s));}catch(e){}'
-ALL = ["doron", "mia", "adi", "noy", "shaked"]
+ALL = ["mia", "adi", "noy", "shaked"]   # D28: doron removed
 RUN = """(()=>{const g=document.querySelector('.ps-scene-game'),a=document.querySelector('.ps-game-art');
  let items=[];try{items=JSON.parse(g?.dataset.items||'[]')}catch(e){}
  return {mode:document.querySelector('.ps-stage')?.dataset.mode||'',renderer:g?.dataset.renderer||a?.dataset.renderer||'',
@@ -37,9 +38,10 @@ with sync_playwright() as p:
         return ctx, pg
 
     try:
-        ctx, page = open_page({"coins": 13000, "owned": ALL, "runner": "doron", "world": 0, "worlds": [0]})
+        ctx, page = open_page({"coins": 20000, "owned": ALL, "runner": "mia", "world": 0, "worlds": [0]})
 
-        # --- the worlds list: seven of them, the last two locked with their prices ---
+        # --- the worlds list: seven of them, the last two locked with their prices (D29: x2) ---
+        r["prices"] = page.evaluate("""(()=>[...document.querySelectorAll('.ps-home .ps-worlds button')].map(x=>x.querySelector('.ps-world-lock')?.textContent?.trim()||''))()""")
         r["home_worlds"] = page.evaluate("""(()=>[...document.querySelectorAll('.ps-home .ps-worlds button')].map(x=>({
             w:+x.dataset.world, owned:x.dataset.owned, pressed:x.getAttribute('aria-pressed'),
             name:x.querySelector('strong')?.textContent||'', sub:x.querySelector('small')?.textContent||'',
@@ -53,8 +55,9 @@ with sync_playwright() as p:
             out[i]={i:drawn(a),em:drawn(e),w:Math.round(a?.getBoundingClientRect().width||0),h:Math.round(a?.getBoundingClientRect().height||0)};}
             return out;})()""")
 
-        # --- not enough coins: הישרדות stays locked and the game says how much is missing ---
-        page.evaluate("(()=>{const p=JSON.parse(localStorage.getItem('pink-sprint.v1'));p.coins=5000;p.world=0;p.worlds=[0];localStorage.setItem('pink-sprint.v1',JSON.stringify(p));})()")
+        # --- not enough coins: הישרדות (16,000) stays locked and the game says how much is missing ---
+        # 12,000 in the bank: enough for קופה ראשית (10,000), not enough for הישרדות (16,000).
+        page.evaluate("(()=>{const p=JSON.parse(localStorage.getItem('pink-sprint.v1'));p.coins=12000;p.world=0;p.worlds=[0];localStorage.setItem('pink-sprint.v1',JSON.stringify(p));})()")
         page.reload(wait_until="load")
         page.wait_for_timeout(1000)
         page.click(".ps-home .ps-worlds button[data-world='6']")
@@ -64,7 +67,7 @@ with sync_playwright() as p:
         r["poor_profile"] = page.evaluate("JSON.parse(localStorage.getItem('pink-sprint.v1')||'{}')")
         page.screenshot(path=f"{OUT}/{TAG}-02-poor.png")
 
-        # --- buy קופה ראשית (world 5, 5000): confirm first, then it is owned and selected ---
+        # --- buy קופה ראשית (world 5, 10000): confirm first, then it is owned and selected ---
         page.click(".ps-home .ps-worlds button[data-world='5']")
         page.wait_for_timeout(250)
         r["confirm5"] = page.inner_text(".ps-world-purchase p") if page.query_selector(".ps-world-purchase") else ""
@@ -103,8 +106,8 @@ with sync_playwright() as p:
             text:x.textContent.replace(/\\s+/g,' ').trim()})))()""")
         page.screenshot(path=f"{OUT}/{TAG}-06-shop.png")
 
-        # --- buy הישרדות (world 6, 8000) with exactly 8000 in the bank ---
-        page.evaluate("(()=>{const p=JSON.parse(localStorage.getItem('pink-sprint.v1'));p.coins=8000;localStorage.setItem('pink-sprint.v1',JSON.stringify(p));})()")
+        # --- buy הישרדות (world 6, 16000) with exactly 16000 in the bank ---
+        page.evaluate("(()=>{const p=JSON.parse(localStorage.getItem('pink-sprint.v1'));p.coins=16000;localStorage.setItem('pink-sprint.v1',JSON.stringify(p));})()")
         page.reload(wait_until="load")
         page.wait_for_timeout(1000)
         page.click(".ps-home .ps-worlds button[data-world='6']")
@@ -140,7 +143,7 @@ with sync_playwright() as p:
         ctx.close()
 
         # --- 2D fallback (no WebGL): both new worlds still draw, with their own art ---
-        ctx2, p2 = open_page({"coins": 0, "owned": ALL, "runner": "doron", "world": 5, "worlds": [0, 5, 6]}, no_gl=True)
+        ctx2, p2 = open_page({"coins": 0, "owned": ALL, "runner": "mia", "world": 5, "worlds": [0, 5, 6]}, no_gl=True)
         p2.wait_for_timeout(800)
         r["fallback_home5"] = p2.evaluate("""(()=>{const c=document.querySelector('.ps-home-art'),g=document.querySelector('.ps-scene-home');
             return {label:document.querySelector('.ps-track')?.getAttribute('aria-label')||'',renderer:c?.dataset.renderer||g?.dataset.renderer||''};})()""")

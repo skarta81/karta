@@ -285,10 +285,13 @@ function portraitSurface(h:any,im:HTMLImageElement,fitting?:GirlId){
  });
  const m=new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,opacity:fitting?1:.91,polygonOffset:true,polygonOffsetFactor:-2});
  const xyz:number[]=[],uv:number[]=[],ix:number[]=[];
+ // The photo is hung from the brow down (the top fifth of the crop is her forehead and clipped hair):
+ // above it the modelled hair takes over, so the crown never shows a pale strip of the picture.
+ const vTop=.80;
  for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
-  const xx=(i/20*2-1)*.081, yy=(j/20*2-1)*.099-.004;
+  const vv=j/20*vTop, xx=(i/20*2-1)*.081, yy=-.103+vv*.198;
   const z=(fitting?.028:.020)+.078*Math.sqrt(Math.max(.07,1-(xx/.108)**2-((yy+.005)/.132)**2));
-  xyz.push(xx,yy,z);uv.push(i/20,j/20);
+  xyz.push(xx,yy,z);uv.push(i/20,vv);
   if(i<20&&j<20){const n=j*21+i;ix.push(n,n+1,n+21,n+1,n+22,n+21);}
  }
  const g=new T.BufferGeometry();g.setIndex(ix);g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();const face=mesh(h,g,m);face.userData.fittedPortrait=!!fitting;

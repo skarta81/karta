@@ -1,5 +1,6 @@
 import * as T from './vendor/three.js';
 import {hairTraits,hairOf,starter,type GirlId,type Outfit,type HairLook} from './data';
+import {dressHair} from './hair3d';
 import {DEBUG} from './debug';
 
 type Ring=[y:number,rx:number,rz:number,x?:number,z?:number];
@@ -43,13 +44,35 @@ function striped(a:number,b:number,band=8,gap=18){
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(2,1.4);tex.anisotropy=4;
  const m=M(0xf7f3ee,.86);m.map=tex;m.color.set(0xffffff);return m;
 }
+// A soft strand texture for the hair: fine vertical streaks (a little lighter, a little darker) so
+// the locks read as hair with sheen instead of one plastic colour. Neutral gray, because the material
+// colour carries the girl's own hair colour.
+function strandTexture(){
+ const tex=canvasTexture(192,192,c=>{
+  c.fillStyle='#e6e6e6';c.fillRect(0,0,192,192);let seed=7411;
+  const rnd=()=>{seed=(Math.imul(1103515245,seed)+12345)>>>0;return seed/4294967296;};
+  for(let i=0;i<150;i++){
+   const x=rnd()*192,w=.5+rnd()*2.0,a=.05+rnd()*.26,light=rnd()>.42;
+   c.strokeStyle=light?`rgba(255,255,255,${a})`:`rgba(58,44,38,${a})`;
+   c.lineWidth=w;c.beginPath();let xx=x;c.moveTo(xx,-12);
+   for(let y=0;y<=204;y+=17){xx=x+Math.sin(y*.045+i*1.7)*2.6;c.lineTo(xx,y);}
+   c.stroke();
+  }
+ });
+ tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(1,1);tex.anisotropy=4;return tex;
+}
 function clothingMaterials(){
- return { cap:M(0x1a2540,.52),capBand:M(0x15171d,.34),skin:M(0xb77a60,.64),flush:M(0xaf6e5b,.63),lip:M(0xa35855,.68),hair:M(0x3e2b27,.59),strand:M(0x6b4936,.53),eye:M(0xe3d9d0),pupil:M(0x4a3431,.45),brow:M(0x493334),gold:M(0xcfa674,.34,.64),white:cloth(0xf3eee9,'jersey'),black:cloth(0x2e2b33,'rib'),knit:cloth(0x38313e,'jersey'),fur:cloth(0xb97891,'fur'),furHi:cloth(0xe4aab8,'fur'),trench:cloth(0xcfb18b,'jersey'),trenchTrim:M(0xad825a,.74),leather:cloth(0x75432b,'leather'),leatherTrim:M(0x9b5e40,.47),fastener:M(0xc4ab94,.4,.56),denim:cloth(0x446486,'denim'),gray:cloth(0x73747b,'denim'),sweat:cloth(0x92909a,'jersey'),leggings:cloth(0x322c3a,'jersey'),sole:M(0x524238),snea:M(0x292831,.66),cream:M(0xe2d7c8,.72),pink:M(0xb55582,.57),seam:M(0xa58a78,.78),darkSeam:M(0x504254,.86),
+ const hairTex=strandTexture();
+ const m0={ cap:M(0x1a2540,.52),capBand:M(0x15171d,.34),skin:M(0xb77a60,.64),flush:M(0xaf6e5b,.63),lip:M(0xa35855,.68),hair:M(0x3e2b27,.59),strand:M(0x6b4936,.53),eye:M(0xe3d9d0),pupil:M(0x4a3431,.45),brow:M(0x493334),gold:M(0xcfa674,.34,.64),white:cloth(0xf3eee9,'jersey'),black:cloth(0x2e2b33,'rib'),knit:cloth(0x38313e,'jersey'),fur:cloth(0xb97891,'fur'),furHi:cloth(0xe4aab8,'fur'),trench:cloth(0xcfb18b,'jersey'),trenchTrim:M(0xad825a,.74),leather:cloth(0x75432b,'leather'),leatherTrim:M(0x9b5e40,.47),fastener:M(0xc4ab94,.4,.56),denim:cloth(0x446486,'denim'),gray:cloth(0x73747b,'denim'),sweat:cloth(0x92909a,'jersey'),leggings:cloth(0x322c3a,'jersey'),sole:M(0x524238),snea:M(0x292831,.66),cream:M(0xe2d7c8,.72),pink:M(0xb55582,.57),seam:M(0xa58a78,.78),darkSeam:M(0x504254,.86),
   // new garments: striped shirts, dark fur, black leather, sweatpants, indigo/light denim, sneakers
   stripeBrown:striped(0x5b3838,0xd8a3ae,2,18),stripeNavy:striped(0x1a2438,0xeae2be,8,18),cocoa:M(0x3f2627,.82),navy:M(0x141c2d,.82),
   furDark:cloth(0x3d251d,'fur'),furDarkHi:cloth(0x74493a,'fur'),leatherBlack:cloth(0x1b1b20,'leather'),leatherGloss:M(0x2b2b32,.22),snap:M(0xd4d7db,.32,.65),
   sweatTeal:cloth(0x14323c,'jersey'),sweatHeather:cloth(0xc7cad0,'jersey'),indigo:cloth(0x182533,'denim'),lightDenim:cloth(0x86b2d5,'denim'),
   gum:M(0x6a5546,.82),suedeGrey:cloth(0x94938f,'fur'),uggTan:cloth(0xc89667,'jersey'),uggBraid:M(0xe6e2da,.86),foam:M(0xf2f0e7,.72),meshBlack:cloth(0x1c1e22,'jersey'),stripeWhite:M(0xf4f5f7,.66),heelWhite:M(0xe1e5ee,.7)};
+ // Hair: the strand texture gives sheen, and the locks are closed shells so both sides may show.
+ m0.hair.map=hairTex;m0.hair.roughness=.50;m0.hair.side=T.DoubleSide;
+ m0.strand.map=hairTex;m0.strand.roughness=.40;m0.strand.side=T.DoubleSide;
+ return m0;
 }
 function setup(out:HTMLCanvasElement){
  // A lost WebGL context stops the 3D mirror until the browser gives it back: mark it dead so
@@ -73,72 +96,9 @@ function setup(out:HTMLCanvasElement){
  const mats=clothingMaterials();
  return {R,scene,camera,root,mats};
 }
-/** Hair that reads from behind, in the five cuts the wardrobe offers (D32): a loose sheet (straight or
- *  wavy), a cascade of curls, a high ponytail, a braid or a bun. Every cut also gets a little crown
- *  volume and side strands so the silhouette matches the front view. */
-function dressHair(h:any,trunk:any,m:any,hair:{style:string;kind:string;len:number}){
- const style=hair.style,kind=hair.kind,len=hair.len;
- if(style==='ponytail'||style==='braid'||style==='bun'){
-  // Brushed back off the face: a snug cap with a sheen line that runs back to the tie.
-  ellipsoid(h,m.hair,0,.026,-.026,.088,.098,.086);
-  for(const si of [-1,1])line(h,m.strand,[[si*.030,.112,.020],[si*.036,.106,-.036],[si*.024,.092,-.082]],.0045);
-  if(style==='ponytail'){
-   const tieY=.070,tieZ=-.100;
-   // the tie, then a tail that leaves the back of the head, swings out and falls past the shoulders
-   mesh(h,ringGeo,m.strand,0,tieY,tieZ,.031,.035,.030);
-   ellipsoid(h,m.hair,0,tieY+.006,tieZ-.020,.040,.036,.034);
-   const drop=len*.78+.10;
-   for(let j=0;j<7;j++){const t=j/6,y=tieY-.012-t*drop,z=tieZ-.030-Math.sin(t*2.6)*.034-t*.012,r=.054-.024*t;
-    ellipsoid(trunk,m.hair,Math.sin(t*3.1)*.012,y,z,r,r*1.22,r*.88);
-    if(j%2===0)ellipsoid(trunk,m.strand,Math.sin(t*3.1)*.012-.006,y-.012,z+.030,r*.34,r*.52,r*.30);}
-  }else if(style==='braid'){
-   // A plait: lobes that cross left and right down the middle of the back, a tie, and a short tuft.
-   const drop=len*.74+.06;
-   for(let j=0;j<7;j++){const t=j/6,y=-.030-t*drop,sg=j%2?1:-1,r=.036-.010*t;
-    const lobe=ellipsoid(trunk,m.hair,sg*.017,y,-.118-t*.014,r*1.14,r*.86,r*.92);lobe.rotation.z=sg*.45;
-    ellipsoid(trunk,m.strand,sg*.006,y+.004,-.136-t*.014,r*.42,r*.36,r*.30);}
-   ellipsoid(trunk,m.strand,0,-.030-drop-.026,-.126,.028,.020,.026);
-   for(const si of [-1,1])ellipsoid(trunk,m.hair,si*.012,-.030-drop-.052,-.126,.016,.032,.016);
-  }else{
-   // A bun high on the back of the head, the band that holds it and a couple of loose wisps.
-   ellipsoid(h,m.hair,0,.104,-.070,.074,.070,.072);
-   ellipsoid(h,m.strand,0,.056,-.062,.052,.026,.058);
-   line(h,m.strand,[[-.048,.112,-.040],[-.022,.142,-.052],[.020,.138,-.062],[.046,.104,-.060]],.006);
-   for(const si of [-1,1])line(h,m.strand,[[si*.062,.030,-.020],[si*.072,-.014,-.026],[si*.058,-.052,-.030]],.007);
-  }
-  return;
- }
- const rows=kind==='curls'?7:5;
- for(let i=0;i<rows;i++){
-  const t=rows===1?0:i/(rows-1), y=1.58-.085-len*t*.94;
-  const taper=1-.34*t, wob=kind==='wavy'?Math.sin(t*Math.PI*3.1)*.030:0;
-  const z=-.052-.016*t+(kind==='curls'?Math.cos(t*8.4)*.024:0);
-  const w=(kind==='curls'?.050:.064)*taper, d=(kind==='curls'?.042:.056)*taper;
-  if(kind==='curls'){
-   for(const si of [-1,1]){
-    ellipsoid(trunk,m.hair,si*.034*taper+wob*.4,y,z+(si*.018),w,d,(len/rows)*.72+w*.1);
-    ellipsoid(trunk,m.strand,si*.031*taper-wob*.3,y-.016,z+.026+si*.012,w*.46,d*.5,w*.5);
-   }
-   ellipsoid(trunk,m.hair,wob,y-.01,z-.012,w*1.5,d*.9,(len/rows)*.78);
-  }else{
-   ellipsoid(trunk,m.hair,wob,y,z,w+ .006,d,(len/rows)*.62+w*.22);
-   if(kind==='wavy')ellipsoid(trunk,m.strand,-wob*1.2,y-.012,z+.026,Math.abs(wob)+w*.34,d*.46,(len/rows)*.5);
-  }
- }
- // crown volume over the skull so the hairline sits naturally under the crown
- ellipsoid(h,m.hair,0,.030,-.020,.086,.078,.078);
- if(kind==='curls'){
-  for(const si of [-1,1])for(let j=0;j<4;j++){
-   const a=j/3;
-   ellipsoid(h,m.hair,si*(.058+.014*a),.040-.090*a,-.016-.020*a,.030+.010*a,.030,.027);
-   ellipsoid(h,m.strand,si*(.055+.014*a),.050-.090*a,.002-.020*a,.015,.015,.013);
-  }
- }else if(kind==='wavy'){
-  for(const si of [-1,1])line(h,m.hair,[[si*.062,.076,-.008],[si*.082,.020,-.018],[si*.066,-.042,-.030],[si*.086,-.100,-.038],[si*.070,-.152,-.048]],.017);
- }else{
-  for(const si of [-1,1])line(h,m.hair,[[si*.070,.064,-.012],[si*.083,.006,-.020],[si*.077,-.054,-.028]],.014);
- }
-}
+/** Hair that reads from behind, in the five cuts the wardrobe offers (D32): the sculpted styles
+ *  live in hair3d.ts — a scalp with a hairline and locks, and a tail, a plait, a bun, a curtain or
+ *  a cascade of ringlets per cut. */
 function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitting=false,hair?:HairLook){
  const p=s.root,m=s.mats, pos=police?-1:Math.max(0,(['mia','adi','noy','shaked'] as string[]).indexOf(id));
  p.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ellLow&&n.geometry!==ringGeo)n.geometry.dispose();if(n.userData.fittedPortrait){n.material.map?.dispose();n.material.dispose();}});p.clear();
@@ -154,7 +114,9 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
  // Natural adult proportions, sculpted face, and a separate recognizable portrait in the UI.
  const h=new T.Group();h.position.set(0,1.58,.004);trunk.add(h);
  const first=p.children.length;
- ellipsoid(h,m.hair,0,.004,-.031,.092,.113,.084);ellipsoid(h,m.skin,0,-.007,.011,.077,.100,.072);
+ // The sculpted hair (hair3d.ts) replaces the plain shell, the cap and the side locks; the police
+// officer keeps the classic auburn shell under her peaked cap.
+if(police)ellipsoid(h,m.hair,0,.004,-.031,.092,.113,.084);ellipsoid(h,m.skin,0,-.007,.011,.077,.100,.072);
  ellipsoid(h,m.skin,0,-.052,.031,.067,.050,.051);ellipsoid(h,m.skin,0,-.082,.041,.041,.024,.034);
  ellipsoid(h,m.skin,0,-.011,.079,.014,.028,.014).rotation.x=-.31;ellipsoid(h,m.skin,0,-.028,.087,.018,.010,.013);
  for(const si of [-1,1]){
@@ -164,12 +126,14 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
   const ear=mesh(h,ringGeo,m.gold,si*.076,-.037,.018,.009,.012,.006);ear.rotation.y=si*.30;
  }
  line(h,m.lip,[[-.020,-.053,.073],[-.009,-.055,.079],[0,-.054,.080],[.010,-.055,.078],[.019,-.053,.073]],.0021);
+ if(police){
  const cap=ellipsoid(h,m.hair,-.002,.048,-.018,.088,.071,.077);cap.rotation.z=-.15;
  for(const si of [-1,1]){const lock=ellipsoid(h,m.hair,si*.078,-.055,-.027,.037,.118,.063);lock.rotation.z=-si*.13;
   const lower=ellipsoid(h,m.hair,si*.073,tied?-.086:(id==='mia'?-.112:-.139),-.046,.032,tied?.070:(id==='mia'?.092:.119),.065);lower.rotation.z=si*.13;
   for(let k=0;k<4;k++){const x=si*(.056+k*.010),z=.020-k*.008;line(h,m.strand,[[x*.63,.097,-.016],[x,.045,z],[x+si*.012,-.023,z-.008],[x+si*.006,-.095,z-.016],[x-si*.005,-.147,z-.036]],.0015+k*.00014);}
  }
  line(h,m.strand,[[-.041,.096,.013],[-.026,.098,.048],[-.013,.095,.062],[0,.087,.067],[.010,.080,.063]],.0023);
+ }
  surf(p,m.skin,[[1.389,.072,.044,0,-.006],[1.424,.050,.041,0,-.007],[1.510,.043,.040,0,.006],[1.534,.052,.043,0,.014]]);
  const top=o.top===0?m.white:o.top===1?m.black:o.top===2?m.knit:o.top===3?m.stripeBrown:m.stripeNavy;
  const torso:Ring[]=[[.878,.138,.080],[.913,.148,.095],[.983,.132,.081],[1.058,.108,.071],[1.129,.120,.075],[1.205,.138,.092,0,.006],[1.276,.153,.085,0,.001],[1.332,.170,.063],[1.379,.167,.054],[1.411,.111,.052,0,.006],[1.421,.058,.049,0,.014]];
@@ -235,7 +199,7 @@ function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitt
  }
  if(im?.naturalWidth)portraitSurface(h,im,fitting?id:undefined);
  // A distinct hair mesh per girl, in the cut she picked: loose straight / wavy / curls, ponytail, braid or bun.
- if(!police)dressHair(h,trunk,m,look);
+ if(!police)dressHair(h,trunk,m,look,LOWPOLY);
  if(police){
   // Peaked police cap: navy crown that flares at the top, black band, glossy visor and a gold badge.
   // It sits high on the forehead so the portrait face stays fully visible in the stare beat.

@@ -56,6 +56,113 @@ export function coin(c:C,x:number,y:number,s:number,t:number){
  c.save();c.translate(x,y); c.scale(s,s);const r=.53+Math.abs(Math.cos(t*6))*0.47;
  ellipse(c,0,0,13*r,13,'#ffdb744c');ellipse(c,0,0,9.6*r,9.6,'#be791e');ellipse(c,-.5,0,8.3*r,8.3,'#ffca42');ellipse(c,-r*.4,-.4,6.2*r,6.2,'#ffe481');star(c,0,0,4*r,'#ec9d27');c.restore();
 }
+
+/** D38: מה סבתא ציונה אוספת. בקבוק או פחית שתייה במקום המטבע הרגיל (אותו שווי: 10) ובקבוק בירה
+ *  במקום מטבע הזהב (אותו שווי: 50). 2D בלבד — ה-3D בונה אותם ב-runner3d (buildBottles). */
+export function bottleArt(c:C,x:number,y:number,s:number,t:number,z:number){
+ const k=Math.abs(Math.round(z*137))%6, col=['#3fa45c','#e0463f','#2f7fd0','#f0b13a','#2f8f8f','#c2568f'][k];
+ c.save();c.translate(x,y);c.scale(s,s);
+ if(k===5){
+  // a can
+  box(c,-6.2,-7.4,12.4,15,2.2,'#d7dee8');box(c,-6.2,-7.4,12.4,3.2,1.4,'#b6c0cc');
+  box(c,-6.2,4.4,12.4,3.2,1.4,'#b6c0cc');box(c,-6.2,-3.4,12.4,8,1,col);
+  ellipse(c,-4.4,-5.4,1.1,3.6,'#ffffff55');
+ }else{
+  const big=k%3===0?.66:.5;
+  ellipse(c,0,7.2,big*10,.26*10,'#260d3152');
+  box(c,-big*10,-2,big*20,12,big*5,col);                     // body
+  box(c,-big*5.2,-8.4,big*10.4,7,big*3.2,col);               // shoulder
+  box(c,-big*3.4,-11,big*6.8,3.6,big*2,col);                 // neck
+  ellipse(c,0,-11.4,big*3.8,1.6,'#d9dee6');                  // cap
+  box(c,-big*8.6,-0.6,big*17.2,7,big*1.6,'#fff8ec');         // label
+  line(c,-big*6.4,2.6,big*6.4,2.6,'#e0463f',1.5);
+  ellipse(c,-big*5.6,-.6,1.1,3.2,'#ffffff5e');
+ }
+ c.restore();
+}
+/** D38: בקבוק הבירה — המטבע המיוחד של סבתא ציונה. ענבר גדול עם צוואר מוזהב והילה. */
+export function beerArt(c:C,x:number,y:number,s:number,t:number){
+ c.save();c.translate(x,y);c.scale(s,s);
+ const r=.53+Math.abs(Math.cos(t*5))*0.47;
+ ellipse(c,0,0,20*r,21,'#ffd7773a');ellipse(c,0,0,15*r,15.6,'#ffd7774d');
+ ellipse(c,0,8.4,12.4,2.6,'#260d3152');
+ box(c,-6.4,-2.4,12.8,19,3,'#a35c1a');box(c,-2.9,-13.4,5.8,11.6,2,'#a35c1a');
+ box(c,-2.6,-17.6,5.2,4.6,1.6,'#f0c250');
+ box(c,-5.8,-1.2,11.6,10,1.4,'#fff6e2');line(c,-5,2,5,2,'#d92f30',1.8);
+ ellipse(c,-3.8,-1.6,1.2,4.2,'#ffe9b0a0');
+ star(c,0,-22.6,3.4,'#ffe9a8');
+ c.restore();
+}
+/** D38: המוט הארוך לאיסוף בקבוקים עם הצבת בקצהו — במקום המגנט של סבתא ציונה. */
+export function poleIcon(c:C,x:number,y:number,s:number,t:number){
+ c.save();c.translate(x,y);c.scale(s,s);c.rotate(-.10+Math.sin(t*2.6)*.10);
+ line(c,-4.4,4.0,2.6,-2.6,'#dbe3ee',1.6);line(c,-4.0,3.6,2.4,-2.4,'#9fb0c4',.5);
+ c.strokeStyle='#e5324f';c.lineWidth=1.0;c.lineCap='round';
+ c.beginPath();c.moveTo(2.6,-2.6);c.quadraticCurveTo(4.4,-3.2,4.8,-5.2);c.stroke();
+ c.beginPath();c.moveTo(2.6,-2.6);c.quadraticCurveTo(4.2,-1.4,5.6,-2.2);c.stroke();
+ box(c,3.2,-1.6,1.9,3.4,.7,'#3fa45c');box(c,3.2,-.4,1.9,1.2,.4,'#fff8ec');
+ c.restore();
+}
+/** D38: סופגנייה מתוקה של חנוכה — במקום הפלפל האדום (אותה השפעה: מהירות כפולה וחסינות). */
+export function sufganiyaIcon(c:C,x:number,y:number,s:number,t:number){
+ c.save();c.translate(x,y);c.scale(s,s);c.rotate(Math.sin(t*2.2)*.10);
+ ellipse(c,0,0,4.6,3.9,'#f0ae54');ellipse(c,-.5,-.5,4.0,3.3,'#ffcf7d');
+ ellipse(c,0,-1.1,2.5,1.4,'#d6273f');ellipse(c,-.5,-1.5,.9,.45,'#ff627c');
+ for(let i=0;i<14;i++){const a=i*1.7,r=1.4+(i%4)*.7;ellipse(c,Math.cos(a)*r,Math.sin(a)*r*.8+.2,.28,.28,'#ffffffd0');}
+ c.restore();
+}
+/** D38: חיית המחמד שרצה מאחורי הגברת (2D) — חתול, כלב מלטז לבן, תוכי או כלב בינוני.
+ *  דקורטיבית לחלוטין: היא נציירת מעל המסלול ואין לה שום קשר למנוע. */
+export function petArt(c:C,kind:string,x:number,y:number,s:number,t:number,still=0){
+ const f=t*10.4,v=Math.sin(f)*(1-still);
+ c.save();c.translate(x,y);c.scale(s,s);
+ ellipse(c,0,1.2,11,3.2,'#27163866');
+ if(kind==='parrot'){
+  const flap=Math.sin(f)*(1-still*.8);
+  c.translate(0,-26+Math.sin(f*.55)*3.4);
+  for(const k of [-1,0,1])poly(c,[[k*1.8,-1],[k*1.8+1.6,-1],[k*3.6+1.6,10],[k*3.6-1.6,10]],k===0?'#1f8b3e':'#2fae4e');
+  for(const sg of [-1,1]){c.save();c.translate(sg*3.6,-5);c.rotate(sg*(.45+.85*flap));
+   poly(c,[[0,0],[sg*10.5,-3.4],[sg*11.6,3.4],[0,3.6]],'#1f8b3e');poly(c,[[sg*2.6,0],[sg*9.4,-2],[sg*10,2],[sg*2.6,2]],'#37c25c');c.restore();}
+  ellipse(c,0,-6,4.4,6.4,'#2fae4e');ellipse(c,0,-4.6,3.0,4.2,'#ffd24a');
+  ellipse(c,0,-13.4,3.6,3.6,'#2fae4e');
+  poly(c,[[1.4,-14],[4.8,-13],[1.4,-11.4]],'#f0a12a');
+  poly(c,[[-1.2,-16.4],[.6,-20.6],[1.8,-16.2]],'#e23b3b');
+  ellipse(c,-1.5,-14,.85,.9,'#201a1c');
+  c.restore();return;
+ }
+ const K:Record<string,any>={
+  cat:{fur:'#d98f4a',pale:'#f6e3c6',dark:'#ad6a31',bw:8.4,bh:6.6,hr:5.0,leg:7.6,ear:'point',fluffy:false},
+  maltese:{fur:'#f6f3ec',pale:'#fffdf8',dark:'#e2dacd',bw:9.2,bh:7.4,hr:5.4,leg:6.6,ear:'flop',fluffy:true},
+  dog:{fur:'#a97544',pale:'#dab581',dark:'#6d4726',bw:9.8,bh:8.2,hr:5.6,leg:8.6,ear:'point2',fluffy:false},
+ };
+ const k=K[kind]||K.cat, by=-k.bw*1.15;
+ // ארבע רגליים מתחלפות
+ for(const sg of [-1,1])for(const back of [-1,1]){
+  const sw=(back<0?sg:-sg)*v*2.0;
+  line(c,sg*k.bw*.50,by+k.bh*.4,sg*k.bw*.50+sw,-k.leg+4.2+back*1.0,k.fur,2.6);
+ }
+ // זנב
+ c.save();c.translate(0,by+k.bh*.2);c.rotate(Math.sin(t*10.5)*.62*(1-still*.6));
+ line(c,0,3,1.6,-k.bw*1.5,k.fluffy?k.pale:k.fur,2.6);
+ if(k.fluffy)ellipse(c,1.8,-k.bw*1.7,2.9,2.9,k.pale);
+ c.restore();
+ // גוף
+ ellipse(c,0,by,k.bw,k.bh,k.fur);
+ if(k.fluffy){for(let i=0;i<6;i++){const a=i/6*6.283;ellipse(c,Math.cos(a)*k.bw*.78,by+Math.sin(a)*k.bh*.62,3.2,3.0,k.pale);}}
+ else if(kind==='cat'){for(let i=0;i<3;i++)line(c,-k.bw*.62,by-k.bh*.35+i*2.5,k.bw*.62,by-k.bh*.35+i*2.5,k.dark,1.2);}
+ else ellipse(c,0,by+k.bh*.15,k.bw*.62,k.bh*.55,k.pale);
+ // ראש ואוזניים
+ const hy=by-k.bh*.85-k.hr*.35;
+ ellipse(c,0,hy,k.hr,k.hr*.94,k.fur);
+ for(const sg of [-1,1]){
+  if(k.ear==='flop')ellipse(c,sg*k.hr*.88,hy+2.6,2.3,4.4,k.dark);
+  else poly(c,[[sg*k.hr*.42,hy-k.hr*.5],[sg*k.hr*.95,hy-k.hr*1.4],[sg*k.hr*1.0,hy-k.hr*.15]],kind==='dog'?k.dark:sg>0?k.dark:k.fur);
+ }
+ if(kind==='cat'){for(const sg of [-1,1]){line(c,sg*1.3,hy-k.hr*.35,sg*1.3,hy-k.hr*1.0,k.dark,.9);ellipse(c,sg*1.9,hy-.4,.7,.5,'#3a2a26');}}
+ else if(kind==='maltese'){ellipse(c,0,hy+1.4,1.5,1.1,'#3a2a26');}
+ else {ellipse(c,0,hy+1.2,2.2,1.6,k.pale);ellipse(c,0,hy+2.4,1.2,.9,'#2b2226');}
+ c.restore();
+}
 export function blocker(c:C,x:number,y:number,s:number,world:number){
  c.save();c.translate(x,y);c.scale(s,s);ellipse(c,0,0,24,7,'#260d3152');
  if(world===0){poly(c,[[-20,-2],[17,-2],[24,-9],[24,-31],[17,-37],[-15,-37],[-20,-27]],'#b52c7f');box(c,-20,-31,39,29,5,'#ff76c4');poly(c,[[-20,-31],[-13,-39],[21,-39],[19,-31]],'#ffbee3');for(let i=0;i<3;i++)poly(c,[[-19+i*14,-30],[-13+i*14,-30],[-20+i*14,-13],[-20+i*14,-24]],'#fff1d8');star(c,0,-16,8,'#fff5ed');}

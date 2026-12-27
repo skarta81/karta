@@ -1,6 +1,7 @@
 import * as T from './vendor/three.js';
-import {outfitFor,runTraits,skyPhotos,hairOf,hairIndex,starter,type Profile} from './data';
+import {outfitFor,runTraits,skyPhotos,hairOf,hairIndex,starter,skinOf,type Profile} from './data';
 import {makeRaceHuman,moveRaceHuman,disposeRaceHuman,strollHuman,setLowPoly} from './wardrobe3d';
+import {makePet,movePet,disposePet} from './pets3d';
 import {worldWalkers} from './npcs';
 import {height,altitude,crouchAmount,FALL_TIME,CATCH_TIME,carsOf,CARS_BUS,CARS_TRAIN,CARS_LONG,MAX_TIER,ROOF_HEIGHT,type Race} from './engine';
 import {parisGuest} from './parisGuests';
@@ -972,6 +973,29 @@ const golden=Array.from({length:8},()=>{const a=group(sc),s=1.62;
   if(GLOW)bulb(a,haloM,0,0,-.02,.95,.95,.30);
   a.userData.rings=[r1,r2];return a;};
  const powers={magnet:Array.from({length:4},()=>powerObj(magnetTex,0x7ff2ff,0x4fd8ff,magnetHalo)),chili:Array.from({length:4},()=>powerObj(chiliTex,0xffbe4a,0xff5a2e,chiliHalo))};
+// D38: the two power-ups as סבתא ציונה sees them — a long pole with a pair of tongs at its end for
+// collecting bottles (the magnet's ten seconds) and a Hanukkah sufganiyah (the chilli's ten seconds).
+// Same rings, same glow, same rules: only the picture in the middle changes.
+ const poleTzTex=texture(128,128,c=>{
+  c.clearRect(0,0,128,128);c.lineCap='round';c.lineJoin='round';
+  c.strokeStyle='#dbe3ee';c.lineWidth=12;c.beginPath();c.moveTo(14,116);c.lineTo(78,52);c.stroke();
+  c.strokeStyle='#9fb0c4';c.lineWidth=4;c.beginPath();c.moveTo(18,112);c.lineTo(80,50);c.stroke();
+  c.strokeStyle='#e5324f';c.lineWidth=10;
+  c.beginPath();c.moveTo(78,52);c.bezierCurveTo(94,42,104,48,104,26);c.stroke();
+  c.beginPath();c.moveTo(78,52);c.bezierCurveTo(96,54,108,46,112,32);c.stroke();
+  c.fillStyle='#3fa45c';c.beginPath();c.roundRect(88,62,22,40,6);c.fill();
+  c.fillStyle='#ffffffd9';c.fillRect(89,76,20,11);
+  c.fillStyle='#2f7f46';c.beginPath();c.roundRect(94,52,10,12,4);c.fill();
+ });
+ const sufgTzTex=texture(128,128,c=>{
+  c.clearRect(0,0,128,128);
+  const g=c.createRadialGradient(60,52,6,64,68,58);g.addColorStop(0,'#ffdc92');g.addColorStop(.65,'#f0ae54');g.addColorStop(1,'#bf7d2c');
+  c.fillStyle=g;c.beginPath();c.ellipse(64,70,47,36,0,0,6.3);c.fill();
+  c.fillStyle='#d6273f';c.beginPath();c.ellipse(64,54,27,15,0,0,6.3);c.fill();
+  c.fillStyle='#ff627c';c.beginPath();c.ellipse(57,50,10,5,0,0,6.3);c.fill();
+  c.fillStyle='#ffffffd0';for(let i=0;i<44;i++){const a=i*1.7,r=17+(i%7)*6;c.beginPath();c.arc(64+Math.cos(a)*r,72+Math.sin(a)*r*.66,1.5+(i%3)*.85,0,6.3);c.fill();}
+ });
+ const powersTz={magnet:Array.from({length:4},()=>powerObj(poleTzTex,0x7ff2ff,0x4fd8ff,magnetHalo)),chili:Array.from({length:4},()=>powerObj(sufgTzTex,0xffc46a,0xff7a9e,chiliHalo))};
  // Aura rings that follow the runner: a cyan ring for the magnet, a red burning ring for the chilli.
  const auraOf=(color:any,glowColor:any)=>{const g=group(sc);const m=soft(color);
   for(let k=0;k<3;k++){const ring=mesh(g,new T.TorusGeometry(1.02+k*.33,.030+k*.008,8,38),m,0,0,0,1,1,1);ring.rotation.x=Math.PI/2;}
@@ -1011,9 +1035,49 @@ const walkers=(worldWalkers[w]||[]).map(k=>{
 setLowPoly(false);
 out.dataset.trainRoof=JSON.stringify(roof);
  out.dataset.quality=quality().tier;
- return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,shadowTex:shadowMap.uuid,runner:null,chaser:null,humanKey:"",bill,coins,golden,blocks,bars,steps,contact,powers,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0,env,sun,lines,fov:54,prevRoof:0,prevBumps:0,prevAir:0,prevFall:0,shake:0,squash:0,dip:0,walkers,npcKey:"",twinkle};
+ return {renderer,sc,camera,chunks,trainPools,trainList,trainSeq:{} as Record<number,number>,shadowTex:shadowMap.uuid,runner:null,chaser:null,toto:null,pet:null,petKey:"",bottles:null,humanKey:"",bill,coins,golden,blocks,bars,steps,contact,powers,powersTz,aura,burn,poster:null,w,roof,cx:undefined as number|undefined,chaseY:0,pt:0,env,sun,lines,fov:54,prevRoof:0,prevBumps:0,prevAir:0,prevFall:0,shake:0,squash:0,dip:0,walkers,npcKey:"",twinkle};
 }
-function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);for(const wk of s.walkers||[])disposeRaceHuman(wk.h);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();
+
+/** D38: what סבתא ציונה collects instead of gold coins. Small and large soft-drink bottles and cans
+ *  stand in for the ordinary coin (still worth 10) and a bottle of beer for the golden one (still 50).
+ *  Built the first time one of her runs is drawn, so the other five girls never pay for them. */
+function buildBottles(sc:any){
+ const glass=(c:number,rough=.24)=>new T.MeshStandardMaterial({color:c,roughness:rough,metalness:.05});
+ const label=new T.MeshStandardMaterial({color:0xfff8ec,roughness:.8});
+ const silver=new T.MeshStandardMaterial({color:0xd9dee6,roughness:.3,metalness:.6});
+ const kinds=[0x3fa45c,0xe0463f,0x2f7fd0,0xf0b13a],mats=kinds.map(c=>glass(c));
+ const bottle=(m:any,big:number)=>{const a=group(sc),r=big?.165:.125;
+  mesh(a,rod,m,0,-.06,0,r,.34,r);
+  mesh(a,rod,m,0,.135,0,r*.55,.13,r*.55);
+  mesh(a,rod,m,0,.225,0,r*.34,.10,r*.34);
+  mesh(a,disc,silver,0,.285,0,r*.36,.026,r*.36);
+  box(a,label,0,-.09,r*.93,r*1.5,.17,.02);
+  box(a,label,0,-.09,-r*.93,r*1.5,.17,.02);
+  return a;};
+ const can=(m:any)=>{const a=group(sc),r=.135;
+  mesh(a,rod,m,0,-.06,0,r,.32,r);
+  mesh(a,disc,silver,0,.085,0,r*1.02,.03,r*1.02);
+  mesh(a,disc,silver,0,-.225,0,r*1.02,.02,r*1.02);
+  box(a,label,0,-.03,r*.95,r*1.3,.13,.02);
+  box(a,label,0,-.03,-r*.95,r*1.3,.13,.02);
+  return a;};
+ const bottles=Array.from({length:44},(_,i)=>i%5===4?can(mats[i%mats.length]):bottle(mats[i%mats.length],i%3===0?1:0));
+ // A bottle of beer: amber glass, a gold foil neck and a bright ring — it reads as the prize.
+ const amber=new T.MeshStandardMaterial({color:0x9a5a1c,roughness:.18,metalness:.1,emissive:0x321500,emissiveIntensity:.6,fog:false});
+ const foil=new T.MeshStandardMaterial({color:0xf0c250,roughness:.28,metalness:.6,fog:false});
+ const beers=Array.from({length:8},()=>{const a=group(sc),r=.20;
+  mesh(a,rod,amber,0,-.08,0,r,.44,r);
+  mesh(a,rod,amber,0,.165,0,r*.6,.16,r*.6);
+  mesh(a,rod,amber,0,.275,0,r*.36,.11,r*.36);
+  mesh(a,rod,foil,0,.30,0,r*.40,.09,r*.40);
+  box(a,label,0,-.08,r*.93,r*1.6,.22,.02);
+  box(a,label,0,-.08,-r*.93,r*1.6,.22,.02);
+  mesh(a,new T.TorusGeometry(.50,.020,8,30),soft(0xfff0b8),0,0,0,1,1,1);
+  if(GLOW)bulb(a,new T.MeshBasicMaterial({color:0xffe27a,transparent:true,opacity:.14,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false}),0,0,0,.80,.80,.34);
+  return a;});
+ return {bottles,beers};
+}
+function free(s:any){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);disposePet(s.toto);disposePet(s.pet);for(const wk of s.walkers||[])disposeRaceHuman(wk.h);const used=new Set<any>();s.sc.traverse((o:any)=>{if(o.material)for(const m of [o.material].flat()){if(!used.has(m)){used.add(m);m.map?.dispose();m.dispose();}}});s.sc.background?.dispose();
  // The shared shadow material cache is keyed by the stage's shadow texture: once the stage is gone its
  // entries can never be used again, so they are dropped too (each world switch used to leave two).
  if(s.shadowTex)for(const k of [...shadowMats.keys()])if(k.indexOf(s.shadowTex)===0){try{shadowMats.get(k).dispose();}catch{/* already disposed with the scene */}shadowMats.delete(k);}
@@ -1040,13 +1104,16 @@ export function release3D(out:HTMLCanvasElement){const s=state.get(out);if(s)fre
 export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<string,HTMLImageElement>,preview=false,front=false){
  let s=state.get(out);if(s===false)return false;
  try{if(!s||s.w!==r.world){if(s)free(s);s=null;s=makeStage(out,r.world);state.set(out,s);}
- const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trainPools,trainList,powers,aura,burn,contact,lines}=s;
+ const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trainPools,trainList,powers,powersTz,aura,burn,contact,lines}=s;
  const key=[r.runner,preview?'':r.chaser,Number(!!images[r.runner]?.naturalWidth),Number(!!images[r.chaser]?.naturalWidth),hairIndex(p,r.runner),...Object.values(outfitFor(p,r.runner))].join('.');
- if(s.humanKey!==key){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);
- s.runner=makeRaceHuman(sc,r.runner,outfitFor(p,r.runner),false,images[r.runner],hairOf(p,r.runner));s.chaser=preview?null:makeRaceHuman(sc,r.chaser,outfitFor(p,r.runner),true,undefined);s.humanKey=key;
+ // D38: who chases her decides what runs behind her — the policewoman, or Toto the white Maltese.
+ const dog=r.chaser==='toto'&&!preview;
+ if(s.humanKey!==key){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);disposePet(s.toto);
+ s.runner=makeRaceHuman(sc,r.runner,outfitFor(p,r.runner),false,images[r.runner],hairOf(p,r.runner));s.chaser=preview||dog?null:makeRaceHuman(sc,r.chaser as any,outfitFor(p,r.runner),true,undefined);s.toto=dog?makePet('maltese',sc,1.7):null;s.humanKey=key;
  // Both figures cast a real shadow on the track (step 4). Set once, when the figure is built.
- for(const h of [s.runner,s.chaser])if(h)h.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});}
- const {runner,chaser}=s;
+ for(const h of [s.runner,s.chaser])if(h)h.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});
+ if(s.toto)s.toto.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});}
+ const {runner,chaser,toto}=s;
  if(bill.userData.pic&&images.poster?.naturalWidth&&!s.poster){s.poster=new T.Texture(images.poster);s.poster.colorSpace=T.SRGBColorSpace;s.poster.needsUpdate=true;bill.userData.pic.material.map=s.poster;bill.userData.pic.material.needsUpdate=true;const aspect=images.poster.naturalWidth/images.poster.naturalHeight;bill.userData.pic.scale.y=(9.35/aspect)/5.62;}
  const t=r.t, drift=preview?t*7.28:r.travel*28,x=r.visualLane*2.55,j=height(r)/48;
  // stare: the cop stands and looks at the camera before the chase; fall: the runner is going down;
@@ -1126,7 +1193,7 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
  if(auraOn){aura.position.set(x,r.roof/48+.06,runner.root.position.z);aura.rotation.y=t*2.6;aura.scale.setScalar(1+.07*Math.sin(t*6.2));if(aura.userData.glow)aura.userData.glow.material.opacity=.10+.10*Math.abs(Math.sin(t*3.4));}
  if(burnOn){burn.position.set(x,r.roof/48+.06,runner.root.position.z);burn.rotation.y=t*7.6;burn.scale.setScalar(1+.13*Math.sin(t*13));if(burn.userData.glow)burn.userData.glow.material.opacity=.22+.34*Math.abs(Math.sin(t*9.5));}
  if(DEBUG){const box=new T.Box3().setFromObject(runner.root);out.dataset.runnerTop=box.max.y.toFixed(2);out.dataset.runnerHeight=(box.max.y-box.min.y).toFixed(2);}
- if(chaser){
+ if(chaser||toto){
   // She follows the runner: the same lane, slightly to the side, a short gap behind her, cutting across lanes with a little lag.
   const target=x*.98+.72;
   const lunge=Math.max(0,Math.min(1,down*1.6))*Math.max(.35,Math.min(1,catchP*1.6));
@@ -1136,31 +1203,49 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   // Face-on to the camera while she stares and while she smiles at the end; otherwise she runs after the runner.
   const smile=Math.max(0,Math.min(1,(catchP-.35)/.30));
   const turn=Math.min(1,r.t/.22)*(1-smile);
-  chaser.root.rotation.y=stare?.10:.10+(Math.PI+.10)*turn;
-  if(DEBUG){const d=dbg();if(d&&d.forceChaserRot!==undefined)chaser.root.rotation.y=d.forceChaserRot;}
-  moveRaceHuman(chaser,stare?performance.now()/1000:t,0,stare||smile>.5?0:.16,true,false,front,0,stare?1:0,0,lunge*(1-stare));
-  // When the runner climbs onto a vehicle roof the policewoman climbs up after her and runs along the
+  // When the runner climbs onto a vehicle roof the chaser climbs up after her and runs along the
   // roof a short beat behind (a little lag, so it reads as following rather than teleporting).
   const roofY=preview||stare?0:r.roof/48;
   s.chaseY=(s.chaseY||0)+(roofY-(s.chaseY||0))*Math.min(1,dt*(stare?20:7));
-  chaser.root.position.set(stare?.04:s.cx,stare?0:s.chaseY,gap);
-  steps.chaser.position.x=chaser.root.position.x;steps.chaser.position.z=chaser.root.position.z;
-  steps.chaser.scale.setScalar(1);
-  if(DEBUG){out.dataset.chaserX=chaser.root.position.x.toFixed(2);out.dataset.chaserZ=chaser.root.position.z.toFixed(2);
-   out.dataset.chaserLane=(chaser.root.position.x/2.55).toFixed(2);
+  if(chaser){
+   chaser.root.rotation.y=stare?.10:.10+(Math.PI+.10)*turn;
+   if(DEBUG){const d=dbg();if(d&&d.forceChaserRot!==undefined)chaser.root.rotation.y=d.forceChaserRot;}
+   moveRaceHuman(chaser,stare?performance.now()/1000:t,0,stare||smile>.5?0:.16,true,false,front,0,stare?1:0,0,lunge*(1-stare));
+   chaser.root.position.set(stare?.04:s.cx,stare?0:s.chaseY,gap);
+  } else if(toto){
+   // D38: Toto the Maltese plays the policewoman's beats — he waits facing the camera while she
+   // stares, runs a little to her side behind her, and leaps up onto her at the catch.
+   toto.root.rotation.y=stare?.04:.04+Math.PI*turn;
+   toto.root.position.set(stare?.04:s.cx-.62,stare?0:s.chaseY,gap);
+   movePet(toto,stare?performance.now()/1000:t,0,(stare||smile>.5)?1:0);
+   toto.root.position.y+=.34*lunge;
+   toto.root.rotation.x=stare?0:-.09;
+  }
+  const chaseRoot=chaser?chaser.root:toto.root;
+  steps.chaser.position.x=chaseRoot.position.x;steps.chaser.position.z=chaseRoot.position.z;
+  steps.chaser.scale.setScalar(chaser?1:.68);
+  if(DEBUG){out.dataset.chaserX=chaseRoot.position.x.toFixed(2);out.dataset.chaserZ=chaseRoot.position.z.toFixed(2);
+   out.dataset.chaserLane=(chaseRoot.position.x/2.55).toFixed(2);
    out.dataset.chaserFacing=stare||smile>.5?'camera':'away';out.dataset.smile=smile.toFixed(2);out.dataset.catchP=catchP.toFixed(2);}
  }
  if(DEBUG){out.dataset.phase=stare?'stare':fallP>0?'fall':catchP>0?'catch':r.status==='end'?'end':'run';out.dataset.fall=fallP.toFixed(3);
   out.dataset.roof=String(Math.round(r.roof));out.dataset.ride=r.ride?'1':'0';out.dataset.altitude=(altitude(r)/48).toFixed(2);
   out.dataset.runnerY=runner.root.position.y.toFixed(3);out.dataset.limp=String(runTraits[r.runner]?.limp||0);
   const it=r.items.map(e=>[e.type,e.lane,Math.round(e.z*100)/100,e.special?1:0,e.roof?1:0]);const js=JSON.stringify(it);if(out.dataset.items!==js)out.dataset.items=js;}
- if(chaser){const d=DEBUG?(dbg()||{}):null;
-  chaser.root.visible=!d?.hideChaser;runner.root.visible=!d?.hideRunner;
-  if(d){out.dataset.chaserY=(chaser.root.position.y||0).toFixed(2);out.dataset.chaserRot=chaser.root.rotation.y.toFixed(2);
-   const cb=new T.Box3().setFromObject(chaser.root);out.dataset.chaserBox=[cb.min.x,cb.max.x,cb.max.y].map(v=>v.toFixed(2)).join(',');
+ if(chaser||toto){const d=DEBUG?(dbg()||{}):null;
+  const cr=chaser?chaser.root:toto.root;
+  cr.visible=!d?.hideChaser;runner.root.visible=!d?.hideRunner;
+  if(d){out.dataset.chaserY=(cr.position.y||0).toFixed(2);out.dataset.chaserRot=cr.rotation.y.toFixed(2);
+   const cb=new T.Box3().setFromObject(cr);out.dataset.chaserBox=[cb.min.x,cb.max.x,cb.max.y].map(v=>v.toFixed(2)).join(',');
    const rb=new T.Box3().setFromObject(runner.root);out.dataset.runnerBox=[rb.min.x,rb.max.x,rb.max.y].map(v=>v.toFixed(2)).join(',');}}
  let nc=0,nb=0,nr=0,ng=0,nm=0,nch=0,nct=0;const liveTrains=[],usedTrains=new Set<any>();
- for(const row of [coins,golden,blocks,bars,trainList,powers.magnet,powers.chili,contact])for(const a of row)a.visible=false;
+ // D38: סבתא ציונה collects bottles and cans (a beer bottle for the golden one) and her two powers wear
+ // the pole and the sufganiyah — the items, their values and the rules are the same for every runner.
+ const tz=skinOf(r.runner)==='bottles';
+ if(tz&&!s.bottles)s.bottles=buildBottles(sc);
+ const btl=s.bottles?s.bottles.bottles:null,beer=s.bottles?s.bottles.beers:null;let nbt=0,nbe=0;
+ for(const row of [coins,golden,blocks,bars,trainList,powers.magnet,powers.chili,powersTz.magnet,powersTz.chili,contact])for(const a of row)a.visible=false;
+ if(btl)for(const a of btl)a.visible=false;if(beer)for(const a of beer)a.visible=false;
  for(const item of r.items){
   const z=(item.z-1)*28;
   if(item.type==='train'){
@@ -1182,18 +1267,21 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
   if(z<-73||z>4.5)continue;
   if(item.type==='magnet'||item.type==='chili'){
    // A power-up pickup: the icon floats in its ring, spinning slowly and bobbing above the track.
-   const a=item.type==='magnet'?powers.magnet[nm++]:powers.chili[nch++];if(!a)continue;
+   const pool=tz?(item.type==='magnet'?powersTz.magnet:powersTz.chili):(item.type==='magnet'?powers.magnet:powers.chili);
+   const a=item.type==='magnet'?pool[nm++]:pool[nch++];if(!a)continue;
    a.visible=true;a.position.set(item.lane*2.55,1.34+Math.sin(t*3.1+item.z*12)*.11,z);
    a.rotation.y=Math.sin(t*1.9+item.z*5)*.32;a.rotation.z=Math.sin(t*2.6+item.z*7)*.12;
    for(const ring of a.userData.rings)ring.rotation.z=t*2.4+item.z*4;
    if(a.userData.pic)a.userData.pic.scale.setScalar(1+.06*Math.sin(t*6+item.z*9));
    continue;
   }
-  const a=item.type==='coin'?(item.special?golden[ng++]:coins[nc++]):item.type==='bar'?bars[nr++]:blocks[nb++];if(!a)continue;
+  const a=item.type==='coin'
+   ?(tz?(item.special?beer?.[nbe++]:btl?.[nbt++]):(item.special?golden[ng++]:coins[nc++]))
+   :item.type==='bar'?bars[nr++]:blocks[nb++];if(!a)continue;
   // A coin lying on a vehicle's roof is lifted by the roof's own height (the same ROOF_HEIGHT/48 that
   // lifts the runner up there), so the row reads as sitting on the roof instead of floating in it.
   const lift=item.roof?ROOF_HEIGHT/48:0;
-  a.visible=true;a.position.set(item.lane*2.55,item.type==='coin'?(item.special?1.13:1.01)+lift+Math.sin(t*2+item.z*15)*.033:0,z);
+  a.visible=true;a.position.set(item.lane*2.55,item.type==='coin'?(tz?1.0:(item.special?1.13:1.01))+lift+Math.sin(t*2+item.z*15)*.033:0,z);
   if(item.type==='coin'){a.rotation.y=t*(item.special?3.6:2)+item.z*3;if(item.special)a.scale.setScalar(1+.07*Math.sin(t*7+item.z*9));}
   else if(nct<contact.length){   // a barrier is grounded too: a wide, short contact shadow under it
    const c=contact[nct++];const bar=item.type==='bar';c.visible=true;c.position.set(item.lane*2.55,.019,z-(bar?.1:.35));c.scale.set(bar?3.1:2.6,bar?1.0:2.7,1);}

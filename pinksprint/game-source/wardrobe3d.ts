@@ -100,13 +100,13 @@ function setup(out:HTMLCanvasElement){
  *  live in hair3d.ts — a scalp with a hairline and locks, and a tail, a plait, a bun, a curtain or
  *  a cascade of ringlets per cut. */
 function rebuild(s:any,id:GirlId,o:Outfit,police=false,im?:HTMLImageElement,fitting=false,hair?:HairLook){
- const p=s.root,m=s.mats, pos=police?-1:Math.max(0,(['mia','adi','noy','shaked'] as string[]).indexOf(id));
+ const p=s.root,m=s.mats, pos=police?-1:Math.max(0,(['mia','adi','noy','shaked','tziona'] as string[]).indexOf(id));
  p.traverse((n:any)=>{if(n.geometry&&n.geometry!==ell&&n.geometry!==ellLow&&n.geometry!==ringGeo)n.geometry.dispose();if(n.userData.fittedPortrait){n.material.map?.dispose();n.material.dispose();}});p.clear();
  const trunk=new T.Group();p.add(trunk);const arms:any[]=[],legs:any[]=[];
  function lift(nodes:any[],x:number,y:number,z:number){const pivot=new T.Group();pivot.position.set(x,y,z);p.add(pivot);for(const node of nodes){node.position.sub(pivot.position);pivot.add(node);}return pivot;}
  if(police){m.knit.color.set(0x1b1c21);m.black.color.set(0x1b1c21);m.leggings.color.set(0x1d202a);m.cream.color.set(0x6c7286);m.white.color.set(0x2b2e38);}
  const look=hair||hairOf(starter,id);
- const hairColor=police?0x6d3a26:new T.Color(look.color||'#3a2823').getHex(), strand=police?0xa56d43:new T.Color(look.strand||'#6d4a36').getHex(), skin=police?0xd9a189:[0xc68569,0xb9795f,0xc58669,0xbf8067][pos];
+ const hairColor=police?0x6d3a26:new T.Color(look.color||'#3a2823').getHex(), strand=police?0xa56d43:new T.Color(look.strand||'#6d4a36').getHex(), skin=police?0xd9a189:[0xc68569,0xb9795f,0xc58669,0xbf8067,0xd9ab90][pos];
  m.hair.color.set(hairColor);m.strand.color.set(strand);m.skin.color.set(skin);
  // A cut that is tied back (ponytail / braid / bun) leaves the cheeks clear: the long side locks of
  // the loose cuts are cut short so the face is framed, not hidden.

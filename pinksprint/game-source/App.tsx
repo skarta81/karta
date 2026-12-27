@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {FileCard,useLocalState} from '@instinct/files';
-import {girls,getGirl,worlds,selections,starter,poster,cop,castFor,normalizeProfile,hairStyles,hairOf,hairIndex,setHair,unlock,garmentPrices,fitOwns,fit,outfitFor,worldPrices,ownsWorld,unlockWorld,type Profile,type Girl,type GirlId,type Outfit} from './data';
+import {girls,getGirl,worlds,selections,starter,poster,cop,toto,castFor,chaserOf,skinOf,normalizeProfile,hairStyles,hairOf,hairIndex,setHair,unlock,garmentPrices,fitOwns,fit,outfitFor,worldPrices,ownsWorld,unlockWorld,type Profile,type Girl,type GirlId,type Outfit} from './data';
 import {X,foot,wardrobeArt,clamp} from './art';
 import {makeRace,move,jump,crouch,crouchAmount,tick,height,speedFactor,tierSpeed,rescue,isObstacle,RUNNER_Z,FALL_TIME,CATCH_TIME,MAX_DT,CONTINUE_COST,NEAR_FLASH,NEAR_COOLDOWN,POWER_TIME,CHILI_SPEED,type Race} from './engine';
 import {immersive,VW,VH,artSkyLoaded} from './immersive';
@@ -77,7 +77,9 @@ export function App(){
   let fx=.5+clamp(lane,-1,1)*.19,fy=.74,how='track';
   if(gameGL.current){const pt=projectTrack(gameGL.current,lane,z);if(pt){fx=pt[0];fy=pt[1];how='3d';}}
   const x=f.left+f.width*fx-b.left,y=f.top+f.height*fy-b.top;
-  const coin=document.createElement('span');coin.className='ps-flycoin'+(special?' ps-flycoin-big':'');coin.textContent=special?String(value):'✦';coin.setAttribute('aria-hidden','true');
+  // D38: the coin a run collects is drawn as a bottle for סבתא ציונה — the flying pickup follows her skin.
+  const bottle=skinOf(profile.runner)==='bottles';
+  const coin=document.createElement('span');coin.className='ps-flycoin'+(special?' ps-flycoin-big':'')+(bottle?' ps-flycoin-bottle':'');coin.textContent=special?String(value):(bottle?'🍾':'✦');coin.setAttribute('aria-hidden','true');coin.dataset.skin=bottle?'bottles':'coins';
   coin.dataset.origin=`${lane.toFixed(2)},${z.toFixed(3)}`;coin.dataset.from=`${fx.toFixed(3)},${fy.toFixed(3)}`;coin.dataset.fromHow=how;coin.dataset.value=String(value);
   coin.style.left=x+'px';coin.style.top=y+'px';host.appendChild(coin);
   const dx=t.left+t.width/2-b.left-x,dy=t.top+t.height/2-b.top-y;
@@ -234,6 +236,9 @@ export function App(){
     // can see its chip / aura / red flash without waiting for the right pickup (the rules themselves
     // are covered by the engine tests).
     if(DEBUG){const d=dbg();if(d&&d.power){const k=d.power;d.power=0;if(k==='chili'){r.chiliT=POWER_TIME;r.chiliSpeed=tierSpeed(r.tier)*CHILI_SPEED;}else if(k==='magnet')r.magnetT=POWER_TIME;}}
+    // Test-only seam: `window.__psDebug.crash = 1` ends the run on the spot (the same fall the engine
+    // starts on a real collision), so a UI test can see the catch screen without steering for it.
+    if(DEBUG){const d=dbg();if(d&&d.crash){d.crash=0;if(r.status==='running'&&r.stare<=0&&r.fall<=0){r.reason='crash';r.fall=FALL_TIME;}}}
     if(DEBUG&&gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);
      art.dataset.power=powerName(r.magnetT,r.chiliT);art.dataset.powerT=Math.max(r.magnetT,r.chiliT).toFixed(2);
      art.dataset.magnetT=r.magnetT.toFixed(2);art.dataset.chiliT=r.chiliT.toFixed(2);art.dataset.shield=r.shield.toFixed(2);
@@ -348,7 +353,8 @@ export function App(){
    if(document.fullscreenEnabled && gameStage.current?.requestFullscreen){void gameStage.current.requestFullscreen().catch(()=>{});}
   }
   // Same policewoman every run: she stares you down, then gives chase.
-  const r=makeRace(g.id,cop.id,profile.world);tipRef.current.lane0=r.lane;raceRef.current=r;fell.current=false;tierRef.current=0;nearRef.current=0;bumpRef.current=0;tickRef.current=0;setSpeedFlash(0);setHud(hudOf(r));banked.current=0;setContinued(false);setMode('running');
+  // D38: who chases her — the policewoman, or Toto for סבתא ציונה.
+  const r=makeRace(g.id,chaserOf(g.id),profile.world);tipRef.current.lane0=r.lane;raceRef.current=r;fell.current=false;tierRef.current=0;nearRef.current=0;bumpRef.current=0;tickRef.current=0;setSpeedFlash(0);setHud(hudOf(r));banked.current=0;setContinued(false);setMode('running');
   requestAnimationFrame(()=>focusRef.current?.focus({preventScroll:true}));
  };
  const pause=useCallback(()=>{const r=raceRef.current;if(!r||r.status!=='running'||r.fall>0)return;r.status='pause';setMode('pause');},[]);
@@ -440,6 +446,13 @@ export function App(){
   else if(Math.hypot(dx,dy)<13)control(0);   // a tap: jump, on release
  };
  const celebrate=(girl:Girl)=>{setBought(girl);sfx('buy');window.setTimeout(()=>setBought(b=>b&&b.id===girl.id?null:b),2250);};
+ // D38: סבתא ציונה plays with her own look for everything the run shows: bottles instead of coins
+ // (the golden one is a beer bottle), a collecting pole instead of the magnet and a sufganiyah instead
+ // of the chilli pepper. The rules, the values and the difficulty are exactly the same for her.
+ const tz=(skinOf(g.id)==='bottles');
+ const powLabel=(k:'magnet'|'chili')=>tz?(k==='magnet'?'מוט איסוף':'סופגנייה'):(k==='magnet'?'מגנט':'פלפל');
+ const powIcon=(k:'magnet'|'chili')=>tz?(k==='magnet'?'🎣':'🍩'):(k==='magnet'?'🧲':'🌶️');
+ const coinWord=tz?'בקבוקים':'מטבעות';
  const choose=(girl:Girl)=>{
   if(profile.owned.includes(girl.id)){write(p=>unlock(p,girl));setConfirm(null);setMessage(`${girl.name} נבחרה לריצה הבאה!`);}
   else if(profile.coins>=girl.price){setMessage('');setConfirm(girl);}
@@ -506,9 +519,9 @@ export function App(){
       {mode==='running'&&hud.magnetT>0&&<div className="ps-magnet-glow" aria-hidden="true" style={{opacity:.35+.45*Math.abs(Math.sin(hud.magnetT*5.5))}}/>}
       {mode==='running'&&hud.nearFlash>0&&<div className="ps-nearflash" role="status" data-near={hud.nearMiss} style={{opacity:Math.min(1,hud.nearFlash*2.2),transform:`scale(${(1+.12*Math.min(1,(NEAR_FLASH-hud.nearFlash)*6)).toFixed(3)})`}}><span aria-hidden="true">😮</span> אופס! כמעט נתפסת!</div>}
       {mode==='running'&&(hud.magnetT>0||hud.chiliT>0)&&<div className="ps-countdown" role="status" aria-label="זמן הכוחות שנשאר">
-        {([['magnet','🧲','מגנט',hud.magnetT],['chili','🌶️','פלפל',hud.chiliT]] as const).filter(row=>row[3]>0).map(([k,icon,label,t])=>{const secs=Math.max(1,Math.ceil(t)),hot=secs<=3;return <div key={k} className={'ps-countdown-row'+(hot?' ps-countdown-hot':'')} data-power={k} data-secs={secs} data-time={t.toFixed(2)} data-hot={hot?'1':'0'}><span aria-hidden="true">{icon}</span><b>{label}</b><i>{secs}</i></div>;})}
+        {([['magnet',hud.magnetT],['chili',hud.chiliT]] as const).filter(row=>row[1]>0).map(([k,t])=>{const secs=Math.max(1,Math.ceil(t)),hot=secs<=3;return <div key={k} className={'ps-countdown-row'+(hot?' ps-countdown-hot':'')} data-power={k} data-secs={secs} data-time={t.toFixed(2)} data-hot={hot?'1':'0'}><span aria-hidden="true">{powIcon(k)}</span><b>{powLabel(k)}</b><i>{secs}</i></div>;})}
       </div>}
-      {cut&&mode==='running'&&<CopCut kind={cut} photo={copPhoto}/>}
+      {cut&&mode==='running'&&race.chaser!==toto.id&&<CopCut kind={cut} photo={copPhoto}/>}
       {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עליית מהירות" data-tier={speedFlash}><span aria-hidden="true">⚡</span> מהירות! <b>×{speedFactor(speedFlash).toFixed(1)}</b></div>}
       {mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{(front?warnings:warnings.split('').reverse().join('')).split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
       {mode==='running'&&callout&&<div className="ps-callout" role="status" data-call={callout}><span aria-hidden="true">⚠</span> {callout}</div>}
@@ -517,21 +530,21 @@ export function App(){
       <div className="ps-runfoot">
       <div className="ps-run-tools" dir="rtl">
       <div className="ps-race-cast" dir="rtl" aria-label="הדמויות בריצה"><div className="ps-cast-runner" data-active-runner={race.runner}><Face src={getGirl(race.runner).photo} name={getGirl(race.runner).name} tint={getGirl(race.runner).tint}/><span><b>{getGirl(race.runner).name}</b><small>את רצה</small></span></div>
-      <div className="ps-chase" data-chaser={race.chaser} data-runner={race.runner}><Face src={castPhoto(race.chaser)} name={castFor(race.chaser).name} tint={castFor(race.chaser).tint}/><span><b>{castFor(race.chaser).name}</b><small>{race.stare>0?'מסתכלת עלייך':'רודפת!'}</small></span></div></div>
+      <div className="ps-chase" data-chaser={race.chaser} data-runner={race.runner}><Face src={castPhoto(race.chaser)} name={castFor(race.chaser).name} tint={castFor(race.chaser).tint}/><span><b>{castFor(race.chaser).name}</b><small>{race.stare>0?(castFor(race.chaser).male?'מסתכל עלייך':'מסתכלת עלייך'):(castFor(race.chaser).male?'רודף!':'רודפת!')}</small></span></div></div>
        <button className="ps-view-toggle" type="button" aria-label={front?'מצלמה מאחור':'מצלמה מקדימה'} aria-pressed={front} onClick={toggleView} disabled={mode!=='running'}><span aria-hidden="true">◉</span> {front?'מאחור':'מקדימה'}</button>
        <button className="ps-pause" type="button" ref={focusRef} onClick={pause} disabled={mode!=='running'} aria-label="השהיה">Ⅱ</button>
       </div>
       <div className="ps-controls" dir="ltr" aria-label="לחצני ריצה"><button type="button" aria-label="שמאלה" disabled={mode!=='running'} onClick={()=>control(-1)}>←</button><button type="button" aria-label="קפיצה" disabled={mode!=='running'} onClick={()=>control(0)}>↑</button><button type="button" aria-label="ימינה" disabled={mode!=='running'} onClick={()=>control(1)}>→</button><button type="button" className="ps-duck" aria-label="התכופפות" disabled={mode!=='running'} onClick={()=>control(2)}>↓</button></div>
        <div className="ps-run-stats" dir="rtl">
        <div className="ps-stat"><small>מרחק</small><b data-val="score" dir="ltr">{metres(hud.score)}</b></div>
-       <div className="ps-stat ps-gold"><small>מטבעות</small><b data-val="coins">{fmt(hud.coins)}</b></div>
+       <div className="ps-stat ps-gold"><small>{coinWord}</small><b data-val="coins">{fmt(hud.coins)}</b></div>
        <div className="ps-stat ps-speed" data-tier={hud.tier} data-speed={(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(2)} title="מהירות הריצה"><small>מהירות</small><b>×{(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(1)}</b></div>
        </div>
-       {mode==='running'&&hud.magnetT>0&&<div className="ps-power" data-power="magnet" data-time={hud.magnetT.toFixed(2)} role="status"><span aria-hidden="true">🧲</span><b>מגנט</b><i>{Math.max(1,Math.ceil(hud.magnetT))}</i></div>}
-       {mode==='running'&&hud.chiliT>0&&<div className="ps-power" data-power="chili" data-time={hud.chiliT.toFixed(2)} role="status"><span aria-hidden="true">🌶️</span><b>פלפל חריף</b><i>{Math.max(1,Math.ceil(hud.chiliT))}</i></div>}
+       {mode==='running'&&hud.magnetT>0&&<div className="ps-power" data-power="magnet" data-skin={tz?'pole':'magnet'} data-time={hud.magnetT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('magnet')}</span><b>{powLabel('magnet')}</b><i>{Math.max(1,Math.ceil(hud.magnetT))}</i></div>}
+       {mode==='running'&&hud.chiliT>0&&<div className="ps-power" data-power="chili" data-skin={tz?'sufganiyah':'chili'} data-time={hud.chiliT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('chili')}</span><b>{powLabel('chili')}</b><i>{Math.max(1,Math.ceil(hud.chiliT))}</i></div>}
       </div>
       {mode==='pause'&&<div className="ps-shade"><section className="ps-result"><span aria-hidden="true">Ⅱ</span><h2>רגע לנשום</h2><button type="button" className="ps-primary" onClick={resume}>להמשיך לרוץ</button><button type="button" className="ps-secondary" onClick={()=>finish(race)}>לסיים את הריצה</button></section></div>}
-      {mode==='end'&&<div className="ps-shade"><section className="ps-result">{race.reason==='crash'?<CopCut kind="smile" className="ps-copcut-mini" photo={copPhoto}/>:<span aria-hidden="true">⚑</span>}<h2>{race.reason==='crash'?'נתפסת!':'הריצה הסתיימה'}</h2><p className="ps-captured">{race.reason==='crash'?`${castFor(race.chaser).name} השיגה אותך`:`${getGirl(race.runner).name} רצה עד הסוף`}</p><div className="ps-resultscores"><div><b>{metres(hud.score)}</b><small>מרחק</small></div><div><b>{fmt(hud.coins)}</b><small>מטבעות לבנק</small></div></div>
+      {mode==='end'&&<div className="ps-shade"><section className="ps-result">{race.reason==='crash'?(race.chaser!==toto.id?<CopCut kind="smile" className="ps-copcut-mini" photo={copPhoto}/>:<span aria-hidden="true">🐶</span>):<span aria-hidden="true">⚑</span>}<h2>{race.reason==='crash'?'נתפסת!':'הריצה הסתיימה'}</h2><p className="ps-captured">{race.reason==='crash'?`${castFor(race.chaser).name} ${castFor(race.chaser).male?'השיג':'השיגה'} אותך`:`${getGirl(race.runner).name} רצה עד הסוף`}</p><div className="ps-resultscores"><div><b>{metres(hud.score)}</b><small>מרחק</small></div><div><b>{fmt(hud.coins)}</b><small>מטבעות לבנק</small></div></div>
 {race.reason==='crash'&&!continued&&(profile.coins>=CONTINUE_COST
  ?<button type="button" className="ps-continue" data-val="continue" onClick={doContinue}>המשך מאותה נקודה (5000)</button>
  :<button type="button" className="ps-continue" data-val="continue" disabled aria-disabled="true">המשך מאותה נקודה (5000)</button>)}

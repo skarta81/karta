@@ -199,3 +199,38 @@
   - **בדיקות:** `test/engine.test.mjs` — „low bar gates are ducked under or jumped over”: קפיצה מהקרקע מנקה קורה
     בכל ארבע נקודות החלון (0.2/0.3/0.4/0.5 ש׳ לפני המפגש), „a jump from the ground clears a bar gate”, והחלון
     מתועד ב„BAR_CLEAR is below the top of a ground jump but above a block clearance” (`JUMP_HEIGHT-BAR_CLEAR ≥ 20`).
+
+
+## סבב עשירי (דמות חדשה: סבתא ציונה) — 27.12.2026 (אושר בשקד)
+
+- **D38 סבתא ציונה — הדמות החמישית, ב-40,000 מטבעות.** (`girls` ב-data.ts: `{id:'tziona', name:'סבתא ציונה', price:40000, photo:tziona, tint:'#c2aee6'}`; `photo` ריק —
+  היא מצוירת ב-2D וב-3D, וה-chip מציג את האות „ס” בגוון שלה, כמו D27.) המחיר אחרי שקד (20,000), והיא היקרה בחבורה;
+  `unlock` לא השתנה — בדיוק 40,000 פותחים אותה ומשאירים 0, ו-39,999 חסר מטבע אחד (נבדק ב-data.test.mjs וב-dbrowser).
+  ברירת המחדל שלה: `looks.tziona = {top:0, coat:2, pants:2, socks:1, shoes:0}` (מעיל טרנץ׳, חולצה לבנה, טרנינג אפור וכפכפים — כולם פריטים חינמיים/קיימים, כדי שהמחירים בחנות הבגדים לא יזוזו),
+  `scores.tziona = 0`, `hairTraits.tziona.style = 0`.
+- **שיער לבן אסוף בקוקו ארוך.** `hairTraits.tziona = {kind:'straight', len:.66, color:'#d8d8e2', strand:'#ffffff', label:'קוקו · לבן', style:0}` —
+  ברירת המחדל היא **קוקו** (style 0), הצבע „לבן” (`hairColorNames.tziona`), והאורך 0.66 הוא הארוך בחמישייה (מיה .60, עדי .62, נוי .56, שקד .30).
+  חמשת הסגנונות של D32 עומדים לרשותה בארון בדיוק כמו לאחרות, והבחירה נשמרת לה בנפרד.
+- **בקבוקים במקום מטבעות, ובקבוק בירה במקום מטבע הזהב.** `skinOf(id)` = `'bottles'` ONLY ל-`tziona` (ולכל השאר `'coins'`).
+  הרנדור (3D: `buildBottles` ב-runner3d.ts — 44 בקבוקים/פחיות + 8 בקבוקי בירה שנבנים **רק** בריצה של ציונה; 2D: `bottleArt`/`beerArt` ב-art.ts)
+  מחליף **רק את הציור**: הפריטים במנוע נשארים `type:'coin'` עם `special`, והערכים נשארים **10 רגיל / 50 מיוחד**
+  (`COIN_VALUE`/`SPECIAL_VALUE` לא נגעו — בקבוק הבירה שווה 50, כמו מטבע הזהב).
+- **טוטו הכלב המלטז הלבן רודף אותה במקום השוטרת.** `chaserOf(id)` → `toto.id` ל-`tziona` (ולכל השאר `cop.id`); `toto = {id:'toto', name:'טוטו', photo:'', tint:'#f0e6d8', male:true}`.
+  ב-3D (`render3D`) הרודף נבנה ככלב (`makePet('maltese', sc, 1.7)` מ-pets3d.ts) במקום `makeRaceHuman(..., police=true)` ומשחק את אותם שלושה פעימות:
+  ממתין מול המצלמה בסטאר, רץ מאחוריה בנתיב שלה, וקופץ עליה בתפיסה (`lunge`); ב-2D `petArt(c,'maltese',...)` במקום `officer(...)`.
+  **התקריב של השוטרת (CopCut) מדולג לגמרי** בריצה שלה (גם בסטאר וגם במסך התפיסה — שם מוצג 🐶), והטקסטים מותאמים לזכר: „טוטו מסתכל עלייך” / „טוטו רודף!” / „טוטו השיג אותך”.
+  `ChaserId` כולל את `toto.id`, ו-`castFor('toto')` מחזיר אותו (ה-chip מציג „ט” ב-fallback).
+- **המגנט → מוט ארוך לאיסוף בקבוקים עם צבת בקצהו, והפלפל → סופגנייה מתוקה של חנוכה.** אותם 10 שניות, אותם כללים, אותו טיימר ואותו `data-power` (`magnet`/`chili`):
+  רק התמונה משתנה — 3D: `powersTz` (שתי טקסטורות canvas ב-`makeStage`: מוט עם צבת אדומה שאוחזת בקבוק, וסופגנייה עם ריבת תות וסוכריות אבקה; אותם טבעות/הילה);
+  2D: `poleIcon`/`sufganiyaIcon`. ה-HUD מציג „🎣 מוט איסוף” ו„🍩 סופגנייה”, ו-`data-skin="pole|sufganiyah"` על הצ׳יפים (ל-`magnet`/`chili` כמו קודם),
+  ו-`data-skin="bottles|coins"` על ה-flycoin. תווית ה-HUD של המטבעות הופכת ל„בקבוקים” (`data-val="coins"` לא משתנה — הבדיקות קוראות אותו).
+- **הגינות וקושי — לא נגעו.** המנוע לא מכיר את ציונה: `makeRace('tziona','toto',w)` מייצר את **אותה שורה של פריטים** עם אותו seed כמו מיה,
+  אותם ערכים, אותם כוחות ואותו סוף ריצה (נבדק ב-engine.test.mjs ב„the same seed puts the same items on her track as on מיה's”,
+  „a crash is a crash for both” ו„both end the run after the same fall and catch”). `runTraits.tziona = {limp:.35}` — אנימציה בלבד (צעד קצר וזהיר),
+  כמו ה-limp של שקד; אין השפעה על מהירות, קושי או הוגנות. הדמות דקורטיבית-בחוץ: `makePet`/`pets3d.ts` בונים חיה שהיא **לא** פריט ולא מכשול.
+- **הגירת שמירות:** `normalizeProfile` ממלא אוטומטית `looks/hairs/scores.tziona` מברירות המחדל שלה; שמירה ישנה לא מכילה אותה ב-`owned` —
+  שום דבר לא נשבר ושחקן ותיק לא מאבד כלום (נבדק ב-data.test.mjs).
+- **בדיקות:** `test/data.test.mjs` (D38 — 40,000 בדיוק ובחסר אחד, קוקו לבן וארוך, חמישה סגנונות, skin, `chaserOf`/`castFor`, ברירות מחדל לשמירה ישנה),
+  `test/engine.test.mjs` (D38 — אותו מסלול/ערכים/סוף ל-מיה וציונה, רודף `toto`), `test/tziona.py` (דפדפן: הכרטיס ב-40,000, קנייה מדויקת,
+  הארון מציג „קוקו · לבן”, ה-HUD „בקבוקים”/„מוט איסוף”/„סופגנייה”, ה-chip „טוטו”, אין CopCut, מסך „טוטו השיג אותך”, 2D fallback, אפס pageerror),
+  `test/probe_tz_powers.py` (צילומי ה-pickups: מוט ותבנית-סופגנייה על המסלול ב-3D, ו-2D רץ).

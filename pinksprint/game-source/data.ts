@@ -1,4 +1,4 @@
-import {mia,adi,noy,shaked,poster,skyKupa,skyIsland} from './privatePhotos';
+import {mia,adi,noy,shaked,tziona,poster,skyKupa,skyIsland} from './privatePhotos';
 import {copAvatar} from './copArt';
 export { poster, copAvatar };
 /** D28: דורון הוסרה מהמשחק (לבקשת שקד). מי שמתחילה את המשחק היא מיה, והמחירים החדשים הם של
@@ -8,13 +8,18 @@ export const girls = [
  { id:'adi', name:'עדי', price:7000, photo:adi, tint:'#b8a6ff' },
  { id:'noy', name:'נוי', price:11000, photo:noy, tint:'#fc8ac3' },
  { id:'shaked', name:'שקד', price:20000, photo:shaked, tint:'#fbd473' },
+ // D38: סבתא ציונה — the most expensive girl (40,000), the grandmother who runs with Toto.
+ { id:'tziona', name:'סבתא ציונה', price:40000, photo:tziona, tint:'#c2aee6' },
 ] as const;
 export type Girl = typeof girls[number];
 /** Per-girl hair: the game is a runner, so the hair has to read from behind.
  *  len = how far the hair falls below the head centre, in model units (0.3 = shoulders, 0.6 = mid-back). */
 /** Per-runner animation traits: shaked runs with a limp (uneven stride, body dips on the bad leg). */
-export const runTraits:Record<'mia'|'adi'|'noy'|'shaked',{limp:number}>={
+export const runTraits:Record<GirlId,{limp:number}>={
  mia:{limp:0},adi:{limp:0},noy:{limp:0},shaked:{limp:1},
+ // D38: the grandmother runs a short, careful stride (a small limp; the pace and the difficulty are
+ // untouched — the trait is animation only, like the other four).
+ tziona:{limp:.35},
 };
 /** D32: the five hair cuts every girl can pick in the wardrobe (the same five for all four of them).
  *  The order is the order of the buttons: ponytail, braid, bun, loose straight, loose curly. */
@@ -27,17 +32,20 @@ export const hairStyles=[
 ] as const;
 export type HairStyle = typeof hairStyles[number]['id'];
 /** D32: how each girl's hair colour reads in the wardrobe badge (Noy/Adi/Shaked are brown, Mia ginger). */
-export const hairColorNames:Record<'mia'|'adi'|'noy'|'shaked',string>={mia:'ג׳ינג׳י',adi:'חום',noy:'חום',shaked:'חום'};
+export const hairColorNames:Record<GirlId,string>={mia:'ג׳ינג׳י',adi:'חום',noy:'חום',shaked:'חום',tziona:'לבן'};
 /** A stored cut: an index of hairStyles, else the fallback (hand-edited saves never crash the wardrobe). */
 export const cleanHairIndex=(raw:any,fallback=0)=>{const n=Number(raw??NaN);return Number.isInteger(n)&&n>=0&&n<hairStyles.length?n:fallback;};
-export const hairTraits:Record<'mia'|'adi'|'noy'|'shaked',{kind:'straight'|'wavy'|'curls';len:number;color:string;strand:string;label:string;style:number}>={
+export const hairTraits:Record<GirlId,{kind:'straight'|'wavy'|'curls';len:number;color:string;strand:string;label:string;style:number}>={
  mia:{kind:'wavy',len:.60,color:'#c05f1e',strand:'#f2a24e',label:'שיער חלק פזור · ג׳ינג׳י',style:3},
  adi:{kind:'straight',len:.62,color:'#4a2d1c',strand:'#7d5334',label:'שיער חלק פזור · חום',style:3},
  noy:{kind:'curls',len:.56,color:'#5a3620',strand:'#8a5a35',label:'שיער מתולתל פזור · חום',style:4},
  shaked:{kind:'curls',len:.30,color:'#3f2718',strand:'#6d4629',label:'שיער מתולתל פזור · חום',style:4},
+ // D38: סבתא ציונה — white hair gathered in a long ponytail (the longest fall of the five, and a white
+ // that reads against every world: a pale grey base with a near-white strand).
+ tziona:{kind:'straight',len:.66,color:'#d8d8e2',strand:'#ffffff',label:'קוקו · לבן',style:0},
 };
 /** The badge text for a girl wearing cut `index`: the cut's name and her colour. */
-export const hairLabel=(id:'mia'|'adi'|'noy'|'shaked',index:number)=>{const t=hairTraits[id]||hairTraits.mia;return `${hairStyles[cleanHairIndex(index,t.style)].label} · ${hairColorNames[id]||hairColorNames.mia}`;};
+export const hairLabel=(id:GirlId,index:number)=>{const t=hairTraits[id]||hairTraits.mia;return `${hairStyles[cleanHairIndex(index,t.style)].label} · ${hairColorNames[id]||hairColorNames.mia}`;};
 /** The two worlds that come from the owner's own pictures ("קופה ראשית" — the film poster, "הישרדות" —
  *  the tropical island): the picture is cropped to its horizon band and used as the sky behind the
  *  track. Empty strings when a build has no pictures, and then the painted sky is used as before. */
@@ -65,9 +73,9 @@ export const selections = [
 export type Outfit = Record<typeof selections[number]['key'], number>;
 export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; hairs:Record<GirlId,number>; scores:Record<GirlId,number>; garments?:string[]; name?:string };
 /** D32: every girl starts in her own default cut (mia/adi loose straight, noy/shaked loose curls). */
-const hairDefaults=()=>({mia:hairTraits.mia.style,adi:hairTraits.adi.style,noy:hairTraits.noy.style,shaked:hairTraits.shaked.style});
+const hairDefaults=()=>({mia:hairTraits.mia.style,adi:hairTraits.adi.style,noy:hairTraits.noy.style,shaked:hairTraits.shaked.style,tziona:hairTraits.tziona.style});
 export const starter:Profile = {coins:0,owned:['mia'],runner:'mia',world:0,worlds:[0],name:'',hairs:hairDefaults(),
-looks:{mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1}},scores:{mia:0,adi:0,noy:0,shaked:0}};
+looks:{mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1},tziona:{top:0,coat:2,pants:2,socks:1,shoes:0}},scores:{mia:0,adi:0,noy:0,shaked:0,tziona:0}};
 /** D28: דורון הוסרה. שמירה מלפני ההסרה משמרת את הדמות בשמה הישן (owned/runner/looks/scores);
  *  היא מומרת למיה — הדמות הראשונה שנשארה — כך ששום התקדמות לא אובדת ואין קריסה. */
 export const retiredIds:Record<string,string>={doron:'mia'};
@@ -76,9 +84,20 @@ const liveId=(id:any)=>typeof id==='string'?(retiredIds[id]??id):id;
 export function getGirl(id:GirlId) { return girls.find(g=>g.id===id) || girls[0]; }
 /** The policewoman who chases the runner: the same illustrated face every run (never a photo). */
 export const cop = { id:'police', name:'השוטרת', photo:copAvatar, tint:'#8f74e6' } as const;
-export type ChaserId = GirlId | typeof cop.id;
-/** Resolve either a runner (one of the girls) or the policewoman for UI chips. */
-export function castFor(id:string):{name:string;photo:string;tint:string} { return id===cop.id ? cop : getGirl(id as GirlId); }
+/** D38: טוטו — the white Maltese who chases סבתא ציונה instead of the policewoman. He has no photo
+ *  (the chip shows his initial, D27) and he is a he, so the "caught you" lines say „השיג” / „רודף”. */
+export const toto = { id:'toto', name:'טוטו', photo:'', tint:'#f0e6d8', male:true } as const;
+export type ChaserId = GirlId | typeof cop.id | typeof toto.id;
+/** Who chases a girl: the policewoman for everyone, and Toto for סבתא ציונה (D38). */
+export const chaserOf=(id:GirlId|string):ChaserId=>id==='tziona'?toto.id:cop.id;
+/** Resolve either a runner (one of the girls), the policewoman or Toto for UI chips. */
+export function castFor(id:string):{name:string;photo:string;tint:string;male?:boolean} {
+ return id===cop.id ? cop : id===toto.id ? toto : getGirl(id as GirlId);
+}
+/** D38: what a girl's collectibles look like. Everyone collects gold coins; סבתא ציונה collects
+ *  bottles and cans, and her "golden" coin is a bottle of beer. The values never change — a coin is
+ *  10 and the special one 50 for every runner (the engine has no idea who is running). */
+export const skinOf=(id:GirlId|string):'coins'|'bottles'=>id==='tziona'?'bottles':'coins';
 export function unlock(p:Profile,g:Girl):Profile {
  if(p.owned.includes(g.id)) return {...p,runner:g.id};
  if(p.coins<g.price) return p;

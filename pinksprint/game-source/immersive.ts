@@ -1,7 +1,7 @@
 import {trainThemes,paintTrainGuest,trainGuests,townLabels,labelsFor} from './trainArt';
 import {parisGuest} from './parisGuests';
-import { type C, box, ellipse, line, poly, clamp, themeIcon, blocker, coin, avatar, officer } from './art';
-import {getGirl,worlds,outfitFor,hairTraits,hairOf,starter,skyPhotos,type Profile} from './data';
+import { type C, box, ellipse, line, poly, clamp, themeIcon, blocker, coin, avatar, officer, bottleArt, beerArt, poleIcon, sufganiyaIcon, petArt } from './art';
+import {getGirl,worlds,outfitFor,hairTraits,hairOf,starter,skyPhotos,skinOf,type Profile} from './data';
 import {worldWalkers,type Walker} from './npcs';
 import {height,altitude,crouchAmount,carsOf,FALL_TIME,CATCH_TIME,ROOF_HEIGHT,type Race} from './engine';
 export const VW=360,VH=752,FT=574;
@@ -385,12 +385,14 @@ function laneTrain(c:C,w:number,lane:number,z:number,cam:number,cars=3){
  }
 }
 /** A power-up pickup on the 2D track: the magnet or the chilli pepper in a glowing ring. */
-function powerIcon(c:C,kind:'magnet'|'chili',x:number,y:number,s:number,t:number){
+function powerIcon(c:C,kind:'magnet'|'chili',x:number,y:number,s:number,t:number,tz=false){
  const ring=kind==='magnet'?'#7ff2ff':'#ffbe4a';
  c.save();c.translate(x,y);
  ellipse(c,0,0,s*3.2,s*2.4,kind==='magnet'?'#7ff2ff2e':'#ff8a4a33');
  c.strokeStyle=ring;c.lineWidth=Math.max(1.3,s*.30);c.beginPath();c.ellipse(0,0,s*2.4,s*1.8,0,0,7);c.stroke();
  c.scale(s,s);c.rotate(Math.sin(t*2.4)*.12);
+ // D38: the two powers as סבתא ציונה sees them — a collecting pole with tongs, and a sufganiyah.
+ if(tz){ if(kind==='magnet')poleIcon(c,0,0,.42,t); else sufganiyaIcon(c,0,0,.46,t); c.restore(); return; }
  if(kind==='magnet'){
   c.strokeStyle='#e5324f';c.lineWidth=1.05;c.lineCap='butt';c.lineJoin='round';
   c.beginPath();c.arc(0,-.1,1.45,Math.PI,0);c.moveTo(-1.45,-.1);c.lineTo(-1.45,1.15);c.moveTo(1.45,-.1);c.lineTo(1.45,1.15);c.stroke();
@@ -450,14 +452,19 @@ export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElemen
  }
  walkers2D(c,w,sc,t,cam);
  const ordered=r.items.filter(e=>e.z>=0).slice().sort((a,b)=>a.z-b.z);
+ // D38: סבתא ציונה collects bottles, and Toto runs after her instead of the policewoman.
+ const tz=skinOf(r.runner)==='bottles';
  const active=getGirl(r.runner), chase=getGirl(r.chaser), jump=altitude(r)*1.65;
  const chaseLane=r.visualLane*.64+Math.cos(t*.86)*.7;
  for(const item of ordered){
   const x=qx(item.lane,item.z,cam),y=qy(item.z),s=qscale(item.z);
-  if(item.type==='coin'){coin(c,x,y-(23+(item.roof?ROOF_HEIGHT*1.65:0))*s,s*1.18,t+item.z*4);}
+  if(item.type==='coin'){const cy=y-(23+(item.roof?ROOF_HEIGHT*1.65:0))*s;
+  // D38: bottles and cans for סבתא ציונה (a beer bottle for the golden one) — same values.
+  if(tz)(item.special?beerArt(c,x,cy,s*1.32,t+item.z*4):bottleArt(c,x,cy,s*1.2,t+item.z*4,item.z));
+  else coin(c,x,cy,s*1.18,t+item.z*4);}
   else if(item.type==='train'){laneTrain(c,w,item.lane,item.z,cam,carsOf(item));}
   else if(item.type==='bar'){barGate(c,x,y,s);}
-  else if(item.type==='magnet'||item.type==='chili'){powerIcon(c,item.type,x,y-42*s,s*1.9,t+item.z*3);}
+  else if(item.type==='magnet'||item.type==='chili'){powerIcon(c,item.type,x,y-42*s,s*1.9,t+item.z*3,tz);}
   else{
    const wide=24*s, zBack=Math.max(0,item.z-.14), xBack=qx(item.lane,zBack,cam), yBack=qy(zBack), back=qscale(zBack)*23;
    poly(c,[[x-wide-2,y-1],[x+wide+2,y-1],[xBack+back,yBack],[xBack-back,yBack]],'#22123066');
@@ -478,7 +485,10 @@ export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElemen
   const chx=staring?mid:(catchP>0?rx+27:qx(chaseLane,1.24,cam)),chy=qy(staring?1.30:(catchP>0?1.02:1.24))-(staring||catchP>0?0:roofRise);
   c.save();c.translate(chx,chy);c.rotate(staring?0:Math.cos(t*.86)*.043);
   // Face-on, standing still while she stares; then running on the runner's lane right behind her; then she holds her.
-  officer(c,0,staring||catchP>0?0:-Math.abs(Math.sin(t*16))*2.8,staring?1.44:(catchP>0?1.3:1.17),undefined,t*16);
+  if(r.chaser==='toto'){
+   // D38: Toto the white Maltese plays the same three beats — waits facing her, runs after her, jumps on her.
+   petArt(c,'maltese',6,staring||catchP>0?0:-Math.abs(Math.sin(t*16))*3.2,staring?2.5:(catchP>0?2.3:2.1),t,staring||catchP>0?1:0);
+  } else officer(c,0,staring||catchP>0?0:-Math.abs(Math.sin(t*16))*2.8,staring?1.44:(catchP>0?1.3:1.17),undefined,t*16);
   c.restore();
  }
  const running=r.status==='running'&&r.fall<=0&&r.catchT<=0,gait=Math.abs(Math.sin(t*18));

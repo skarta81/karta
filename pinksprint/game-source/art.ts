@@ -97,7 +97,9 @@ export function avatar(c:C,x:number,y:number,s:number,photo:HTMLImageElement|und
  const slim=look.pants===3||look.pants===6;
  for(const side of [-1,1]){
   const xx=5*side,dy=air?side*1:side*a;
-  // Two-segment legs: knees tucked up while airborne, alternating swing on the ground.
+  // Loose hair and the gathered mass hang behind the body, so the arms and clothes stay in front.
+ if(hair)hairBehind(c,hair);
+ // Two-segment legs: knees tucked up while airborne, alternating swing on the ground.
   const kneeX=xx+side*(air?3.6:1.4),kneeY=air?-12.5:-10.5+dy*.5;
   const footX=xx+side*(air?2.4:2),fEnd=air?-9.5:-4+dy+k;
   line(c,xx,-18,kneeX,kneeY,pants,slim?7:11);
@@ -125,50 +127,133 @@ export function avatar(c:C,x:number,y:number,s:number,photo:HTMLImageElement|und
  if(look.coat===4){for(const side of [-1,1]){box(c,side>0?4:-13,-38,9,23,3,coat);for(let i=0;i<5;i++){circleTuft(side,i);}}box(c,-10,-39,20,19,4,coat);box(c,-12,-39,24,8,3,'#5b3a2c');line(c,-3,-38,0,-31,'#1c100c',1.4);line(c,3,-38,0,-31,'#1c100c',1.4);}
  if(look.coat===5){box(c,-13,-38,26,21,3,coat);line(c,3,-35,-3,-18,'#d4d7db',1.2);line(c,-10,-18,10,-18,'#0d0d10',2);for(const x of [-7,7])ellipse(c,x,-34,1,1,'#d4d7db');}
  function circleTuft(side:number,i:number){ellipse(c,side*(9+Math.sin(i*2)*2),-35+i*4,3,2,coat==='#3a241d'?(i%2?'#7c5544':'#22130e'):i%2?'#f2c1d8':'#c680a5');}
- // Hair behind the head, in the cut she picked (D32): a loose sheet (straight or wavy), a pile of
- // curls, a ponytail, a braid or a bun. Long enough to read from behind.
- if(hair){
-  const len=hair.len*52, bot=-42+len;
-  if(hair.style==='ponytail'){
-   // The tail leaves the crown, swings out and falls beside the neck; a tie holds it at the top.
-   for(let j=0;j<5;j++){const t=j/4, yy=-57+t*(len*.80+.06), xx=2.6+Math.sin(t*2.3)*3.6, r=6.8-2.4*t;
-    ellipse(c,xx,yy,r,r*1.16,hair.color);
-    if(j%2===0)ellipse(c,xx-1.5,yy-1.4,r*.42,r*.50,hair.strand);}
-   ellipse(c,2.4,-54.5,3.8,2.5,hair.strand);
-  }else if(hair.style==='braid'){
-   // A plait: lobes crossing left and right down the back, a tie and a short tuft below it.
-   for(let j=0;j<6;j++){const t=j/5, yy=-47+t*(len*.74+.08), xx=(j%2?2.2:-2.2), r=4.9-1.2*t;
-    c.save();c.translate(xx,yy);c.rotate((j%2?1:-1)*.52);ellipse(c,0,0,r*1.20,r*.90,hair.color);c.restore();
-    if(j%2===0)ellipse(c,xx*.35,yy-1.2,r*.42,r*.34,hair.strand);}
-   ellipse(c,0,-47+len*.74+.14,3.4,2.5,hair.strand);
-   ellipse(c,-1.2,-47+len*.74+.26,1.6,3.2,hair.color);ellipse(c,1.4,-47+len*.74+.26,1.6,3.0,hair.color);
-  }else if(hair.style==='bun'){
-   // A bun high on the back of the head with the band that holds it and a bright sheen.
-   ellipse(c,0,-61.5,8.0,7.2,hair.color);
-   ellipse(c,-2.4,-63.4,3.4,2.1,hair.strand);
-   ellipse(c,0,-55.4,5.6,2.3,hair.strand);
-  }else if(hair.kind==='curls'){
-   for(let j=0;j<5;j++){const t=j/4, yy=-42+t*len*.96, r=8.4-1.6*t;
-    for(const si of [-1,1]){ellipse(c,si*(10.5+3.4*t),yy+Math.sin(j*2.1)*1.4,r,r,hair.color);ellipse(c,si*(8.4+3.2*t),yy-1.4,r*.45,r*.45,hair.strand);}
-    ellipse(c,0,yy+2.2,r*1.16,r*1.16,hair.color);}
-  }else if(hair.kind==='wavy'){
-   c.fillStyle=hair.color;c.beginPath();c.moveTo(-15.5,-44);
-   for(let j=0;j<=8;j++){const t=j/8, yy=-44+t*len, off=Math.sin(t*Math.PI*2.6)*3.4;c.lineTo(-12-2.6*t+off,yy);}
-   for(let j=8;j>=0;j--){const t=j/8, yy=-44+t*len, off=Math.sin(t*Math.PI*2.6)*-3.4;c.lineTo(12+2.6*t+off,yy);}
-   c.closePath();c.fill();
-   for(let j=1;j<5;j++){const t=j/5, yy=-44+t*len;ellipse(c,Math.sin(t*10)*4.2,yy,5.2,4.6,hair.strand);}
-  }else{
-   c.fillStyle=hair.color;c.beginPath();c.moveTo(-15,-45);c.quadraticCurveTo(-19.5,-40+len*.55,-12,bot);c.lineTo(12,bot);c.quadraticCurveTo(19.5,-40+len*.55,15,-45);c.closePath();c.fill();
+/** A tapered ribbon of hair: a quadratic curve from (x0,y0) to (x1,y1) with control (cx,cy). */
+function lock(c:C,x0:number,y0:number,cx:number,cy:number,x1:number,y1:number,w0:number,w1:number,fill:string){
+ const n=9,L:number[][]=[],R:number[][]=[];
+ for(let i=0;i<=n;i++){const t=i/n,u=1-t;
+  const px=u*u*x0+2*u*t*cx+t*t*x1, py=u*u*y0+2*u*t*cy+t*t*y1;
+  const dx=2*u*(cx-x0)+2*t*(x1-cx), dy=2*u*(cy-y0)+2*t*(y1-cy), l=Math.hypot(dx,dy)||1;
+  const nx=-dy/l, ny=dx/l, w=(w0+(w1-w0)*t)*.5;
+  L.push([px+nx*w,py+ny*w]);R.push([px-nx*w,py-ny*w]);}
+ poly(c,[...L,...R.reverse()],fill);
+}
+const HAIR_TIE='#f16ba0';
+/** A sheen arc on a lock: a short bright curve that reads as light on hair. */
+function sheen(c:C,x:number,y:number,rx:number,ry:number,a0:number,a1:number,col:string,w=1.3){
+ c.strokeStyle=col;c.lineWidth=w;c.lineCap='round';c.beginPath();c.ellipse(x,y,rx,ry,0,a0,a1);c.stroke();
+}
+/** Hair behind the head and the shoulders, in the cut she picked (D32): the fall of loose hair, a
+ *  tail swinging out behind the ear, a plait over the shoulder, or a bun that shows above the head. */
+function hairBehind(c:C,hair:{kind:string;len:number;color:string;strand:string;style?:string}){
+ const style=hair.style||'', drop=14+hair.len*22;
+ if(style==='ponytail'||style==='braid'||style==='bun'){
+  // the hair that is gathered up: a soft mass behind the head so no neck shows through
+  poly(c,[[-12,-47],[12,-47],[13.6,-40],[-13.6,-40]],hair.color);
+ }else if(hair.kind==='curls'){
+  // a cascade of curls down both sides, behind the arms: a wide mass with a scalloped edge
+  poly(c,[[-14,-50],[14,-50],[18,-40],[-18,-40]],hair.color);
+  const bot=-42+drop*.98;
+  for(let j=0;j<5;j++){
+   const t=j/4, yy=-46+t*(bot+46);
+   for(const si of [-1,1]){
+    const r=(6.3-1.4*t)*(1+.10*Math.sin(j*2.3+si*1.1));
+    // two curls across each side so the mass reads as hair, not a rope
+    const xo=si*(17.4+1.4*t)+Math.sin(j*1.9+si)*1.1, xi=si*(11.8+2.4*t)+Math.sin(j*1.3+si*2)*1.0;
+    ellipse(c,xi,yy+1.8,r*.82,r*.82,hair.color);
+    ellipse(c,xo,yy+Math.sin(j*1.7+si)*1.3,r,r,hair.color);
+    sheen(c,xo-.5,yy+Math.sin(j*1.7+si)*1.3-.5,r*.56,r*.56,3.5,5.3,hair.strand,1.35);
+   }
+  }
+ }else{
+  // loose straight or wavy: one curtain of hair from the crown to the hem, behind the body
+  const wavy=hair.kind==='wavy', bot=-42+drop*.98;
+  const P:number[][]=[], n=7;
+  for(let i=0;i<=n;i++){const t=i/n, y=mix(-48,bot,t), w=Math.sin(Math.min(1,t*1.4)*Math.PI*.5);
+   P.push([-(13.6+8.4*w)+(wavy?Math.sin(t*6.1)*1.2:0),y]);}
+  for(let i=n;i>=0;i--){const t=i/n, y=mix(-48,bot,t), w=Math.sin(Math.min(1,t*1.4)*Math.PI*.5);
+   P.push([13.6+8.4*w+(wavy?Math.sin(t*6.1+1.1)*1.2:0),y]);}
+  poly(c,P,hair.color);
+  // soft tips at the hem
+  for(let k=0;k<3;k++){const x=mix(-19,19,k/2), dy=k%2?2.2:.4;
+   ellipse(c,x,bot+dy,4.2,4.0,hair.color);}
+  // sheen bands down the visible sides
+  for(const si of [-1,1]){
+   const off=si*17.0, pts2:number[][]=[];
+   for(let i=0;i<=5;i++){const t=i/5, y=mix(-44,bot+3,t);
+    pts2.push([off+(wavy?Math.sin(t*5.4+si)*1.5:0),y]);}
+   c.strokeStyle=hair.strand;c.lineCap='round';
+   c.lineWidth=1.6;c.globalAlpha=.85;c.beginPath();
+   pts2.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke();
+   c.lineWidth=1.0;c.beginPath();
+   pts2.forEach((p,i)=>i?c.lineTo(p[0]+si*1.8,p[1]+1.4):c.moveTo(p[0]+si*1.8,p[1]+1.4));c.stroke();
+   c.globalAlpha=1;
   }
  }
+}
+/** Hair over the crown and beside the face, drawn after the head so it sits on the scalp. */
+function hairFront(c:C,hair:{kind:string;len:number;color:string;strand:string;style?:string}){
+ const style=hair.style||'', tied=style==='ponytail'||style==='braid'||style==='bun', col=hair.color, hi=hair.strand;
+ // the cap of hair over the skull: temple to temple over the crown, a soft hairline across the brow
+ c.fillStyle=col;c.beginPath();
+ c.moveTo(-15.6,-40.2);
+ c.bezierCurveTo(-17.2,-55.6,-11.4,-63.4,0,-63.6);
+ c.bezierCurveTo(11.4,-63.4,17.2,-55.6,15.6,-40.2);
+ c.bezierCurveTo(12.6,-48.4,5.6,-53.4,1.6,-54.4);
+ c.bezierCurveTo(.6,-56.8,-2.4,-56.8,-3.4,-54.2);
+ c.bezierCurveTo(-9.6,-53.0,-13.2,-47.6,-15.6,-40.2);
+ c.closePath();c.fill();
+ sheen(c,-1.0,-57.6,12.0,4.6,3.35,5.65,hi,1.5);
+ if(!tied){sheen(c,-1.2,-59.6,7.6,2.6,3.5,5.5,hi,1.1);line(c,-1.0,-56.6,-1.6,-61.4,hi,1.1);}
+ // beside the face: short wisps for the tied cuts, long locks for the loose ones
+ for(const si of [-1,1]){
+  if(tied&&style!=='bun'){lock(c,si*14.6,-43.4,si*16.2,-40.4,si*13.4,-34.2,3.0,1.2,col);}
+  else if(tied){lock(c,si*14.8,-42.6,si*15.8,-39.6,si*13.6,-36.0,2.4,1.0,col);}
+  else if(hair.kind==='curls'){
+   for(let k=0;k<2;k++){const yy=-40.4-k*6.4, xx=si*(14.6+.9*k);
+    ellipse(c,xx,yy,4.6-.6*k,4.6-.6*k,col);
+    sheen(c,xx,yy,2.6-.4*k,2.6-.4*k,si>0?-.3:2.5,si>0?1.8:4.6,hi,1.2);}
+  }else{
+   lock(c,si*14.2,-44.0,si*16.8,-37.0,si*14.2,-28.0,3.8,1.2,col);
+   sheen(c,si*15.2,-38.6,1.2,5.2,si>0?-1.2:.2,si>0?.2:1.4,hi,1.1);
+   // one lock falls over the shoulder in front — the classic long-hair cue
+   if(si>0)lock(c,11.6,-36.0,15.4,-30.0,10.6,-18.0,5.4,1.6,col);
+  }
+ }
+ if(style==='ponytail'){
+  // a side pony tail: the tie sits behind the ear and the tail falls past the shoulder
+  const drop=14+hair.len*22;
+  lock(c,14.0,-44.0,20.6,-36.0,15.4,-44.0+drop,8.2,2.8,col);
+  lock(c,15.6,-41.4,19.2,-34.6,17.2,-44.0+drop-4,3.8,1.4,hi);
+  ellipse(c,14.2,-43.4,4.4,3.2,HAIR_TIE);
+  ellipse(c,13.4,-44.2,2.4,1.5,'#ffffff5e');
+ }
+ if(style==='braid'){
+  // a plait over the shoulder: lobes that cross left and right, a tie, and a tuft under it
+  const drop=14+hair.len*22, n=6, y0=-43.0, dy=(drop*.80+5)/n;
+  for(let j=0;j<n;j++){
+   const t=j/(n-1), r=3.9-1.1*t, yy=y0+j*dy, xx=14.0+Math.sin(t*2.0)*2.2;
+   c.save();c.translate(xx,yy);c.rotate((j%2?1:-1)*.62);ellipse(c,0,0,r*1.42,r*.94,col);c.restore();
+   if(j%2===0)sheen(c,xx-.6,yy-.8,r*1.0,r*.55,3.4,5.4,hi,1.2);
+  }
+  const ey=y0+(n-1)*dy;
+  ellipse(c,13.8,ey+2.6,3.2,2.2,HAIR_TIE);
+  lock(c,13.8,ey+3.2,15.6,ey+7.4,11.4,ey+11.0,3.4,1.2,col);
+  lock(c,15.2,ey+3.6,17.0,ey+7.6,14.0,ey+10.6,2.4,.9,col);
+ }
+ if(style==='bun'){
+  // the bun sits high on the back of the head and shows above the crown
+  ellipse(c,0,-64.6,7.2,6.6,col);
+  c.strokeStyle=hi;c.lineWidth=1.4;c.lineCap='round';
+  c.beginPath();c.ellipse(0,-64.6,4.4,3.6,.5,.6,3.4);c.stroke();
+  c.beginPath();c.ellipse(0,-64.6,6.2,5.2,-.3,2.2,4.6);c.stroke();
+  ellipse(c,0,-58.6,6.0,2.4,HAIR_TIE);
+  ellipse(c,0,-58.8,5.2,1.2,'#ffffff4d');
+ }
+}
+ // The head itself, then the hair over the crown and the locks beside the face (D32).
  ellipse(c,0,-48,16.7,16.7,outline);ellipse(c,0,-48,14.9,14.9,tint);
  if(photo?.naturalWidth){c.save();c.beginPath();c.arc(0,-48,14,0,Math.PI*2);c.clip();c.drawImage(photo,-14,-62,28,28);c.restore();}
- if(hair){
-  // front strands framing the face — short for the tied cuts, long for the loose ones
-  const tied=hair.style==='ponytail'||hair.style==='braid'||hair.style==='bun';
-  for(const si of [-1,1])ellipse(c,si*14.6,tied?-46.5:-45,3.6,tied?6.2:hair.kind==='curls'?6.4:9.6,hair.color);
-  if(hair.kind==='curls'&&!tied)for(const si of [-1,1])ellipse(c,si*10.6,-31,5.4,5.4,hair.color);
- }
+ if(hair)hairFront(c,hair);
  c.restore();
 }
 export function wardrobeArt(c:C,photo:HTMLImageElement|undefined,look:Outfit,tint:string,hair?:{kind:string;len:number;color:string;strand:string;style?:string}){

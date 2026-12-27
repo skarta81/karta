@@ -505,7 +505,7 @@ export function immersive(c:C,r:Race,p:Profile,ims:Record<string,HTMLImageElemen
  // D39: her pet runs behind her — a step up the track and to her side; decoration only, the engine
  // has never heard of it. Drawn before the runner so she stays in front.
  const pet=petOf(p,r.runner);
- if(pet){const [px,py]=P(r.visualLane*.64-.58,.84,0,cam);petArt(c,pet.id,px,py,qscale(.84)*1.15,t,r.fall>0?1:0);}
+ if(pet){const [px,py]=P((r.visualLane*.64-.58)*spread,.84,0,cam);petArt(c,pet.id,px,py,qscale(.84)*1.15,t,r.fall>0?1:0);}
  c.save();c.translate(rx+6*tumble,FT);c.rotate(clamp((r.lane-r.visualLane)*.32,-.18,.18)+.028*Math.sin(t*18)+tumble*1.0);
  avatar(c,0,0,1.94,ims[active.id],outfitFor(p,active.id),active.tint,t*18,jump+(running?gait*2.4:0),'#fff1ff',crouchAmount(r),hairOf(p,active.id));c.restore();
  for(let j=0;j<10;j++){const k=(t*.55+j*.141)%1,sg=j%2?1:-1,x=mid+sg*(90+80*k),y=330+340*k;

@@ -27,6 +27,9 @@ function part(p: any, g: any, m: Mat, x: number, y: number, z: number, a: number
 /** A leg: a pivot at the hip with a stick and a paw under it, so rotation.x swings the whole leg. */
 function leg(p: any, m: Mat, paw: Mat, x: number, y: number, z: number, len: number, thick: number) {
   const pivot = new T.Group(); pivot.position.set(x, y, z); p.add(pivot);
+  // A shoulder ball at the hip: the leg swings from here, and the ball keeps the joint tucked into the
+  // body instead of showing a gap between the stick and the round belly.
+  part(pivot, ell, m, 0, 0, 0, thick * 1.7, thick * 1.7, thick * 1.7);
   part(pivot, cyl, m, 0, -len * .5, 0, thick, len, thick);
   part(pivot, ell, paw, 0, -len, thick * .35, thick * 1.25, thick * .8, thick * 1.6);
   return pivot;

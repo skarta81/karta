@@ -1,5 +1,5 @@
 import * as T from './vendor/three.js';
-import {outfitFor,runTraits,skyPhotos,hairOf,hairIndex,starter,skinOf,type Profile} from './data';
+import {outfitFor,runTraits,skyPhotos,hairOf,hairIndex,starter,skinOf,petOf,type Profile} from './data';
 import {makeRaceHuman,moveRaceHuman,disposeRaceHuman,strollHuman,setLowPoly} from './wardrobe3d';
 import {makePet,movePet,disposePet} from './pets3d';
 import {worldWalkers} from './npcs';
@@ -1105,15 +1105,23 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
  let s=state.get(out);if(s===false)return false;
  try{if(!s||s.w!==r.world){if(s)free(s);s=null;s=makeStage(out,r.world);state.set(out,s);}
  const {camera,chunks,sc,renderer,coins,golden,blocks,bars,steps,bill,trainPools,trainList,powers,powersTz,aura,burn,contact,lines}=s;
- const key=[r.runner,preview?'':r.chaser,Number(!!images[r.runner]?.naturalWidth),Number(!!images[r.chaser]?.naturalWidth),hairIndex(p,r.runner),...Object.values(outfitFor(p,r.runner))].join('.');
+ // D39: her pet is part of what has to be rebuilt when the profile changes (she can pick another).
+ const pet=petOf(p,r.runner),petKind=pet?pet.id:'none';
+ const key=[r.runner,preview?'':r.chaser,Number(!!images[r.runner]?.naturalWidth),Number(!!images[r.chaser]?.naturalWidth),hairIndex(p,r.runner),petKind,...Object.values(outfitFor(p,r.runner))].join('.');
  // D38: who chases her decides what runs behind her — the policewoman, or Toto the white Maltese.
  const dog=r.chaser==='toto'&&!preview;
- if(s.humanKey!==key){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);disposePet(s.toto);
+ if(s.humanKey!==key){if(s.runner)disposeRaceHuman(s.runner);if(s.chaser)disposeRaceHuman(s.chaser);disposePet(s.toto);disposePet(s.pet);
  s.runner=makeRaceHuman(sc,r.runner,outfitFor(p,r.runner),false,images[r.runner],hairOf(p,r.runner));s.chaser=preview||dog?null:makeRaceHuman(sc,r.chaser as any,outfitFor(p,r.runner),true,undefined);s.toto=dog?makePet('maltese',sc,1.7):null;s.humanKey=key;
  // Both figures cast a real shadow on the track (step 4). Set once, when the figure is built.
  for(const h of [s.runner,s.chaser])if(h)h.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});
- if(s.toto)s.toto.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});}
- const {runner,chaser,toto}=s;
+ if(s.toto)s.toto.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});
+ // D39: her own pet runs behind her (null when she picked "בלי חיית מחמד").
+ // The pets are small animals, not people: a cat reads best a little larger than life-size next to the
+ // 1.34-scaled runner, the Maltese a bit bigger again, and Adi's parrot flies above her shoulder.
+ const petScale:Record<string,number>={cat:1.2,maltese:1.35,parrot:1.3,dog:1.15};
+ s.pet=pet?makePet(pet.id as any,sc,petScale[pet.id]||1.2):null;s.px=undefined;
+ if(s.pet)s.pet.root.traverse((o:any)=>{if(o.isMesh)o.castShadow=true;});}
+ const {runner,chaser,toto,pet:pet3}=s;
  if(bill.userData.pic&&images.poster?.naturalWidth&&!s.poster){s.poster=new T.Texture(images.poster);s.poster.colorSpace=T.SRGBColorSpace;s.poster.needsUpdate=true;bill.userData.pic.material.map=s.poster;bill.userData.pic.material.needsUpdate=true;const aspect=images.poster.naturalWidth/images.poster.naturalHeight;bill.userData.pic.scale.y=(9.35/aspect)/5.62;}
  const t=r.t, drift=preview?t*7.28:r.travel*28,x=r.visualLane*2.55,j=height(r)/48;
  // stare: the cop stands and looks at the camera before the chase; fall: the runner is going down;
@@ -1228,6 +1236,18 @@ export function render3D(out:HTMLCanvasElement,r:Race,p:Profile,images:Record<st
    out.dataset.chaserLane=(chaseRoot.position.x/2.55).toFixed(2);
    out.dataset.chaserFacing=stare||smile>.5?'camera':'away';out.dataset.smile=smile.toFixed(2);out.dataset.catchP=catchP.toFixed(2);}
  }
+ if(pet3){
+  // D39: her pet trails a step behind her on her own side of the lane — decoration only (no hitbox,
+  // no lane, nothing the engine knows about). On a vehicle roof it climbs up with her.
+  const pz=preview?-1.85:1.62;
+  const wantX=preview?1.05:x*.98-.92;
+  if(s.px===undefined)s.px=wantX;
+  s.px+=(wantX-s.px)*Math.min(1,dt*(preview?1:9));
+  pet3.root.position.set(s.px,0,pz);
+  pet3.root.rotation.y=preview?Math.PI*.88:Math.PI+.10;
+  movePet(pet3,t,preview?0:r.roof/48,0);
+ }
+ if(DEBUG&&out.dataset.pet!==petKind)out.dataset.pet=petKind;
  if(DEBUG){out.dataset.phase=stare?'stare':fallP>0?'fall':catchP>0?'catch':r.status==='end'?'end':'run';out.dataset.fall=fallP.toFixed(3);
   out.dataset.roof=String(Math.round(r.roof));out.dataset.ride=r.ride?'1':'0';out.dataset.altitude=(altitude(r)/48).toFixed(2);
   out.dataset.runnerY=runner.root.position.y.toFixed(3);out.dataset.limp=String(runTraits[r.runner]?.limp||0);

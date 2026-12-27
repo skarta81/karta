@@ -98,6 +98,11 @@
 .ps-hair .ps-hair-title{font-size:12px;font-weight:850;color:#782658;padding-inline-end:2px}
 .ps-hair button{flex:1 1 auto;min-height:44px;padding:5px 8px;border:1px solid #efcce2;border-radius:11px;background:linear-gradient(#fff8fc,#faeaf4);color:#6f325f;font-weight:750;font-size:12px;line-height:1.15;white-space:nowrap}
 .ps-hair button[aria-pressed='true']{background:linear-gradient(#fff6fc,#f5d8eb);border-color:#b05391;color:#591040;box-shadow:inset 0 0 0 1px #b05391}
+/* D39: the pet row — the same five buttons as the hair row, one choice per girl. */
+.ps-pets{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 7px}
+.ps-pets .ps-pets-title{font-size:12px;font-weight:850;color:#782658;padding-inline-end:2px}
+.ps-pets button{flex:1 1 auto;min-height:44px;padding:5px 8px;border:1px solid #efd3c0;border-radius:11px;background:linear-gradient(#fffaf3,#faeee0);color:#6b4a2f;font-weight:750;font-size:12px;line-height:1.15;white-space:nowrap}
+.ps-pets button[aria-pressed='true']{background:linear-gradient(#fff6ec,#f6dcc0);border-color:#c07a3a;color:#5a3312;box-shadow:inset 0 0 0 1px #c07a3a}
 .ps-looks .ps-look-cats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:2px 0;margin-bottom:3px}
 .ps-look-cats button{min-height:44px;padding:4px 2px;border:1px solid #efcce2;font-size:12px;text-align:center}
 .ps-mirror .ps-mirror-fallback,.ps-mirror .ps-mirror-3d{aspect-ratio:640/620}

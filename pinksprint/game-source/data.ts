@@ -51,6 +51,33 @@ export const hairLabel=(id:GirlId,index:number)=>{const t=hairTraits[id]||hairTr
  *  track. Empty strings when a build has no pictures, and then the painted sky is used as before. */
 export const skyPhotos:Record<number,string>={5:skyKupa,6:skyIsland};
 export type GirlId = Girl['id'];
+/** D39: the pet that runs behind each girl. Purely decorative: it is drawn by the two renderers from
+ *  the profile, the engine has never heard of it — it is not an item, it cannot block a lane, and it
+ *  never ends a run or changes the difficulty. Every girl can pick any of them (or none) for herself. */
+export const pets=[
+ {id:'cat',label:'חתול'},
+ {id:'maltese',label:'כלב מלטז לבן · טוטו'},
+ {id:'parrot',label:'תוכי'},
+ {id:'dog',label:'כלב בינוני'},
+ {id:'none',label:'בלי חיית מחמד'},
+] as const;
+export type PetId = typeof pets[number]['id'];
+const petIds=pets.map(x=>x.id) as readonly string[];
+/** The pet each girl starts with (the owner's mapping): מיה — חתול, נוי — טוטו המלטז, עדי — תוכי,
+ *  שקד — כלב בינוני. סבתא ציונה already runs with טוטו chasing her, so she starts with none. */
+export const petDefaults:Record<GirlId,PetId>={mia:'cat',noy:'maltese',adi:'parrot',shaked:'dog',tziona:'none'};
+/** A stored pet id, repaired: anything that is not one of the five falls back to the girl's own. */
+export const cleanPet=(raw:any,fallback:PetId):PetId=>typeof raw==='string'&&petIds.includes(raw)?raw as PetId:fallback;
+/** Which pet a girl has right now (never throws on an old save). */
+export const petIdOf=(p:Profile,id:GirlId):PetId=>cleanPet(p?.pets?.[id],petDefaults[id]||'none');
+/** The pet as the renderers need it: null when she runs with none. */
+export const petOf=(p:Profile,id:GirlId):{id:PetId;label:string}|null=>{const k=petIdOf(p,id);if(k==='none')return null;const e=pets.find(x=>x.id===k);return e?{id:e.id,label:e.label}:null;};
+/** Pick a pet for one girl (her own, saved in the profile). A value that is not a real pet is ignored. */
+export function setPet(p:Profile,id:GirlId,pet:string):Profile {
+ if(!p.owned.includes(id)||!petIds.includes(pet))return p;
+ if(petIdOf(p,id)===pet)return p;
+ return {...p,pets:{...p.pets,[id]:pet as PetId}};
+}
 /** Price of each world in the background shop (world 0 is free). A world is bought once and then
  *  selected like a look; the purchase is stored in the profile (`worlds`). D29: all world prices ×2. */
 export const worldPrices = [0, 800, 2400, 5200, 10000, 10000, 16000] as const;
@@ -71,10 +98,10 @@ export const selections = [
  {key:'shoes', label:'נעליים', items:['כפכפים','נעליים בסגנון סמבה','אדידס סמבה','אדידס קמפוס','UGG נעל בית טאן','אדידס ריצה שחור-לבן']},
 ] as const;
 export type Outfit = Record<typeof selections[number]['key'], number>;
-export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; hairs:Record<GirlId,number>; scores:Record<GirlId,number>; garments?:string[]; name?:string };
+export type Profile = { coins:number; owned:GirlId[]; runner:GirlId; world:number; worlds:number[]; looks:Record<GirlId,Outfit>; hairs:Record<GirlId,number>; scores:Record<GirlId,number>; garments?:string[]; name?:string; pets?:Record<GirlId,PetId> };
 /** D32: every girl starts in her own default cut (mia/adi loose straight, noy/shaked loose curls). */
 const hairDefaults=()=>({mia:hairTraits.mia.style,adi:hairTraits.adi.style,noy:hairTraits.noy.style,shaked:hairTraits.shaked.style,tziona:hairTraits.tziona.style});
-export const starter:Profile = {coins:0,owned:['mia'],runner:'mia',world:0,worlds:[0],name:'',hairs:hairDefaults(),
+export const starter:Profile = {coins:0,owned:['mia'],runner:'mia',world:0,worlds:[0],name:'',hairs:hairDefaults(),pets:petDefaults,
 looks:{mia:{top:1,coat:0,pants:2,socks:0,shoes:0},adi:{top:2,coat:0,pants:1,socks:1,shoes:1},noy:{top:0,coat:1,pants:3,socks:1,shoes:1},shaked:{top:2,coat:1,pants:0,socks:0,shoes:1},tziona:{top:0,coat:2,pants:2,socks:1,shoes:0}},scores:{mia:0,adi:0,noy:0,shaked:0,tziona:0}};
 /** D28: דורון הוסרה. שמירה מלפני ההסרה משמרת את הדמות בשמה הישן (owned/runner/looks/scores);
  *  היא מומרת למיה — הדמות הראשונה שנשארה — כך ששום התקדמות לא אובדת ואין קריסה. */
@@ -132,7 +159,7 @@ export function outfitFor(p:Profile,id:GirlId):Outfit {const l=looksOf(p,id);ret
  *  to crash the shop when buying them. */
 export function normalizeProfile(raw:any):Profile {
  const r=(raw&&typeof raw==='object')?raw:{};
- const looks:any={},scores:any={},hairs:any={};
+ const looks:any={},scores:any={},hairs:any={},pets:any={};
  // D17: every girl dresses on her own — one outfit she picked for herself. A save from before that
  // (a single outfit for the whole cast, kept as `looks:{top,coat,...}` or `look:{...}`) is handed to
  // every girl, so an old player keeps the clothes she chose and each girl can then be changed alone.
@@ -153,6 +180,9 @@ export function normalizeProfile(raw:any):Profile {
   // D32: the cut she picked. A save written before the cuts existed has no `hairs` at all (or none for
   // this girl), so she wears her own default — the cut and colour she always had, nothing is lost.
   hairs[g.id]=cleanHairIndex(r.hairs?.[g.id],hairTraits[g.id].style);
+  // D39: her pet. A save written before the pets has none stored for her, so she gets her own default;
+  // a hand-edited value ('dragon', 7, null) falls back to it as well.
+  pets[g.id]=cleanPet(r.pets?.[g.id],petDefaults[g.id]||'none');
  }
  // D28: the retired girl is gone from owned/runner too — whoever owned her now owns the girl she was
  // merged into (no profile is left with an empty cast, none can point at an id that no longer exists).
@@ -173,7 +203,7 @@ export function normalizeProfile(raw:any):Profile {
  // D16: the player's name lives in the profile (prefilled on the next save; several players on one
  // device just edit it). Cleaned like every leaderboard name: trimmed, single spaces, up to 20 chars.
  const name=typeof r.name==='string'?r.name.replace(/\s+/g,' ').trim().slice(0,20):'';
- return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,worlds:ownedWorlds,looks,scores,hairs:Object.fromEntries(girls.map(g=>[g.id,hairs[g.id]])) as Record<GirlId,number>,garments,name};
+ return {...r,coins:Math.max(0,Math.floor(Number(r.coins)||0)),owned:owned as GirlId[],runner:runner as GirlId,world,worlds:ownedWorlds,looks,scores,hairs:Object.fromEntries(girls.map(g=>[g.id,hairs[g.id]])) as Record<GirlId,number>,pets:Object.fromEntries(girls.map(g=>[g.id,pets[g.id]])) as Record<GirlId,PetId>,garments,name};
 }
 /** D32: the cut a girl wears right now (a safe index into hairStyles; never throws on an old save). */
 export const hairIndex=(p:Profile,id:GirlId)=>cleanHairIndex(p?.hairs?.[id],hairTraits[id]?.style??0);

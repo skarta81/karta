@@ -133,6 +133,8 @@
     var dlg=document.querySelector('.ps-immersive'), stage=document.querySelector('.ps-stage');
     var inGame=!!(dlg&&dlg.open&&stage), host=inGame?stage:document.body;
     if(muteBtn.parentElement!==host) host.appendChild(muteBtn);
+    // The opening splash owns the screen for its one second: tuck the button away until it fades.
+    muteBtn.style.display = document.querySelector('.ps-splash') ? 'none' : '';
     // Styles only move when the mode flips (writing them every time would re-trigger the observer).
     if(placedFor===inGame) return; placedFor=inGame;
     muteBtn.style.position=inGame?'absolute':'fixed';

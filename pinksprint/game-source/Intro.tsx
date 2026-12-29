@@ -48,6 +48,7 @@ export function Intro({replay}:{replay:number}){
  return <dialog ref={modal} className="ps-intro" aria-labelledby="ps-intro-title" onCancel={e=>{e.preventDefault();dismiss();}}>
   {open&&<><div className="ps-intro-head"><div><p>✦ ברוכות וברוכים הבאים</p><h2 id="ps-intro-title">איך משחקים</h2></div><button type="button" aria-label="סגירת סרטון ההסבר" onClick={dismiss}>×</button></div>
   <div className="ps-intro-screen"><video ref={video} playsInline preload="metadata" controls={started} poster={introPoster} aria-label="סרטון ההסבר של שמוליק עם כתוביות בעברית" onEnded={dismiss} onError={()=>setError(true)}/></div>
+  <ul className="ps-intro-hints" aria-hidden="true"><li><span>↔</span>החלקה = החלפת מסלול</li><li><span>↑</span>למעלה = קפיצה</li><li><span>↓</span>למטה = התכופפות</li></ul>
   <div className="ps-intro-actions">{!started&&<button className="ps-primary" type="button" onClick={play}>▶ להפעלה עם קול</button>}<button className="ps-secondary" type="button" onClick={dismiss}>{started?'להמשיך למשחק':'דלגו למשחק'}</button></div>
   {error&&<p className="ps-intro-warning" role="status">הסרטון לא הופעל. נסו ללחוץ שוב, או דלגו למשחק.</p>}</>}
  </dialog>;

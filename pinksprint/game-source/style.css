@@ -347,3 +347,45 @@ dialog outside the top layer is laid out in the page flow, so pin it over the ga
 /* First-run coaching tip: one line above the controls, gone as soon as she does the move. */
 .ps-coach{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:14px;background:#fff1fbe6;border:1px solid #ffc4e7;color:#5c1a48;font:800 12.5px/1.3 Arial,sans-serif;box-shadow:0 4px 16px #4a124e33;pointer-events:none;z-index:3;text-align:center}
 .ps-coach span{font-size:15px;line-height:1;color:#c02b83}
+
+/* =====================================================================
+   UI POLISH — the celebration slab (the „QUALIFIED!” banner): the new-record
+   banner, the saved-record banner and the speed-step „עברת שלב” flash share
+   one shape — thick white frame, a tilted candy slab, magenta ribbon tabs
+   and a bouncy entrance. Pure UI: no rule, price or score reads this.
+   ===================================================================== */
+.ps-stage{position:relative}
+.ps-banner{position:absolute;inset-inline:0;top:11%;z-index:7;display:grid;place-items:center;pointer-events:none;padding-inline:16px}
+.ps-slab{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 30px 11px;border-radius:24px;
+  background:linear-gradient(180deg,#8affdd,#28dfb3 46%,#0aa985);border:4px solid #fff;
+  box-shadow:0 9px 0 #05795c,0 16px 30px #1b0a2b8a,inset 0 3px 0 #ffffff7a;
+  transform:rotate(-2.4deg);
+  animation:ps-slabin .6s cubic-bezier(.2,1.55,.42,1) both,ps-slabwiggle 1.6s .6s ease-in-out infinite}
+.ps-slab-title{font:900 clamp(30px,9.4vw,46px)/1 Arial,sans-serif;letter-spacing:-.02em;color:#fff;
+  text-shadow:0 3px 0 #0a6b52,0 6px 0 #075540,0 12px 18px #05322780;white-space:nowrap}
+.ps-slab-sub{display:inline-flex;align-items:center;gap:5px;padding:2px 11px;border-radius:99px;background:#093b3366;color:#fff;
+  font:800 13px/1.3 Arial,sans-serif;text-shadow:0 1px 3px #04332a99;white-space:nowrap}
+.ps-slab-sub b{color:#fff3ae;direction:ltr;unicode-bidi:isolate;font-weight:900}
+/* the ribbon tabs sticking out of both ends of the slab */
+.ps-slab-cap{position:absolute;top:9px;bottom:9px;inset-inline-start:-17px;width:34px;border-radius:9px;
+  background:linear-gradient(180deg,#ff6ab8,#c31071);box-shadow:0 6px 0 #8d0f52;z-index:-1}
+.ps-slab-cap-end{inset-inline-start:auto;inset-inline-end:-17px}
+/* gold for a new record, hot pink for a stage, mint (the default) for a saved record */
+.ps-slab-record{background:linear-gradient(180deg,#ffe58a,#ffbb1f 46%,#e08a00);box-shadow:0 9px 0 #a85f00,0 16px 30px #1b0a2b8a,inset 0 3px 0 #ffffff8c}
+.ps-slab-record .ps-slab-title{text-shadow:0 3px 0 #a25500,0 6px 0 #7c3f00,0 12px 18px #4a2500a1}
+.ps-slab-record .ps-slab-sub{background:#5a330099}
+.ps-slab-stage{background:linear-gradient(180deg,#ff7fc4,#f0298f 46%,#c31071);box-shadow:0 9px 0 #8d0f52,0 16px 30px #1b0a2b8a,inset 0 3px 0 #ffc6e58c}
+.ps-slab-stage .ps-slab-title{text-shadow:0 3px 0 #8d0f52,0 6px 0 #690a3c,0 12px 18px #3d0629a1}
+.ps-slab-stage .ps-slab-sub{background:#5a0b3a8c;color:#fff6fb}
+.ps-slab-stage .ps-slab-cap{background:linear-gradient(180deg,#ffe58a,#ffbb1f);box-shadow:0 6px 0 #a85f00}
+.ps-slab-spark{position:absolute;left:50%;top:50%;font-size:17px;line-height:1;color:#fff6c2;text-shadow:0 0 10px #ffd85a;z-index:-2;
+  transform:rotate(calc(var(--i)*36deg)) translateY(-10px);animation:ps-slabspark 1.6s ease-out forwards;animation-delay:calc(var(--i)*32ms)}
+@keyframes ps-slabin{0%{opacity:0;transform:rotate(-8deg) scale(.3)}55%{opacity:1;transform:rotate(-2.4deg) scale(1.16)}78%{transform:rotate(-2.4deg) scale(.96)}100%{opacity:1;transform:rotate(-2.4deg) scale(1)}}
+@keyframes ps-slabwiggle{0%,100%{transform:rotate(-2.4deg) scale(1)}50%{transform:rotate(-.6deg) scale(1.035)}}
+@keyframes ps-slabspark{0%{opacity:0;transform:rotate(calc(var(--i)*36deg)) translateY(-14px) scale(.3)}22%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--i)*36deg + 40deg)) translateY(-104px) scale(1.1)}}
+@media (prefers-reduced-motion:reduce){.ps-slab{animation:ps-slabin .01s both}.ps-slab-spark{display:none}}
+/* the stage flash is the same slab, floating over the track and fading out */
+.ps-playfield .ps-speedflash{position:absolute;left:0;right:0;top:22%;z-index:6;display:grid;place-items:center;pointer-events:none;direction:rtl;
+  background:none;border:0;box-shadow:none;padding:0;color:#fff;
+  font:inherit;text-shadow:none;animation:ps-speedfade 1.62s ease-out forwards}
+@keyframes ps-speedfade{0%{opacity:1}70%{opacity:1}100%{opacity:0}}

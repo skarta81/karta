@@ -67,6 +67,9 @@ const fitCanvas=(el:HTMLCanvasElement|null)=>{
 };
 
 export function App(){
+ // The opening splash card: it fades out on its own after ~1.2s and is then removed from the DOM.
+ const [splash,setSplash]=useState(true);
+ useEffect(()=>{const t=window.setTimeout(()=>setSplash(false),1400);return()=>window.clearTimeout(t);},[]);
  // Sounds are fired from the real game events (pickup / crash / jump), not from DOM text changes.
  const sfx=(name:string)=>{(window as any).__psSfx?.(name);};
  // A collected coin hops out of the track and flies into the coin box in the HUD.
@@ -155,7 +158,7 @@ export function App(){
   setShared('loading');syncShared(true);
  },[syncShared]);
  useEffect(()=>{if(tab==='records')syncShared();},[tab,syncShared]);
- const [speedFlash,setSpeedFlash]=useState(0),tierRef=useRef(0),nearRef=useRef(0),bumpRef=useRef(0),tickRef=useRef(0);
+ const [speedFlash,setSpeedFlash]=useState<number>(0),tierRef=useRef(0),nearRef=useRef(0),bumpRef=useRef(0),tickRef=useRef(0);
  const [front,setFront]=useState(false),[warnings,setWarnings]=useState('');const viewRef=useRef(false),warningRef=useRef('');
  // The spoken obstacle call („רכבת — ימין!”) that goes with the lane chips, in both cameras.
  const [callout,setCallout]=useState('');const callRef=useRef('');
@@ -166,6 +169,15 @@ export function App(){
  const adminTap=()=>{const now=Date.now(),st=tapRef.current;st.n=now-st.t<2600?st.n+1:1;st.t=now;if(st.n>=5){st.n=0;setAdminStage('code');}};
  const [confirm,setConfirm]=useState<Girl|null>(null),[bought,setBought]=useState<Girl|null>(null);
  const [confirmWorld,setConfirmWorld]=useState<number|null>(null);
+ // The celebration slab (the „QUALIFIED!” banner): a new personal record, a record that was just
+ // saved, and the speed-step „stage” flash share one look. Pure UI — it never changes a rule.
+ const [banner,setBanner]=useState<{kind:'record'|'saved';title:string;sub:string;id:number}|null>(null);
+ const bannerTimer=useRef(0);
+ const showBanner=useCallback((kind:'record'|'saved',title:string,sub:string)=>{
+  setBanner({kind,title,sub,id:Date.now()});
+  window.clearTimeout(bannerTimer.current);
+  bannerTimer.current=window.setTimeout(()=>setBanner(null),2700);
+ },[]);
  // Admin mode: after the admin code, the policewoman close-ups show the real portrait (localStorage flag).
  const [admin,setAdminMode]=useState(()=>adminOn());
  const [pendingFit,setPendingFit]=useState<{kind:keyof Outfit;index:number}|null>(null);
@@ -208,9 +220,12 @@ export function App(){
   // Only the coins that were not banked by an earlier end of this run: a paid continue ends the same
   // run twice, and the coins already in the bank must not be counted again.
   const add=Math.max(0,r.coins-banked.current);banked.current=r.coins;
+  const best=hot.current.profile.scores?.[r.runner]||0;
   write(p=>({...p,coins:p.coins+add,scores:{...p.scores,[r.runner]:Math.max(p.scores[r.runner],r.score)}}));
+  // A new personal best is worth a banner: the distance she just beat.
+  if(r.score>best&&r.score>0)showBanner('record','שיא חדש!',`${getGirl(r.runner).name} · ${metres(r.score)}`);
   setMode('end');
- },[write]);
+ },[write,showBanner]);
  useEffect(()=>{if(tab!=='track')return;
   let id=0,then=0,refresh=0,pending=0,alive=true;
   const wake=()=>{if(alive&&!id)id=requestAnimationFrame(frame);};
@@ -241,6 +256,9 @@ export function App(){
     // Test-only seam: `window.__psDebug.crash = 1` ends the run on the spot (the same fall the engine
     // starts on a real collision), so a UI test can see the catch screen without steering for it.
     if(DEBUG){const d=dbg();if(d&&d.crash){d.crash=0;if(r.status==='running'&&r.stare<=0&&r.fall<=0){r.reason='crash';r.fall=FALL_TIME;}}}
+    // Test-only seam: `window.__psDebug.stage = 2` raises the „עברת שלב” slab on its own (the same
+    // flash a real speed step shows), so a UI test can photograph it without racing the track.
+    if(DEBUG){const d=dbg();if(d&&d.stage){const k=Number(d.stage)||1;d.stage=0;setSpeedFlash(k);window.setTimeout(()=>setSpeedFlash(t=>t===k?0:t),1600);}}
     if(DEBUG&&gameCanvas.current){const art=gameCanvas.current;art.dataset.air=String(Math.round(r.air*100));art.dataset.duck=String(Math.round(crouchAmount(r)*100));art.dataset.stare=String(Math.round(r.stare*100));art.dataset.fall=String(r.fall>0?Math.round((1-r.fall/FALL_TIME)*100):0);art.dataset.chaser=String(r.chaser);
      art.dataset.power=powerName(r.magnetT,r.chiliT);art.dataset.powerT=Math.max(r.magnetT,r.chiliT).toFixed(2);
      art.dataset.magnetT=r.magnetT.toFixed(2);art.dataset.chiliT=r.chiliT.toFixed(2);art.dataset.shield=r.shield.toFixed(2);
@@ -404,9 +422,11 @@ export function App(){
   // D16: the name is saved in the profile so the next save opens prefilled (still editable).
   setRecords(next);write(p=>({...p,name}));setSaveOpen(false);setSaveNote('');
   const cfg=scoresConfig();
+  const slab=(sub:string)=>showBanner('saved','השיא נשמר',sub);
   if(!sharedConfigured(cfg)){
    setSaved('saved');
    setSaveNote('השיא נשמר במכשיר הזה.');
+   slab(`${name} · ${metres(Math.round(hud.score))}`);
    return;
   }
   setSaved('saving');
@@ -414,8 +434,10 @@ export function App(){
   if(res.ok){
    const merged=persistRecords(mergeRecords(next,res.records||[]));
    setRecords(merged);setShared('ok');setSaved('saved');setSaveNote(`השיא נשמר בטבלה המשותפת! ${name}, ${fmt(Math.round(hud.score))} למרחק.`);
+   slab(`${name} · ${metres(Math.round(hud.score))}`);
   } else {
    setShared('local');setSaved('saved');setSaveNote('הטבלה המשותפת לא זמינה כרגע — השיא נשמר במכשיר הזה.');
+   slab(`${name} · במכשיר הזה`);
   }
  };
  const swapTab=(next:Tab)=>{setMessage('');setConfirm(null);setConfirmWorld(null);setPendingFit(null);setMode('home');if(next==='wardrobe'){setLooksId(g.id);setLookCategory('top');}setTab(next);};
@@ -489,6 +511,7 @@ export function App(){
    {([['track','⚡','מסלול'],['girls','★','דמויות'],['wardrobe','', 'ארון'],['records','♛','שיאים']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={()=>swapTab(id)} aria-pressed={id===tab}>{id==='wardrobe'?<svg className="ps-cabinet" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none"><rect x="3.5" y="3" width="17" height="16" rx="2.5" fill="#f6c2e1" stroke="currentColor" strokeWidth="1.7"/><path d="M12 3v16m-6.5 0v2m13-2v2M9.5 10v3m5-3v3" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"/></svg>:<span aria-hidden="true">{icon}</span>}{label}</button>)}
   </nav>;
  return <FileCard lang="he" dir="rtl"><div className="ps-app">
+  {splash&&<div className="ps-splash" aria-hidden="true"><div className="ps-splash-in"><span className="ps-splash-kicker">✦ מועדון הריצה ✦</span><strong>ספרינט<span> ורוד</span></strong><span className="ps-splash-bar"><i/></span></div></div>}
   <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].filter(([,src])=>!!src).map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>{assetsRef.current++;setLoaded(n=>n+1);}}/>)}</div>
   <Intro replay={introReplay}/>
   <header className="ps-header">
@@ -502,10 +525,10 @@ export function App(){
     <canvas ref={setHomeGL} className="ps-scene3d ps-scene-home" width={424} height={628} aria-hidden="true"/>
     {nav()}
     <div className="ps-overlayhead"><span className="ps-zone" dir="ltr"><span>✦</span> {world.tag}</span><div className="ps-player" title={g.name}><Face src={g.photo} name={g.name} tint={g.tint}/>{g.name}</div></div>
-    <div className="ps-home-menu">    <div className="ps-launch"><button ref={startRef} className="ps-primary" type="button" disabled={!save.ready} onClick={play}>יאללה, לרוץ! <span aria-hidden="true">⚡</span></button></div>
+    <div className="ps-home-menu">    <div className="ps-launch"><button ref={startRef} className="ps-primary" type="button" disabled={!save.ready} onClick={play}><span className="ps-launch-main">יאללה, לרוץ! <span aria-hidden="true">⚡</span></span><span className="ps-launch-world" aria-hidden="true"><i/>{world.name}</span></button></div>
     <button type="button" className="ps-secondary ps-records-link" data-nav="records-home" onClick={()=>swapTab('records')}>♛ טבלת שיאים</button>
     <section className="ps-section" aria-label="בחירת עולם"><div className="ps-section-title"><h2>לאן רצות?</h2><span>{worlds.length} עולמות</span></div>
-    <div className="ps-worlds">{worlds.map((w,i)=>{const owned=ownsWorld(profile,i),sel=i===profile.world;return <button style={{'--world-bg':w.sky[2],'--world-edge':w.sky[1]} as React.CSSProperties} type="button" key={w.name} data-world={i} data-owned={owned?'1':'0'} aria-pressed={sel} disabled={!save.ready} onClick={()=>chooseWorld(i)}><span className={'ps-world-mark ps-world-icon-'+i} aria-hidden="true"><i/><em/></span><span><strong>{w.name}</strong><small>{w.sub}</small></span>{sel?<i aria-hidden="true">✓</i>:!owned?<em className="ps-world-lock" aria-hidden="true">✦ {fmt(worldPrices[i])}</em>:null}</button>;})}</div>
+    <div className="ps-worlds">{worlds.map((w,i)=>{const owned=ownsWorld(profile,i),sel=i===profile.world;return <button style={{'--world-bg':w.sky[2],'--world-edge':w.sky[1]} as React.CSSProperties} type="button" key={w.name} data-world={i} data-owned={owned?'1':'0'} aria-pressed={sel} disabled={!save.ready} onClick={()=>chooseWorld(i)}><span className={'ps-world-mark ps-world-icon-'+i} aria-hidden="true"><i/><em/></span><span><strong>{w.name}</strong><small>{w.sub}</small></span>{sel?<i aria-hidden="true">✓</i>:!owned?<em className="ps-world-lock" aria-hidden="true"><span className="ps-world-coin"/>{fmt(worldPrices[i])}</em>:null}</button>;})}</div>
     {confirmWorld!=null&&<div className="ps-purchase ps-world-purchase" role="region" aria-label="אישור פתיחת רקע"><p>לפתוח את הרקע {worlds[confirmWorld].name} ב־{fmt(worldPrices[confirmWorld])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>buyWorld(confirmWorld)}>לפתוח את {worlds[confirmWorld].name}</button><button type="button" className="ps-secondary" onClick={()=>setConfirmWorld(null)}>ביטול</button></div>}
     {message&&<p className="ps-message" role="status">{message}</p>}
     </section>
@@ -524,10 +547,21 @@ export function App(){
         {([['magnet',hud.magnetT],['chili',hud.chiliT]] as const).filter(row=>row[1]>0).map(([k,t])=>{const secs=Math.max(1,Math.ceil(t)),hot=secs<=3;return <div key={k} className={'ps-countdown-row'+(hot?' ps-countdown-hot':'')} data-power={k} data-secs={secs} data-time={t.toFixed(2)} data-hot={hot?'1':'0'}><span aria-hidden="true">{powIcon(k)}</span><b>{powLabel(k)}</b><i>{secs}</i></div>;})}
       </div>}
       {cut&&mode==='running'&&race.chaser!==toto.id&&<CopCut kind={cut} photo={copPhoto}/>}
-      {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עליית מהירות" data-tier={speedFlash}><span aria-hidden="true">⚡</span> מהירות! <b>×{speedFactor(speedFlash).toFixed(1)}</b></div>}
+      {speedFlash>0&&mode==='running'&&<div className="ps-speedflash" role="status" aria-label="עברת שלב" data-tier={speedFlash}><span className="ps-slab ps-slab-stage"><span className="ps-slab-cap" aria-hidden="true"/><strong className="ps-slab-title">עברת שלב!</strong><span className="ps-slab-sub"><span aria-hidden="true">⚡</span> מהירות <b>×{speedFactor(speedFlash).toFixed(1)}</b></span><span className="ps-slab-cap ps-slab-cap-end" aria-hidden="true"/></span></div>}
       {mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{(front?warnings:warnings.split('').reverse().join('')).split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
       {mode==='running'&&callout&&<div className="ps-callout" role="status" data-call={callout}><span aria-hidden="true">⚠</span> {callout}</div>}
       {mode==='running'&&tip&&<div className="ps-coach" role="status" data-tip={tip}><span aria-hidden="true">{tip==='move'?'◀ ▶':tip==='jump'?'⬆':'⬇'}</span> {tip==='move'?'החליקי לצדדים או לחצי על החצים — ככה מחליפים מסלול':tip==='jump'?'לחצי על החץ למעלה או החליקי למעלה — ככה קופצים מעל מכשול':'לחצי על החץ למטה או החליקי למטה — ככה מתכופפים מתחת לקורה'}</div>}
+      <div className="ps-hud" dir="rtl">
+       <div className="ps-run-stats" dir="rtl" data-power={powerName(hud.magnetT,hud.chiliT)}>
+       <div className="ps-stat ps-dist"><span className="ps-stat-ico ps-ico-flag" aria-hidden="true"/><small>מרחק</small><b data-val="score" dir="ltr">{metres(hud.score)}</b></div>
+       <div className="ps-stat ps-gold"><span className="ps-stat-ico ps-ico-coin" aria-hidden="true"/><small>{coinWord}</small><b data-val="coins">{fmt(hud.coins)}</b></div>
+       <div className={'ps-stat ps-speed'+(hud.chiliT>0?' ps-hot':'')} data-tier={hud.tier} data-speed={(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(2)} title="מהירות הריצה"><span className="ps-stat-ico ps-ico-bolt" aria-hidden="true"/><small>מהירות</small><b>×{(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(1)}</b></div>
+       </div>
+       {mode==='running'&&(hud.magnetT>0||hud.chiliT>0)&&<div className="ps-hud-powers">
+       {mode==='running'&&hud.magnetT>0&&<div className="ps-power" data-power="magnet" data-skin={tz?'pole':'magnet'} data-time={hud.magnetT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('magnet')}</span><b>{powLabel('magnet')}</b><i>{Math.max(1,Math.ceil(hud.magnetT))}</i></div>}
+       {mode==='running'&&hud.chiliT>0&&<div className="ps-power" data-power="chili" data-skin={tz?'sufganiyah':'chili'} data-time={hud.chiliT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('chili')}</span><b>{powLabel('chili')}</b><i>{Math.max(1,Math.ceil(hud.chiliT))}</i></div>}
+       </div>}
+      </div>
       </div>
       <div className="ps-runfoot">
       <div className="ps-run-tools" dir="rtl">
@@ -537,14 +571,13 @@ export function App(){
        <button className="ps-pause" type="button" ref={focusRef} onClick={pause} disabled={mode!=='running'} aria-label="השהיה">Ⅱ</button>
       </div>
       <div className="ps-controls" dir="ltr" aria-label="לחצני ריצה"><button type="button" aria-label="שמאלה" disabled={mode!=='running'} onClick={()=>control(-1)}>←</button><button type="button" aria-label="קפיצה" disabled={mode!=='running'} onClick={()=>control(0)}>↑</button><button type="button" aria-label="ימינה" disabled={mode!=='running'} onClick={()=>control(1)}>→</button><button type="button" className="ps-duck" aria-label="התכופפות" disabled={mode!=='running'} onClick={()=>control(2)}>↓</button></div>
-       <div className="ps-run-stats" dir="rtl">
-       <div className="ps-stat"><small>מרחק</small><b data-val="score" dir="ltr">{metres(hud.score)}</b></div>
-       <div className="ps-stat ps-gold"><small>{coinWord}</small><b data-val="coins">{fmt(hud.coins)}</b></div>
-       <div className="ps-stat ps-speed" data-tier={hud.tier} data-speed={(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(2)} title="מהירות הריצה"><small>מהירות</small><b>×{(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(1)}</b></div>
-       </div>
-       {mode==='running'&&hud.magnetT>0&&<div className="ps-power" data-power="magnet" data-skin={tz?'pole':'magnet'} data-time={hud.magnetT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('magnet')}</span><b>{powLabel('magnet')}</b><i>{Math.max(1,Math.ceil(hud.magnetT))}</i></div>}
-       {mode==='running'&&hud.chiliT>0&&<div className="ps-power" data-power="chili" data-skin={tz?'sufganiyah':'chili'} data-time={hud.chiliT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('chili')}</span><b>{powLabel('chili')}</b><i>{Math.max(1,Math.ceil(hud.chiliT))}</i></div>}
       </div>
+      {banner&&<div key={banner.id} className="ps-banner" role="status" data-banner={banner.kind}><span className={'ps-slab ps-slab-'+banner.kind}>
+        <span className="ps-slab-cap" aria-hidden="true"/><strong className="ps-slab-title">{banner.title}</strong>
+        {banner.sub&&<span className="ps-slab-sub">{banner.sub}</span>}
+        <span className="ps-slab-cap ps-slab-cap-end" aria-hidden="true"/>
+        {Array.from({length:10},(_,i)=><span key={i} className="ps-slab-spark" style={{'--i':i} as React.CSSProperties} aria-hidden="true">✦</span>)}
+      </span></div>}
       {mode==='pause'&&<div className="ps-shade"><section className="ps-result"><span aria-hidden="true">Ⅱ</span><h2>רגע לנשום</h2><button type="button" className="ps-primary" onClick={resume}>להמשיך לרוץ</button><button type="button" className="ps-secondary" onClick={()=>finish(race)}>לסיים את הריצה</button></section></div>}
       {mode==='end'&&<div className="ps-shade"><section className="ps-result">{race.reason==='crash'?(race.chaser!==toto.id?<CopCut kind="smile" className="ps-copcut-mini" photo={copPhoto}/>:<span aria-hidden="true">🐶</span>):<span aria-hidden="true">⚑</span>}<h2>{race.reason==='crash'?'נתפסת!':'הריצה הסתיימה'}</h2><p className="ps-captured">{race.reason==='crash'?`${castFor(race.chaser).name} ${castFor(race.chaser).male?'השיג':'השיגה'} אותך`:`${getGirl(race.runner).name} רצה עד הסוף`}</p><div className="ps-resultscores"><div><b>{metres(hud.score)}</b><small>מרחק</small></div><div><b>{fmt(hud.coins)}</b><small>מטבעות לבנק</small></div></div>
 {race.reason==='crash'&&!continued&&(profile.coins>=CONTINUE_COST
@@ -584,16 +617,17 @@ export function App(){
     </div>
     <p className="ps-records-note" role="status">{shared==='ok'?'השיאים משותפים בין כל השחקנים. אפשר להמשיך לשחק גם בלי חיבור — השיאים יישמרו במכשיר ויתמזגו בהמשך.':'השיאים נשמרים במכשיר הזה בלבד כשהטבלה המשותפת לא זמינה.'}</p>
   </section>}
-  {tab==='girls'&&<section className="ps-section ps-pages" aria-label="בחירת דמות"><div className="ps-section-title"><h2>החבורה</h2><span>{profile.owned.length} מתוך {girls.length} פתוחות</span></div><p className="ps-desc">אספי מטבעות במסלול כדי לפתוח עוד חברות.</p>
-    <div className="ps-girls">{girls.map(k=>{const owned=profile.owned.includes(k.id),active=k.id===g.id;
-     return <article className={'ps-girl'+(active?' ps-picked':'')+(k.id==='shaked'?' ps-legend':'')} key={k.id} style={{'--girl':k.tint} as React.CSSProperties} data-girl={k.id} data-buyable={owned?'0':'1'}
+  {tab==='girls'&&<section className="ps-section ps-pages" aria-label="בחירת דמות"><div className="ps-section-title"><h2>החבורה</h2><span>{profile.owned.length} מתוך {girls.length} פתוחות</span></div><p className="ps-desc">אספי מטבעות במסלול כדי לפתוח עוד חברות.</p><p className="ps-shop-bank" data-val="shop-bank" role="status"><span className="ps-inlinecoin" aria-hidden="true">✦</span> בבנק שלך: <b>{fmt(profile.coins)}</b> מטבעות</p>
+    <div className="ps-girls">{girls.map(k=>{const owned=profile.owned.includes(k.id),active=k.id===g.id,afford=profile.coins>=k.price;
+     return <article className={'ps-girl'+(active?' ps-picked':'')+(k.id==='shaked'?' ps-legend':'')} key={k.id} style={{'--girl':k.tint} as React.CSSProperties} data-girl={k.id} data-buyable={owned?'0':'1'} data-afford={owned||afford?'1':'0'}
       onClick={e=>{if(!save.ready||active)return;if((e.target as HTMLElement).closest('button'))return;choose(k);}}>
       <div className="ps-portrait"><Face src={k.photo} name={k.name} tint={k.tint}/>{k.id==='shaked'&&<span className="ps-badge">✦ אגדית</span>}{active&&<span className="ps-badge">✓ נבחרה</span>}</div>
       <div className="ps-girl-info"><h3>{k.name}</h3><small data-val="best">שיא מרחק: <b>{fmt(profile.scores[k.id])}</b></small>
       {/* D29: every girl's price is on her card, including the one you start with (so the four new
           prices are all visible in the shop, not only the ones still locked). */}
-      <small data-val="price">שווי {fmt(k.price)} ✦</small>
-      <button type="button" disabled={!save.ready||active} onClick={e=>{e.stopPropagation();choose(k);}} aria-label={owned?`לבחור את ${k.name}`:`פתיחת ${k.name} ב-${k.price} מטבעות`}>{active?'רצה עכשיו':owned?'לבחור':<><span className="ps-inlinecoin">{nums}</span> {fmt(k.price)}</>}</button></div>
+      <small data-val="price">שווי {fmt(k.price)}</small>
+      <button type="button" disabled={!save.ready||active} onClick={e=>{e.stopPropagation();choose(k);}} aria-label={owned?`לבחור את ${k.name}`:`פתיחת ${k.name} ב-${k.price} מטבעות`}>{active?'רוצי עכשיו':owned?'לבחור':<><span className="ps-inlinecoin">{nums}</span> לפתוח ב־{fmt(k.price)}</>}</button>
+      {!owned&&<small className="ps-girl-left" data-val="left">{afford?`נשאר לך ${fmt(profile.coins-k.price)} מטבעות`:`חסרים ${fmt(k.price-profile.coins)} מטבעות`}</small>}</div>
      </article>;
     })}</div>
     {confirm&&<div className="ps-purchase" role="region" aria-label="אישור פתיחת דמות"><p>לפתוח את {confirm.name} ב־{fmt(confirm.price)} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{const girl=confirm;write(p=>unlock(p,girl));setConfirm(null);setMessage(`${girl.name} פתוחה ונבחרה לריצה!`);celebrate(girl);}}>לפתוח את {confirm.name}</button><button type="button" className="ps-secondary" onClick={()=>setConfirm(null)}>ביטול</button></div>}
@@ -609,7 +643,7 @@ export function App(){
     onPointerDown={e=>{dragRef.current={x:e.clientX,a:spinRef.current};grabSpin();e.currentTarget.setPointerCapture?.(e.pointerId);}}
     onPointerMove={e=>{const d=dragRef.current;if(!d)return;spinRef.current=d.a+(e.clientX-d.x)*.013;}}
     onPointerUp={letGoSpin} onPointerCancel={letGoSpin}><canvas className="ps-mirror-fallback" aria-label={`תלבושת של ${wardrobeGirl.name}`} ref={mirror} width={600} height={420}/><canvas ref={setMirrorGL} className="ps-mirror-3d" width={640} height={620} aria-hidden="true"/><div className="ps-fitting-id"><Face src={wardrobeGirl.photo} name={wardrobeGirl.name} tint={wardrobeGirl.tint}/><span><strong>{wardrobeGirl.name}</strong><small data-val="hair">{hairLook.label}</small><small data-val="pet">{petLabel||'בלי חיית מחמד'}</small></span></div><span className="ps-spin-hint" data-val="spin-hint">{spinAuto?'גררי לסובב ↻':'הסתובבות עצרה — ↻ ממשיכה'}</span><button type="button" className="ps-spin-resume" data-val="spin-resume" aria-label="חידוש הסיבוב האוטומטי" aria-pressed={spinAuto} disabled={spinAuto} onClick={resumeSpin}><span aria-hidden="true">↻</span></button></div>
-   <div className="ps-looks"><div className="ps-look-cats" aria-label="סוג פריט">{selections.map(row=><button key={row.key} type="button" aria-pressed={lookCategory===row.key} onClick={()=>{setLookCategory(row.key);setPendingFit(null);setMessage('');}}>{row.key==='pants'?'מכנס':row.label}</button>)}</div>{selections.filter(row=>row.key===lookCategory).map(row=><fieldset key={row.key}><legend>{row.label}</legend><div>{row.items.map((item,i)=>{const owns=fitOwns(profile,row.key,i),price=garmentPrices[row.key][i],wearing=look[row.key]===i;return <button type="button" key={item} className="ps-garment-option" aria-pressed={wearing} disabled={!save.ready} onClick={()=>{setPendingFit(null);setMessage('');if(owns)write(p=>fit(p,wardrobeGirl.id,row.key,i));else if(profile.coins>=price)setPendingFit({kind:row.key,index:i});else setMessage(`צריך עוד ${fmt(price-profile.coins)} מטבעות בשביל ${item}.`);}}><Garment kind={row.key} index={i}/><span>{item}</span><small>{wearing?'✓ נלבש':owns?(price?'נקנה':'חינם'):`✦ ${fmt(price)} מטבעות`}</small></button>;})}</div></fieldset>)}</div></div>
+   <div className="ps-looks"><div className="ps-look-cats" aria-label="סוג פריט">{selections.map(row=><button key={row.key} type="button" aria-pressed={lookCategory===row.key} onClick={()=>{setLookCategory(row.key);setPendingFit(null);setMessage('');}}>{row.key==='pants'?'מכנס':row.label}</button>)}</div>{selections.filter(row=>row.key===lookCategory).map(row=><fieldset key={row.key}><legend>{row.label}</legend><div>{row.items.map((item,i)=>{const owns=fitOwns(profile,row.key,i),price=garmentPrices[row.key][i],wearing=look[row.key]===i;return <button type="button" key={item} className="ps-garment-option" aria-pressed={wearing} data-state={wearing?'worn':owns?'owned':'buy'} data-afford={owns||profile.coins>=price?'1':'0'} disabled={!save.ready} onClick={()=>{setPendingFit(null);setMessage('');if(owns)write(p=>fit(p,wardrobeGirl.id,row.key,i));else if(profile.coins>=price)setPendingFit({kind:row.key,index:i});else setMessage(`צריך עוד ${fmt(price-profile.coins)} מטבעות בשביל ${item}.`);}}><Garment kind={row.key} index={i}/><span>{item}</span><small>{wearing?'✓ נלבש':owns?(price?'לבש':'חינם'):`✦ ${fmt(price)}`}</small></button>;})}</div></fieldset>)}</div></div>
 
    {pendingFit&&<div className="ps-purchase ps-fit-purchase" role="region" aria-label="אישור קנייה בארון"><p>לקנות ולהלביש {selections.find(x=>x.key===pendingFit.kind)?.items[pendingFit.index]} ב־{fmt(garmentPrices[pendingFit.kind][pendingFit.index])} מטבעות?</p><button type="button" className="ps-primary" onClick={()=>{write(p=>fit(p,wardrobeGirl.id,pendingFit.kind,pendingFit.index,true));setPendingFit(null);setMessage('הפריט בארון כבר לבוש!');}}>לקנות ולהלביש</button><button type="button" className="ps-secondary" onClick={()=>setPendingFit(null)}>ביטול</button></div>}
    <section className="ps-worldshop" aria-label="רקעים לחנות"><div className="ps-section-title"><h3>רקעים לחנות</h3><span>{(profile.worlds||[0]).length} מתוך {worlds.length} פתוחים</span></div>

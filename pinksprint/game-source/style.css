@@ -347,3 +347,306 @@ dialog outside the top layer is laid out in the page flow, so pin it over the ga
 /* First-run coaching tip: one line above the controls, gone as soon as she does the move. */
 .ps-coach{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:14px;background:#fff1fbe6;border:1px solid #ffc4e7;color:#5c1a48;font:800 12.5px/1.3 Arial,sans-serif;box-shadow:0 4px 16px #4a124e33;pointer-events:none;z-index:3;text-align:center}
 .ps-coach span{font-size:15px;line-height:1;color:#c02b83}
+
+/* =====================================================================
+   UI POLISH — the celebration slab (the „QUALIFIED!” banner): the new-record
+   banner, the saved-record banner and the speed-step „עברת שלב” flash share
+   one shape — thick white frame, a tilted candy slab, magenta ribbon tabs
+   and a bouncy entrance. Pure UI: no rule, price or score reads this.
+   ===================================================================== */
+.ps-stage{position:relative}
+.ps-banner{position:absolute;inset-inline:0;top:11%;z-index:7;display:grid;place-items:center;pointer-events:none;padding-inline:16px}
+.ps-slab{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 30px 11px;border-radius:24px;
+  background:linear-gradient(180deg,#8affdd,#28dfb3 46%,#0aa985);border:4px solid #fff;
+  box-shadow:0 9px 0 #05795c,0 16px 30px #1b0a2b8a,inset 0 3px 0 #ffffff7a;
+  transform:rotate(-2.4deg);
+  animation:ps-slabin .6s cubic-bezier(.2,1.55,.42,1) both,ps-slabwiggle 1.6s .6s ease-in-out infinite}
+.ps-slab-title{font:900 clamp(30px,9.4vw,46px)/1 Arial,sans-serif;letter-spacing:-.02em;color:#fff;
+  text-shadow:0 3px 0 #0a6b52,0 9px 16px #05322773;white-space:nowrap}
+.ps-slab-sub{display:inline-flex;align-items:center;gap:5px;padding:2px 11px;border-radius:99px;background:#093b3366;color:#fff;
+  font:800 13px/1.3 Arial,sans-serif;text-shadow:0 1px 3px #04332a99;white-space:nowrap}
+.ps-slab-sub b{color:#fff3ae;direction:ltr;unicode-bidi:isolate;font-weight:900}
+/* the ribbon tabs sticking out of both ends of the slab */
+.ps-slab-cap{position:absolute;top:9px;bottom:9px;inset-inline-start:-17px;width:34px;border-radius:9px;
+  background:linear-gradient(180deg,#ff6ab8,#c31071);box-shadow:0 6px 0 #8d0f52;z-index:-1}
+.ps-slab-cap-end{inset-inline-start:auto;inset-inline-end:-17px}
+/* gold for a new record, hot pink for a stage, mint (the default) for a saved record */
+.ps-slab-record{background:linear-gradient(180deg,#ffe58a,#ffbb1f 46%,#e08a00);box-shadow:0 9px 0 #a85f00,0 16px 30px #1b0a2b8a,inset 0 3px 0 #ffffff8c}
+.ps-slab-record .ps-slab-title{text-shadow:0 3px 0 #a25500,0 9px 16px #4a2500a1}
+.ps-slab-record .ps-slab-sub{background:#5a330099}
+.ps-slab-stage{background:linear-gradient(180deg,#ff7fc4,#f0298f 46%,#c31071);box-shadow:0 9px 0 #8d0f52,0 16px 30px #1b0a2b8a,inset 0 3px 0 #ffc6e58c}
+.ps-slab-stage .ps-slab-title{text-shadow:0 3px 0 #8d0f52,0 9px 16px #3d0629a1}
+.ps-slab-stage .ps-slab-sub{background:#5a0b3a8c;color:#fff6fb}
+.ps-slab-stage .ps-slab-cap{background:linear-gradient(180deg,#ffe58a,#ffbb1f);box-shadow:0 6px 0 #a85f00}
+.ps-slab-spark{position:absolute;left:50%;top:50%;font-size:17px;line-height:1;color:#fff6c2;text-shadow:0 0 10px #ffd85a;z-index:-2;
+  transform:rotate(calc(var(--i)*36deg)) translateY(-10px);animation:ps-slabspark 1.6s ease-out forwards;animation-delay:calc(var(--i)*32ms)}
+@keyframes ps-slabin{0%{opacity:0;transform:rotate(-8deg) scale(.3)}55%{opacity:1;transform:rotate(-2.4deg) scale(1.16)}78%{transform:rotate(-2.4deg) scale(.96)}100%{opacity:1;transform:rotate(-2.4deg) scale(1)}}
+@keyframes ps-slabwiggle{0%,100%{transform:rotate(-2.4deg) scale(1)}50%{transform:rotate(-.6deg) scale(1.035)}}
+@keyframes ps-slabspark{0%{opacity:0;transform:rotate(calc(var(--i)*36deg)) translateY(-14px) scale(.3)}22%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--i)*36deg + 40deg)) translateY(-104px) scale(1.1)}}
+@media (prefers-reduced-motion:reduce){.ps-slab{animation:ps-slabin .01s both}.ps-slab-spark{display:none}}
+/* the stage flash is the same slab, floating over the track and fading out */
+.ps-playfield .ps-speedflash{position:absolute;left:0;right:0;top:22%;z-index:6;display:grid;place-items:center;pointer-events:none;direction:rtl;
+  background:none;border:0;box-shadow:none;padding:0;color:#fff;
+  font:inherit;text-shadow:none;animation:ps-speedfade 1.62s ease-out forwards}
+@keyframes ps-speedfade{0%{opacity:1}70%{opacity:1}100%{opacity:0}}
+
+/* =====================================================================
+   UI POLISH — the run HUD. Distance, coins and speed are big framed
+   plates with thick icons floating over the top of the track; the
+   controls + cast chips sit in a slim footer, so the track keeps most
+   of the screen. No rule or number changes here.
+   ===================================================================== */
+.ps-playfield .ps-hud{position:absolute;top:max(7px,env(safe-area-inset-top));inset-inline:0;z-index:5;display:grid;justify-items:center;gap:5px;padding:0 8px;pointer-events:none}
+.ps-playfield .ps-hud .ps-run-stats{display:flex;justify-content:center;align-items:stretch;gap:6px;flex-wrap:nowrap;max-width:100%}
+.ps-playfield .ps-hud .ps-stat{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;align-items:center;justify-items:center;column-gap:5px;row-gap:0;
+  min-width:0;padding:4px 11px 6px;border-radius:16px;line-height:1;color:#fff;
+  background:linear-gradient(180deg,#532373f2,#2b123de8);border:2px solid #ffd9f0c4;
+  box-shadow:0 4px 0 #1b0a2e94,0 8px 18px #2a0e3a70,inset 0 2px 0 #ffffff30}
+.ps-playfield .ps-hud .ps-stat small{grid-column:1/-1;grid-row:1;font-size:10px;font-weight:850;letter-spacing:.03em;color:#ffd9f0;text-shadow:0 1px 2px #22062c}
+.ps-playfield .ps-hud .ps-stat-ico{grid-column:1;grid-row:2;width:19px;height:19px;flex:none;background-repeat:no-repeat;background-position:center;background-size:contain;filter:drop-shadow(0 2px 2px #1a062099)}
+.ps-playfield .ps-hud .ps-stat b{grid-column:2;grid-row:2;margin:0;font-size:clamp(21px,6.5vw,27px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-shadow:0 2px 0 #3b0721,0 5px 12px #1a0620b3}
+.ps-playfield .ps-hud .ps-ico-flag{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 3v18' stroke='%23fff' stroke-width='2.8' stroke-linecap='round'/%3E%3Cpath d='M8 4.4 19.2 8.2 8 12z' fill='%23ff79c4' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.ps-playfield .ps-hud .ps-ico-coin{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='%23ffd45e' stroke='%23a35f00' stroke-width='2.2'/%3E%3Cpath d='M12 6.6 13.6 10.3 17.6 10.6 14.6 13.2 15.5 17.1 12 15 8.5 17.1 9.4 13.2 6.4 10.6 10.4 10.3z' fill='%23fff8cf'/%3E%3C/svg%3E")}
+.ps-playfield .ps-hud .ps-ico-bolt{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13.8 2 5.6 13.4h5.6L10 22l8.5-11.7h-5.8z' fill='%2366e3ff' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.ps-playfield .ps-hud .ps-dist{border-color:#ffd9f0c4}
+.ps-playfield .ps-hud .ps-gold{border-color:#ffd45ed0}
+.ps-playfield .ps-hud .ps-gold b{color:#ffe38a;text-shadow:0 2px 0 #6b3d00,0 5px 12px #2a1400a6}
+.ps-playfield .ps-hud .ps-speed{border-color:#9ef0ffc4}
+.ps-playfield .ps-hud .ps-speed b{color:#9ef0ff}
+.ps-playfield .ps-hud .ps-speed[data-tier='0'] b{color:#d7cfe4}
+.ps-playfield .ps-hud .ps-speed.ps-hot{border-color:#ffb066;box-shadow:0 0 0 2px #ff8a3d6b,0 4px 0 #1b0a2e94,0 8px 18px #2a0e3a70,inset 0 2px 0 #ffffff30}
+.ps-playfield .ps-hud .ps-speed.ps-hot b{color:#ffd166;animation:ps-hotpulse .46s ease-in-out infinite}
+@keyframes ps-hotpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+/* the power chips sit right under the plates: the power mode reads at a glance */
+.ps-playfield .ps-hud .ps-hud-powers{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
+.ps-playfield .ps-hud .ps-power{display:flex;align-items:center;gap:5px;margin:0;padding:3px 10px;border-radius:99px;background:#2a1b47e8;border:1.5px solid #ffe9a6a6;color:#fff6dc;font:800 12px/1 Arial,sans-serif;box-shadow:0 3px 9px #1c0f3355;direction:rtl}
+.ps-playfield .ps-hud .ps-power span{font-size:15px}
+.ps-playfield .ps-hud .ps-power i{direction:ltr;unicode-bidi:isolate;font-style:normal;min-width:19px;text-align:center;border-radius:8px;background:#ffd766;color:#4b1a2e;font-weight:900;padding:2px 5px;font-variant-numeric:tabular-nums}
+.ps-playfield .ps-hud .ps-power[data-power='magnet']{border-color:#9ff0ffc4;box-shadow:0 3px 9px #1c0f3355,0 0 16px #58dcff5c}
+.ps-playfield .ps-hud .ps-power[data-power='chili']{border-color:#ff9b8ae0;background:#3d1330e6;box-shadow:0 3px 9px #1c0f3355,0 0 16px #ff4b2b66}
+/* the overlays that used to live at the top move below the plates */
+.ps-playfield .ps-countdown{top:max(88px,calc(env(safe-area-inset-top) + 80px))}
+.ps-stage .ps-warnings{top:max(140px,calc(env(safe-area-inset-top) + 132px))}
+.ps-playfield .ps-callout{top:max(166px,calc(env(safe-area-inset-top) + 154px))}
+.ps-playfield .ps-coach{bottom:max(126px,calc(env(safe-area-inset-bottom) + 118px))}
+.ps-playfield .ps-nearflash{top:28%}
+/* the footer: the controls float on the bottom of the track (the scene runs the whole height now,
+   so the deck is a light fade rather than an opaque slab) */
+.ps-immersive .ps-stage{display:block;position:relative}
+.ps-stage .ps-playfield{position:absolute;inset:0;overflow:hidden}
+.ps-immersive .ps-runfoot{position:absolute;inset-inline:0;bottom:0;z-index:3;border-top:0;padding:22px 8px max(6px,env(safe-area-inset-bottom));gap:5px;
+  background:linear-gradient(180deg,#2a143800 0%,#1b0e2847 62%,#1b0e2885 100%);pointer-events:none}
+.ps-immersive .ps-runfoot>*{pointer-events:auto}
+/* the cast chips shrink so the control deck stays slim and the runner stays visible above it */
+.ps-stage .ps-race-cast>div{padding:2px 5px 2px 5px;gap:5px;border-radius:12px}
+.ps-stage .ps-race-cast img,.ps-stage .ps-race-cast .ps-face-fallback{width:30px;height:30px;border-radius:9px;font-size:15px}
+.ps-stage .ps-race-cast b{font-size:11.5px}
+.ps-stage .ps-race-cast small{font-size:10.5px;opacity:.95}
+.ps-immersive .ps-runfoot .ps-race-cast>div,.ps-immersive .ps-controls button{box-shadow:0 5px 14px #180a2a80,0 3px 0 #1b0a2e94}
+.ps-app .ps-pause{border-radius:50%;min-width:42px;min-height:42px;font-size:17px;background:#3a2456eb;color:#fff2fb;border:2px solid #ffd9f0b0;box-shadow:0 3px 0 #1b0a2e94}
+.ps-stage .ps-view-toggle{min-width:48px;border-radius:14px;font-size:9.5px;min-height:42px}
+.ps-stage .ps-run-tools{width:min(100%,332px);gap:6px}
+.ps-app .ps-immersive .ps-controls{width:min(100%,332px);gap:8px}
+.ps-immersive .ps-controls button{min-height:47px;border-radius:16px;border:2px solid #ffd9f0b0;color:#fff5fb;font-size:23px;
+  background:linear-gradient(180deg,#6c3091c4,#3d1c5cc2);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);box-shadow:0 4px 0 #1d0c2e99,inset 0 2px 0 #ffffff2b}
+.ps-immersive .ps-controls button:nth-child(2){min-width:0;background:linear-gradient(180deg,#c341abdd,#7c1a7dda);border-color:#ffd0ecd4;color:#fff;box-shadow:0 4px 0 #55106a,inset 0 2px 0 #ffd0e880;font-size:25px}
+.ps-immersive .ps-controls button.ps-duck{background:linear-gradient(180deg,#54479fc4,#2f2468c2)}
+.ps-immersive .ps-controls button:active{transform:translateY(2px);box-shadow:0 1px 0 #12081f99}
+.ps-immersive .ps-controls button:disabled{opacity:.45}
+
+/* =====================================================================
+   UI POLISH — the button kit: big rounded candy pills with a 3-D lip and a
+   bouncy press, used by the menu, the pause card, the result card and the
+   purchase confirmations.
+   ===================================================================== */
+.ps-app .ps-primary{min-height:56px;border-radius:999px;border:2px solid #ffe6f4;font-size:18px;font-weight:900;letter-spacing:-.01em;padding:12px 24px;
+  color:#fff;background:linear-gradient(180deg,#ff62b3,#e0187f 48%,#c00f6e);
+  box-shadow:0 6px 0 #8d0f52,0 12px 24px #3d0f3d66,inset 0 2px 0 #ffb6e099;text-shadow:0 2px 5px #7a0b4a8c;
+  transition:transform .12s ease,box-shadow .12s ease,filter .12s ease}
+.ps-app .ps-primary:hover{background:linear-gradient(180deg,#ff74bc,#e61f88 48%,#c4106f);filter:brightness(1.04)}
+.ps-app .ps-primary:active{transform:translateY(4px);box-shadow:0 2px 0 #8d0f52,0 5px 12px #3d0f3d66}
+.ps-app .ps-primary:disabled{filter:saturate(.45) brightness(.96);opacity:.62;box-shadow:0 3px 0 #8d0f5266}
+.ps-app .ps-secondary{min-height:50px;border-radius:999px;border:2px solid #f7b7dc;font-size:15px;font-weight:850;color:#a1135f;padding:10px 20px;
+  background:linear-gradient(180deg,#ffffff,#ffeaf6);box-shadow:0 4px 0 #f2a8d1,0 8px 16px #8c2a5c2e}
+.ps-app .ps-secondary:hover{background:linear-gradient(180deg,#fff,#ffdcf0)}
+.ps-app .ps-secondary:active{transform:translateY(3px);box-shadow:0 1px 0 #f2a8d1}
+/* compact secondaries keep their small size (the leaderboard refresh, the admin rows) */
+.ps-app .ps-secondary.ps-records-refresh{min-height:38px;padding:5px 11px;font-size:12px;box-shadow:0 3px 0 #f2a8d1}
+.ps-app .ps-secondary.ps-save-open{min-height:50px;font-size:16px}
+.ps-app .ps-secondary.ps-replay{min-height:42px;font-size:13px}
+.ps-admin-rec .ps-secondary,.ps-admin-rec .ps-primary{min-height:38px;padding:2px 9px;font-size:12px;border-radius:10px;box-shadow:none}
+.ps-save-actions .ps-primary,.ps-save-actions .ps-secondary{min-height:46px;font-size:15px;border-radius:14px;box-shadow:0 3px 0 #8d0f5280;padding:6px 8px}
+
+/* ---- the main menu: a big launch pill, a shortcut pill, candy world cards ---- */
+.ps-home-menu{padding:44px 10px 12px;background:linear-gradient(180deg,#2a133c00 0%,#2a133cdb 24%,#1d0f2bf5 100%)}
+.ps-home .ps-launch{margin-bottom:10px}
+.ps-home .ps-launch .ps-primary{width:100%;min-width:0;min-height:62px;font-size:21px}
+.ps-home .ps-records-link{min-height:48px;font-size:15px;color:#fff6fb;background:#ffffff24;border:2px solid #ffd9f09c;box-shadow:inset 0 1px 0 #ffffff40;backdrop-filter:blur(4px);font-weight:850}
+.ps-home .ps-records-link:hover{background:#ffffff36}
+.ps-home-menu .ps-section-title{margin-bottom:8px}
+.ps-home-menu .ps-section-title h2{font-size:21px;text-shadow:0 2px 8px #30102f99}
+.ps-home-menu .ps-section-title>span{background:#ffffff26;color:#ffe3f4;font-weight:850}
+.ps-home .ps-worlds{gap:7px}
+.ps-worlds button{min-height:64px;border-radius:18px;border:2px solid var(--world-edge);padding:8px 10px 8px 9px;gap:7px;box-shadow:0 4px 0 #57123626,0 8px 18px #2a0e3a40}
+.ps-worlds strong{font-size:15.5px}
+.ps-worlds small{font-size:9.5px;line-height:1.25;opacity:.94}
+.ps-worlds button[aria-pressed='true']{outline:0;box-shadow:0 0 0 3px #ffd45e,0 0 0 5px #ff8fc766,0 8px 18px #2a0e3a59}
+.ps-worlds button[aria-pressed='true'] i{width:17px;aspect-ratio:1;border-radius:50%;font:800 11px/17px Arial,sans-serif;background:#fff;color:#8a1b5c;box-shadow:0 0 0 2px #ffd45e;inset-inline-end:5px;top:5px}
+.ps-worlds .ps-world-lock{border-radius:999px;background:#3d1038e6;color:#ffe08a;border:1px solid #ffd45e99;padding:3px 8px;font-size:10px;font-weight:850;bottom:4px;inset-inline-end:4px}
+.ps-home .ps-worlds>button:last-child{min-height:52px}
+
+/* ---- pause and result cards: a round badge, big pill actions, tidy stat tiles ---- */
+.ps-immersive .ps-shade{background:radial-gradient(120% 90% at 50% 34%,#2b124196,#140a2259 58%,#110820d9);padding:14px}
+.ps-immersive .ps-result{width:min(100%,300px);border-radius:26px;padding:16px 14px 12px;border:2px solid #fff;
+  background:linear-gradient(165deg,#fffaff,#ffe4f4 56%,#ffd3ec);box-shadow:0 18px 44px #1c0a2fab,inset 0 2px 0 #fff}
+.ps-immersive .ps-result>span{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 6px;border-radius:50%;font-size:25px;line-height:1;
+  background:linear-gradient(180deg,#ff7fc4,#d81b7f);color:#fff;border:3px solid #fff;box-shadow:0 5px 0 #9b1055,0 10px 20px #3d0f3d59}
+.ps-immersive .ps-result h2{font-size:27px;font-weight:900;letter-spacing:-.02em;color:#54104a;margin:2px 0 0}
+.ps-immersive .ps-result p{font-size:13px;color:#7b3a66;margin:5px 0 8px}
+.ps-immersive .ps-result .ps-primary{width:100%;min-height:54px;font-size:18px;margin-top:7px}
+.ps-immersive .ps-result .ps-secondary{width:100%;min-height:46px;font-size:15px;margin-top:6px}
+.ps-immersive .ps-resultscores{gap:7px;margin-top:4px}
+.ps-immersive .ps-resultscores div{border-radius:16px;background:#fff;border:2px solid #ffd6ec;padding:7px 4px;box-shadow:0 3px 0 #ffcfe6}
+.ps-immersive .ps-resultscores b{font-size:21px;color:#b0166c}
+.ps-immersive .ps-resultscores small{font-size:10.5px;color:#7a4468;font-weight:800}
+.ps-result .ps-continue{border-radius:999px;min-height:48px;font-size:15px;border:2px solid #ffd9a6;box-shadow:0 4px 0 #8d3010,0 8px 16px #3b103c5c}
+.ps-immersive .ps-result .ps-secondary.ps-save-open{color:#6b3d00;background:linear-gradient(#fff7dc,#ffe08a);border:2px solid #ffc94d;box-shadow:0 4px 0 #c98c12,0 8px 16px #7d5a0a3d}
+.ps-immersive .ps-result .ps-save-form{border-radius:16px;border:2px solid #ffd0e8;background:#fff7fc}
+.ps-immersive .ps-result .ps-save-name{min-height:44px;border-radius:12px}
+.ps-immersive .ps-result .ps-message,.ps-immersive .ps-result .ps-save-admin,.ps-immersive .ps-result .ps-continue-note{font-size:12px}
+
+/* the launch button names the world it will run in (a second, quieter line inside the pill) */
+.ps-home .ps-launch .ps-primary{display:grid;justify-items:center;gap:2px;padding:10px 20px 12px}
+.ps-home .ps-launch-main{display:inline-flex;align-items:center;gap:6px;font-size:21px;line-height:1.1}
+.ps-home .ps-launch-world{display:inline-flex;align-items:center;gap:5px;padding:1px 10px 2px;border-radius:99px;background:#4a0d3470;border:1px solid #ffd9f080;
+  font-size:12px;font-weight:800;color:#ffe6f5;letter-spacing:0}
+.ps-home .ps-launch-world i{width:8px;height:8px;border-radius:50%;background:#ffd45e;box-shadow:0 0 0 1px #fff8e0}
+.ps-worlds .ps-world-coin{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-inline-end:3px;
+  background:radial-gradient(circle at 35% 30%,#fff6cd,#ffd043 58%,#e39a1e);box-shadow:inset 0 0 0 1px #b97b10}
+.ps-worlds .ps-world-lock{background:#3d1038cc;color:#ffe98f;border-color:#ffd45e8c;font-size:10.5px;display:inline-flex;align-items:center}
+.ps-worlds button[aria-pressed='true'] i{color:#7a1348!important;background:#ffd45e!important;box-shadow:0 0 0 2px #fff!important}
+
+/* =====================================================================
+   UI POLISH — the locker: garment cards in a grid, the worn piece lit in
+   gold, the price on a gold-on-plum chip, unaffordable pieces muted.
+   ===================================================================== */
+.ps-looks fieldset{border:0;padding:0;margin:0 0 6px}
+.ps-looks fieldset legend{font-size:13px;font-weight:850;color:#782658;padding:0 2px 4px}
+.ps-looks fieldset>div{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ps-looks fieldset:has(button:nth-child(4))>div,.ps-looks fieldset:has(button:nth-child(2)):not(:has(button:nth-child(3)))>div{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ps-looks fieldset button{min-height:116px;padding:6px 5px 7px;gap:3px;border-radius:16px;border:2px solid #f0c6e0;
+  background:linear-gradient(#fffbfe,#fbe9f4);box-shadow:0 3px 0 #f0c3dd,0 6px 12px #8c2a5c1c}
+.ps-garment-art{height:62px;width:min(100%,80px)}
+.ps-looks fieldset button span{font-size:11.5px;font-weight:750;color:#5f2450;line-height:1.15}
+.ps-looks fieldset button small{font-size:10.5px;font-weight:850;color:#8a3d6f}
+.ps-looks fieldset button[data-state='buy'] small{border-radius:999px;padding:2px 9px 3px;color:#ffe08a;
+  background:linear-gradient(#3d1038,#571845);box-shadow:0 2px 0 #2a0a26;direction:rtl}
+.ps-looks fieldset button[data-state='buy'][data-afford='0']{filter:saturate(.7) brightness(.99)}
+.ps-looks fieldset button[data-state='buy'][data-afford='0'] small{background:#4a2a44;color:#ffb0c6;box-shadow:0 2px 0 #33162f}
+.ps-looks fieldset button[aria-pressed='true']{background:linear-gradient(#fff9fe,#ffe3f3);border-color:#ffb52e;
+  box-shadow:inset 0 0 0 2px #ffb52e,0 0 0 3px #ffd45e59,0 6px 14px #8c2a5c33}
+.ps-looks fieldset button[aria-pressed='true']::after{content:'✓';position:absolute;inset-inline-end:5px;top:5px;width:18px;height:18px;
+  border-radius:50%;font-size:12px;line-height:18px;text-align:center;background:#ffd45e;color:#7a1348;box-shadow:0 0 0 2px #fff,0 2px 5px #8d5a0040}
+.ps-looks .ps-look-cats button{border-radius:13px;background:linear-gradient(#fff9fd,#faeaf5);font-size:12.5px;font-weight:800;color:#6f325f;border:2px solid #f0c6e0;box-shadow:0 3px 0 #eec0df}
+.ps-looks .ps-look-cats button[aria-pressed='true']{background:linear-gradient(#c41f7e,#8d1059);color:#fff;border-color:#ffd9f0;box-shadow:0 3px 0 #6b0c44,inset 0 2px 0 #ff9fd080}
+.ps-app .ps-purchase{margin:10px 0;border:2px solid #ffc94d;background:linear-gradient(#fffaea,#fff1fa);border-radius:20px;padding:12px;text-align:center;
+  box-shadow:0 8px 20px #8c2a5c33;font-size:14px;font-weight:800;color:#6b2a55}
+.ps-app .ps-purchase p{margin:0 0 9px;font-size:14px;font-weight:850}
+.ps-app .ps-purchase .ps-primary{width:100%;min-height:52px;font-size:17px;box-shadow:0 5px 0 #8d0f52,0 9px 18px #3d0f3d50}
+.ps-app .ps-purchase .ps-secondary{width:100%;margin-top:5px;min-height:44px}
+.ps-app .ps-message{margin:10px 0;border-radius:18px;border:2px solid #ffb06b;background:#fff4e2;color:#8a3a10;font-size:13.5px;font-weight:800;padding:11px;text-align:center}
+.ps-worldshop .ps-world-shop button{min-height:58px;border-radius:16px}
+
+/* ---- the characters shop: a bank line, price on the card, "נשאר לך / חסרים" and a muted state ---- */
+.ps-shop-bank{margin:-3px 0 11px;padding:8px 12px;border-radius:999px;border:2px solid #ffc94d;color:#6b3d00;font-size:13.5px;font-weight:850;
+  text-align:center;background:linear-gradient(#fff8de,#ffe7ab);box-shadow:0 3px 0 #eeb43a}
+.ps-shop-bank b{font-size:15px;font-variant-numeric:tabular-nums}
+.ps-girl{border-radius:20px;border:2px solid #f1c7e1;background:#fffbfe;box-shadow:0 5px 0 #eec0dc,0 10px 20px #8c2a5c26}
+.ps-girl.ps-picked{border-color:#ffb52e;box-shadow:0 0 0 3px #ffd45e,0 8px 20px #8c2a5c40}
+.ps-girl .ps-badge{inset-inline-start:5px;top:6px;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:850;box-shadow:0 2px 6px #3a0f3a59}
+.ps-girl.ps-picked .ps-badge{background:#ffd45e;color:#7a1348}
+.ps-girl-info{padding:7px 8px 10px}
+.ps-girl-info h3{font-size:18px;font-weight:900;color:#54104a}
+.ps-girl-info small{font-size:11px;font-weight:750;color:#7a4468}
+.ps-girl-info [data-val='price']{display:inline-block;margin-top:2px;padding:2px 9px;border-radius:999px;background:#ffeef8;border:1px solid #f7bfe0;color:#a1145f;font-weight:850;font-size:11px}
+.ps-girl-info button{min-height:46px;border-radius:999px;font-size:14.5px;font-weight:900;color:#fff;
+  background:linear-gradient(180deg,#ff62b3,#dd1a7d);box-shadow:0 4px 0 #8d0f52;border:2px solid #ffe6f4;margin-top:6px}
+.ps-girl-info button:active{transform:translateY(3px);box-shadow:0 1px 0 #8d0f52}
+.ps-girl-info button:disabled{background:linear-gradient(#fff,#ffe9f5);color:#9c4b82;border-color:#f7c2de;box-shadow:0 3px 0 #f2c4dc}
+.ps-girl[data-afford='0'] .ps-girl-info button{background:linear-gradient(#f3dcee,#e4c8de);color:#7d3f6c;border-color:#ecd0e6;box-shadow:0 3px 0 #d7b4d1}
+.ps-girl[data-afford='0'] .ps-portrait{filter:saturate(.78)}
+.ps-girl-left{display:block;margin-top:5px;font-size:10.5px;font-weight:850;color:#1f6f3d;text-align:center}
+.ps-girl[data-afford='0'] .ps-girl-left{color:#b0385f}
+
+/* the shop's coin is the same gold disc as the wallet's, not a lone ✦ glyph */
+.ps-girl-info [data-val='price']::before{content:'';display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-inline-end:4px;
+  background:radial-gradient(circle at 35% 30%,#fff6cd,#ffd043 58%,#e39a1e);box-shadow:inset 0 0 0 1px #b97b10}
+.ps-shop-bank{border-style:dashed;border-color:#f2b4d8;background:#fff4fb;color:#8a2a62;box-shadow:none;font-weight:800}
+.ps-girl-info button{font-size:13.5px}
+.ps-girl-info button .ps-inlinecoin{font-size:12px}
+
+/* =====================================================================
+   UI POLISH — the wardrobe on a phone: the locker grid comes first (the
+   hair and pet rows stay on one line each, the mirror follows the grid),
+   so the cards and their prices are on screen without scrolling.
+   ===================================================================== */
+@media(max-width:539px){
+  .ps-wardrobe{display:flex;flex-direction:column-reverse;gap:9px}
+  .ps-hair,.ps-pets{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;-ms-overflow-style:none}
+  .ps-hair::-webkit-scrollbar,.ps-pets::-webkit-scrollbar{display:none}
+  .ps-hair button,.ps-pets button{flex:0 0 auto;min-height:40px;font-size:11.5px;padding:4px 10px}
+  .ps-hair .ps-hair-title,.ps-pets .ps-pets-title{flex:0 0 auto;position:sticky;inset-inline-start:0;background:linear-gradient(90deg,#fff0f8 70%,#fff0f800);padding-inline-end:6px}
+  .ps-looks{padding-block-start:0}
+}
+/* the piece that is actually worn keeps the bright action look even though its button is inert */
+.ps-girl.ps-picked .ps-girl-info button:disabled{background:linear-gradient(180deg,#ff62b3,#dd1a7d);color:#fff;border-color:#ffe6f4;box-shadow:0 4px 0 #8d0f52;opacity:1}
+
+/* =====================================================================
+   UI POLISH — the opening splash and the how-to-play dialog.
+   The splash is a pure-CSS brand card that fades out on its own (never
+   blocks a tap: pointer-events off, and it hides itself).
+   ===================================================================== */
+.ps-splash{position:fixed;inset:0;z-index:40000;display:grid;place-items:center;pointer-events:none;
+  background:radial-gradient(120% 100% at 50% 0%,#ff9ad6 0%,#c33b9d 46%,#4a1550 100%);
+  animation:ps-splashout .5s ease .75s forwards}
+.ps-splash-in{display:grid;justify-items:center;gap:6px;animation:ps-splashin .5s cubic-bezier(.2,1.4,.4,1) both}
+.ps-splash-kicker{font:800 11px/1 Arial,sans-serif;letter-spacing:.06em;color:#ffd9f0}
+.ps-splash-in strong{font:900 clamp(34px,11vw,52px)/1 Arial,sans-serif;letter-spacing:-.05em;color:#fff;text-shadow:0 4px 0 #7a1450,0 8px 20px #3a0a3a8a}
+.ps-splash-in strong span{color:#ffd9f0}
+.ps-splash-bar{display:block;width:132px;height:8px;border-radius:99px;background:#ffffff35;overflow:hidden}
+.ps-splash-bar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#ffd45e,#fff6cf);transform-origin:right center;animation:ps-splashbar .95s cubic-bezier(.3,.8,.3,1) both}
+@keyframes ps-splashin{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes ps-splashbar{from{transform:scaleX(.05)}to{transform:scaleX(1)}}
+@keyframes ps-splashout{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){.ps-splash{animation-duration:.01s;animation-delay:0s}}
+
+/* the how-to-play dialog: a clean stack — header, framed clip, hint chips, two big pills */
+.ps-intro{padding:14px 14px 16px;border-radius:26px;border:2px solid #fff;background:linear-gradient(170deg,#fffaff,#ffe9f6);
+  box-shadow:0 20px 50px #1c0a2fad}
+.ps-intro-head{padding:2px 4px 9px}
+.ps-intro-head p{font-size:12px;color:#b3176f;letter-spacing:.02em}
+.ps-intro-head h2{font-size:clamp(20px,6vw,26px);letter-spacing:-.02em;color:#4c1044}
+.ps-intro-head button{background:#ffe0f0;border:2px solid #fff;box-shadow:0 3px 0 #f2b4d8;color:#7a1c58}
+.ps-intro-screen{border-radius:20px;border:3px solid #fff;background:#2a1338;box-shadow:0 8px 20px #3c0f4a3d,inset 0 0 0 1px #ffd9f040}
+.ps-intro-hints{list-style:none;margin:11px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ps-intro-hints li{display:grid;justify-items:center;gap:2px;padding:7px 4px;border-radius:14px;background:#fff5fb;border:2px solid #ffd6ec;
+  font:800 10.5px/1.25 Arial,sans-serif;color:#7a2a60;text-align:center}
+.ps-intro-hints li span{font-size:17px;line-height:1;color:#d81b7f}
+.ps-intro-actions{margin-top:12px;gap:8px}
+.ps-intro-actions .ps-primary{min-height:52px;font-size:16px;padding-inline:18px;box-shadow:0 5px 0 #8d0f52,0 10px 18px #3d0f3d59}
+.ps-intro-actions .ps-secondary{min-height:48px;font-size:14px}
+
+/* ---- leaderboard boards: matching candy cards, real medal colours on the podium ---- */
+.ps-board{border-radius:20px;border:2px solid #f3c6df;box-shadow:0 4px 0 #f6d3e8,0 12px 22px #8c2a5c1c;padding:11px 11px 12px}
+.ps-board-head h3{font-size:18px}
+.ps-record-row{border-radius:12px;min-height:40px;border-color:#f6d6e9}
+.ps-rank{width:24px;height:24px;font-size:12.5px;font-weight:900}
+.ps-record-row[data-rank='1'] .ps-rank{background:linear-gradient(#ffe58a,#ffbb1f);color:#7a4200;box-shadow:0 2px 0 #c98c12}
+.ps-record-row[data-rank='2'] .ps-rank{background:linear-gradient(#efebf9,#d5c9ee);color:#4f3f7c}
+.ps-record-row[data-rank='3'] .ps-rank{background:linear-gradient(#ffe0c4,#eeb593);color:#7a3d1a}
+.ps-board-empty{padding:14px 6px;font-size:12.5px;color:#8a5880}
+.ps-records .ps-section-title h2{font-size:clamp(22px,5.4vw,30px)}
+
+/* the result card's secondary action reads as a button (it sat as a white slot on a white card) */
+.ps-immersive .ps-result .ps-secondary{color:#8d1b62;background:linear-gradient(180deg,#fff2fa,#ffdeef);border-color:#f7b7dc;box-shadow:0 4px 0 #f2a8d1}
+.ps-immersive .ps-resultscores div{border-color:#ffc2e2;box-shadow:0 3px 0 #ffb9dc,inset 0 1px 0 #fff}

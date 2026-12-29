@@ -133,10 +133,14 @@
     var dlg=document.querySelector('.ps-immersive'), stage=document.querySelector('.ps-stage');
     var inGame=!!(dlg&&dlg.open&&stage), host=inGame?stage:document.body;
     if(muteBtn.parentElement!==host) host.appendChild(muteBtn);
+    // The opening splash owns the screen for its one second: tuck the button away until it fades.
+    muteBtn.style.display = document.querySelector('.ps-splash') ? 'none' : '';
     // Styles only move when the mode flips (writing them every time would re-trigger the observer).
     if(placedFor===inGame) return; placedFor=inGame;
     muteBtn.style.position=inGame?'absolute':'fixed';
-    if(inGame){ muteBtn.style.top='12px'; muteBtn.style.bottom='auto'; muteBtn.style.left='12px'; }
+    // In a run the top row belongs to the HUD plates (distance / coins / speed): the mute button
+    // tucks under them in the left corner instead of sitting on top of the speed plate.
+    if(inGame){ muteBtn.style.top='64px'; muteBtn.style.bottom='auto'; muteBtn.style.left='8px'; muteBtn.style.width='38px'; muteBtn.style.height='38px'; muteBtn.style.fontSize='17px'; }
     else { muteBtn.style.top='auto'; muteBtn.style.bottom='calc(env(safe-area-inset-bottom,0px) + 12px)'; muteBtn.style.left='12px'; }
   }
   function mkBtn(){

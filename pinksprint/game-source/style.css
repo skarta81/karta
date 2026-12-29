@@ -362,7 +362,7 @@ dialog outside the top layer is laid out in the page flow, so pin it over the ga
   transform:rotate(-2.4deg);
   animation:ps-slabin .6s cubic-bezier(.2,1.55,.42,1) both,ps-slabwiggle 1.6s .6s ease-in-out infinite}
 .ps-slab-title{font:900 clamp(30px,9.4vw,46px)/1 Arial,sans-serif;letter-spacing:-.02em;color:#fff;
-  text-shadow:0 3px 0 #0a6b52,0 6px 0 #075540,0 12px 18px #05322780;white-space:nowrap}
+  text-shadow:0 3px 0 #0a6b52,0 9px 16px #05322773;white-space:nowrap}
 .ps-slab-sub{display:inline-flex;align-items:center;gap:5px;padding:2px 11px;border-radius:99px;background:#093b3366;color:#fff;
   font:800 13px/1.3 Arial,sans-serif;text-shadow:0 1px 3px #04332a99;white-space:nowrap}
 .ps-slab-sub b{color:#fff3ae;direction:ltr;unicode-bidi:isolate;font-weight:900}
@@ -372,10 +372,10 @@ dialog outside the top layer is laid out in the page flow, so pin it over the ga
 .ps-slab-cap-end{inset-inline-start:auto;inset-inline-end:-17px}
 /* gold for a new record, hot pink for a stage, mint (the default) for a saved record */
 .ps-slab-record{background:linear-gradient(180deg,#ffe58a,#ffbb1f 46%,#e08a00);box-shadow:0 9px 0 #a85f00,0 16px 30px #1b0a2b8a,inset 0 3px 0 #ffffff8c}
-.ps-slab-record .ps-slab-title{text-shadow:0 3px 0 #a25500,0 6px 0 #7c3f00,0 12px 18px #4a2500a1}
+.ps-slab-record .ps-slab-title{text-shadow:0 3px 0 #a25500,0 9px 16px #4a2500a1}
 .ps-slab-record .ps-slab-sub{background:#5a330099}
 .ps-slab-stage{background:linear-gradient(180deg,#ff7fc4,#f0298f 46%,#c31071);box-shadow:0 9px 0 #8d0f52,0 16px 30px #1b0a2b8a,inset 0 3px 0 #ffc6e58c}
-.ps-slab-stage .ps-slab-title{text-shadow:0 3px 0 #8d0f52,0 6px 0 #690a3c,0 12px 18px #3d0629a1}
+.ps-slab-stage .ps-slab-title{text-shadow:0 3px 0 #8d0f52,0 9px 16px #3d0629a1}
 .ps-slab-stage .ps-slab-sub{background:#5a0b3a8c;color:#fff6fb}
 .ps-slab-stage .ps-slab-cap{background:linear-gradient(180deg,#ffe58a,#ffbb1f);box-shadow:0 6px 0 #a85f00}
 .ps-slab-spark{position:absolute;left:50%;top:50%;font-size:17px;line-height:1;color:#fff6c2;text-shadow:0 0 10px #ffd85a;z-index:-2;
@@ -635,3 +635,18 @@ dialog outside the top layer is laid out in the page flow, so pin it over the ga
 .ps-intro-actions{margin-top:12px;gap:8px}
 .ps-intro-actions .ps-primary{min-height:52px;font-size:16px;padding-inline:18px;box-shadow:0 5px 0 #8d0f52,0 10px 18px #3d0f3d59}
 .ps-intro-actions .ps-secondary{min-height:48px;font-size:14px}
+
+/* ---- leaderboard boards: matching candy cards, real medal colours on the podium ---- */
+.ps-board{border-radius:20px;border:2px solid #f3c6df;box-shadow:0 4px 0 #f6d3e8,0 12px 22px #8c2a5c1c;padding:11px 11px 12px}
+.ps-board-head h3{font-size:18px}
+.ps-record-row{border-radius:12px;min-height:40px;border-color:#f6d6e9}
+.ps-rank{width:24px;height:24px;font-size:12.5px;font-weight:900}
+.ps-record-row[data-rank='1'] .ps-rank{background:linear-gradient(#ffe58a,#ffbb1f);color:#7a4200;box-shadow:0 2px 0 #c98c12}
+.ps-record-row[data-rank='2'] .ps-rank{background:linear-gradient(#efebf9,#d5c9ee);color:#4f3f7c}
+.ps-record-row[data-rank='3'] .ps-rank{background:linear-gradient(#ffe0c4,#eeb593);color:#7a3d1a}
+.ps-board-empty{padding:14px 6px;font-size:12.5px;color:#8a5880}
+.ps-records .ps-section-title h2{font-size:clamp(22px,5.4vw,30px)}
+
+/* the result card's secondary action reads as a button (it sat as a white slot on a white card) */
+.ps-immersive .ps-result .ps-secondary{color:#8d1b62;background:linear-gradient(180deg,#fff2fa,#ffdeef);border-color:#f7b7dc;box-shadow:0 4px 0 #f2a8d1}
+.ps-immersive .ps-resultscores div{border-color:#ffc2e2;box-shadow:0 3px 0 #ffb9dc,inset 0 1px 0 #fff}

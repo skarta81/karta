@@ -67,6 +67,9 @@ const fitCanvas=(el:HTMLCanvasElement|null)=>{
 };
 
 export function App(){
+ // The opening splash card: it fades out on its own after ~1.2s and is then removed from the DOM.
+ const [splash,setSplash]=useState(true);
+ useEffect(()=>{const t=window.setTimeout(()=>setSplash(false),1400);return()=>window.clearTimeout(t);},[]);
  // Sounds are fired from the real game events (pickup / crash / jump), not from DOM text changes.
  const sfx=(name:string)=>{(window as any).__psSfx?.(name);};
  // A collected coin hops out of the track and flies into the coin box in the HUD.
@@ -508,7 +511,7 @@ export function App(){
    {([['track','⚡','מסלול'],['girls','★','דמויות'],['wardrobe','', 'ארון'],['records','♛','שיאים']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={()=>swapTab(id)} aria-pressed={id===tab}>{id==='wardrobe'?<svg className="ps-cabinet" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none"><rect x="3.5" y="3" width="17" height="16" rx="2.5" fill="#f6c2e1" stroke="currentColor" strokeWidth="1.7"/><path d="M12 3v16m-6.5 0v2m13-2v2M9.5 10v3m5-3v3" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"/></svg>:<span aria-hidden="true">{icon}</span>}{label}</button>)}
   </nav>;
  return <FileCard lang="he" dir="rtl"><div className="ps-app">
-  <div className="ps-splash" aria-hidden="true"><div className="ps-splash-in"><span className="ps-splash-kicker">✦ מועדון הריצה ✦</span><strong>ספרינט<span> ורוד</span></strong><span className="ps-splash-bar"><i/></span></div></div>
+  {splash&&<div className="ps-splash" aria-hidden="true"><div className="ps-splash-in"><span className="ps-splash-kicker">✦ מועדון הריצה ✦</span><strong>ספרינט<span> ורוד</span></strong><span className="ps-splash-bar"><i/></span></div></div>}
   <div className="ps-assets" aria-hidden="true">{[...girls.map(k=>[k.id,k.photo]),['poster',poster]].filter(([,src])=>!!src).map(([key,src])=><img key={key} ref={x=>{if(x)imageRefs.current[key]=x;}} src={src} alt="" loading="eager" onLoad={()=>{assetsRef.current++;setLoaded(n=>n+1);}}/>)}</div>
   <Intro replay={introReplay}/>
   <header className="ps-header">

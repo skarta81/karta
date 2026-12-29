@@ -547,6 +547,17 @@ export function App(){
       {mode==='running'&&warnings.includes('1')&&<div className="ps-warnings" dir="ltr" aria-label="מכשול מתקרב">{(front?warnings:warnings.split('').reverse().join('')).split('').map((v,i)=><span key={i} data-danger={v}>{v==='1'?'!':''}</span>)}</div>}
       {mode==='running'&&callout&&<div className="ps-callout" role="status" data-call={callout}><span aria-hidden="true">⚠</span> {callout}</div>}
       {mode==='running'&&tip&&<div className="ps-coach" role="status" data-tip={tip}><span aria-hidden="true">{tip==='move'?'◀ ▶':tip==='jump'?'⬆':'⬇'}</span> {tip==='move'?'החליקי לצדדים או לחצי על החצים — ככה מחליפים מסלול':tip==='jump'?'לחצי על החץ למעלה או החליקי למעלה — ככה קופצים מעל מכשול':'לחצי על החץ למטה או החליקי למטה — ככה מתכופפים מתחת לקורה'}</div>}
+      <div className="ps-hud" dir="rtl">
+       <div className="ps-run-stats" dir="rtl" data-power={powerName(hud.magnetT,hud.chiliT)}>
+       <div className="ps-stat ps-dist"><span className="ps-stat-ico ps-ico-flag" aria-hidden="true"/><small>מרחק</small><b data-val="score" dir="ltr">{metres(hud.score)}</b></div>
+       <div className="ps-stat ps-gold"><span className="ps-stat-ico ps-ico-coin" aria-hidden="true"/><small>{coinWord}</small><b data-val="coins">{fmt(hud.coins)}</b></div>
+       <div className={'ps-stat ps-speed'+(hud.chiliT>0?' ps-hot':'')} data-tier={hud.tier} data-speed={(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(2)} title="מהירות הריצה"><span className="ps-stat-ico ps-ico-bolt" aria-hidden="true"/><small>מהירות</small><b>×{(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(1)}</b></div>
+       </div>
+       {mode==='running'&&(hud.magnetT>0||hud.chiliT>0)&&<div className="ps-hud-powers">
+       {mode==='running'&&hud.magnetT>0&&<div className="ps-power" data-power="magnet" data-skin={tz?'pole':'magnet'} data-time={hud.magnetT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('magnet')}</span><b>{powLabel('magnet')}</b><i>{Math.max(1,Math.ceil(hud.magnetT))}</i></div>}
+       {mode==='running'&&hud.chiliT>0&&<div className="ps-power" data-power="chili" data-skin={tz?'sufganiyah':'chili'} data-time={hud.chiliT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('chili')}</span><b>{powLabel('chili')}</b><i>{Math.max(1,Math.ceil(hud.chiliT))}</i></div>}
+       </div>}
+      </div>
       </div>
       <div className="ps-runfoot">
       <div className="ps-run-tools" dir="rtl">
@@ -556,13 +567,6 @@ export function App(){
        <button className="ps-pause" type="button" ref={focusRef} onClick={pause} disabled={mode!=='running'} aria-label="השהיה">Ⅱ</button>
       </div>
       <div className="ps-controls" dir="ltr" aria-label="לחצני ריצה"><button type="button" aria-label="שמאלה" disabled={mode!=='running'} onClick={()=>control(-1)}>←</button><button type="button" aria-label="קפיצה" disabled={mode!=='running'} onClick={()=>control(0)}>↑</button><button type="button" aria-label="ימינה" disabled={mode!=='running'} onClick={()=>control(1)}>→</button><button type="button" className="ps-duck" aria-label="התכופפות" disabled={mode!=='running'} onClick={()=>control(2)}>↓</button></div>
-       <div className="ps-run-stats" dir="rtl">
-       <div className="ps-stat"><small>מרחק</small><b data-val="score" dir="ltr">{metres(hud.score)}</b></div>
-       <div className="ps-stat ps-gold"><small>{coinWord}</small><b data-val="coins">{fmt(hud.coins)}</b></div>
-       <div className="ps-stat ps-speed" data-tier={hud.tier} data-speed={(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(2)} title="מהירות הריצה"><small>מהירות</small><b>×{(speedFactor(hud.tier)*(hud.chiliT>0?2:1)).toFixed(1)}</b></div>
-       </div>
-       {mode==='running'&&hud.magnetT>0&&<div className="ps-power" data-power="magnet" data-skin={tz?'pole':'magnet'} data-time={hud.magnetT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('magnet')}</span><b>{powLabel('magnet')}</b><i>{Math.max(1,Math.ceil(hud.magnetT))}</i></div>}
-       {mode==='running'&&hud.chiliT>0&&<div className="ps-power" data-power="chili" data-skin={tz?'sufganiyah':'chili'} data-time={hud.chiliT.toFixed(2)} role="status"><span aria-hidden="true">{powIcon('chili')}</span><b>{powLabel('chili')}</b><i>{Math.max(1,Math.ceil(hud.chiliT))}</i></div>}
       </div>
       {banner&&<div key={banner.id} className="ps-banner" role="status" data-banner={banner.kind}><span className={'ps-slab ps-slab-'+banner.kind}>
         <span className="ps-slab-cap" aria-hidden="true"/><strong className="ps-slab-title">{banner.title}</strong>

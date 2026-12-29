@@ -389,3 +389,67 @@ dialog outside the top layer is laid out in the page flow, so pin it over the ga
   background:none;border:0;box-shadow:none;padding:0;color:#fff;
   font:inherit;text-shadow:none;animation:ps-speedfade 1.62s ease-out forwards}
 @keyframes ps-speedfade{0%{opacity:1}70%{opacity:1}100%{opacity:0}}
+
+/* =====================================================================
+   UI POLISH — the run HUD. Distance, coins and speed are big framed
+   plates with thick icons floating over the top of the track; the
+   controls + cast chips sit in a slim footer, so the track keeps most
+   of the screen. No rule or number changes here.
+   ===================================================================== */
+.ps-playfield .ps-hud{position:absolute;top:max(7px,env(safe-area-inset-top));inset-inline:0;z-index:5;display:grid;justify-items:center;gap:5px;padding:0 8px;pointer-events:none}
+.ps-playfield .ps-hud .ps-run-stats{display:flex;justify-content:center;align-items:stretch;gap:6px;flex-wrap:nowrap;max-width:100%}
+.ps-playfield .ps-hud .ps-stat{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;align-items:center;justify-items:center;column-gap:5px;row-gap:0;
+  min-width:0;padding:4px 11px 6px;border-radius:16px;line-height:1;color:#fff;
+  background:linear-gradient(180deg,#532373f2,#2b123de8);border:2px solid #ffd9f0c4;
+  box-shadow:0 4px 0 #1b0a2e94,0 8px 18px #2a0e3a70,inset 0 2px 0 #ffffff30}
+.ps-playfield .ps-hud .ps-stat small{grid-column:1/-1;grid-row:1;font-size:10px;font-weight:850;letter-spacing:.03em;color:#ffd9f0;text-shadow:0 1px 2px #22062c}
+.ps-playfield .ps-hud .ps-stat-ico{grid-column:1;grid-row:2;width:19px;height:19px;flex:none;background-repeat:no-repeat;background-position:center;background-size:contain;filter:drop-shadow(0 2px 2px #1a062099)}
+.ps-playfield .ps-hud .ps-stat b{grid-column:2;grid-row:2;margin:0;font-size:clamp(21px,6.5vw,27px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-shadow:0 2px 0 #3b0721,0 5px 12px #1a0620b3}
+.ps-playfield .ps-hud .ps-ico-flag{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 3v18' stroke='%23fff' stroke-width='2.8' stroke-linecap='round'/%3E%3Cpath d='M8 4.4 19.2 8.2 8 12z' fill='%23ff79c4' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.ps-playfield .ps-hud .ps-ico-coin{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='%23ffd45e' stroke='%23a35f00' stroke-width='2.2'/%3E%3Cpath d='M12 6.6 13.6 10.3 17.6 10.6 14.6 13.2 15.5 17.1 12 15 8.5 17.1 9.4 13.2 6.4 10.6 10.4 10.3z' fill='%23fff8cf'/%3E%3C/svg%3E")}
+.ps-playfield .ps-hud .ps-ico-bolt{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13.8 2 5.6 13.4h5.6L10 22l8.5-11.7h-5.8z' fill='%2366e3ff' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.ps-playfield .ps-hud .ps-dist{border-color:#ffd9f0c4}
+.ps-playfield .ps-hud .ps-gold{border-color:#ffd45ed0}
+.ps-playfield .ps-hud .ps-gold b{color:#ffe38a;text-shadow:0 2px 0 #6b3d00,0 5px 12px #2a1400a6}
+.ps-playfield .ps-hud .ps-speed{border-color:#9ef0ffc4}
+.ps-playfield .ps-hud .ps-speed b{color:#9ef0ff}
+.ps-playfield .ps-hud .ps-speed[data-tier='0'] b{color:#d7cfe4}
+.ps-playfield .ps-hud .ps-speed.ps-hot{border-color:#ffb066;box-shadow:0 0 0 2px #ff8a3d6b,0 4px 0 #1b0a2e94,0 8px 18px #2a0e3a70,inset 0 2px 0 #ffffff30}
+.ps-playfield .ps-hud .ps-speed.ps-hot b{color:#ffd166;animation:ps-hotpulse .46s ease-in-out infinite}
+@keyframes ps-hotpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+/* the power chips sit right under the plates: the power mode reads at a glance */
+.ps-playfield .ps-hud .ps-hud-powers{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
+.ps-playfield .ps-hud .ps-power{display:flex;align-items:center;gap:5px;margin:0;padding:3px 10px;border-radius:99px;background:#2a1b47e8;border:1.5px solid #ffe9a6a6;color:#fff6dc;font:800 12px/1 Arial,sans-serif;box-shadow:0 3px 9px #1c0f3355;direction:rtl}
+.ps-playfield .ps-hud .ps-power span{font-size:15px}
+.ps-playfield .ps-hud .ps-power i{direction:ltr;unicode-bidi:isolate;font-style:normal;min-width:19px;text-align:center;border-radius:8px;background:#ffd766;color:#4b1a2e;font-weight:900;padding:2px 5px;font-variant-numeric:tabular-nums}
+.ps-playfield .ps-hud .ps-power[data-power='magnet']{border-color:#9ff0ffc4;box-shadow:0 3px 9px #1c0f3355,0 0 16px #58dcff5c}
+.ps-playfield .ps-hud .ps-power[data-power='chili']{border-color:#ff9b8ae0;background:#3d1330e6;box-shadow:0 3px 9px #1c0f3355,0 0 16px #ff4b2b66}
+/* the overlays that used to live at the top move below the plates */
+.ps-playfield .ps-countdown{top:max(88px,calc(env(safe-area-inset-top) + 80px))}
+.ps-stage .ps-warnings{top:max(140px,calc(env(safe-area-inset-top) + 132px))}
+.ps-playfield .ps-callout{top:max(166px,calc(env(safe-area-inset-top) + 154px))}
+.ps-playfield .ps-coach{bottom:max(126px,calc(env(safe-area-inset-bottom) + 118px))}
+.ps-playfield .ps-nearflash{top:28%}
+/* the footer: the controls float on the bottom of the track (the scene runs the whole height now,
+   so the deck is a light fade rather than an opaque slab) */
+.ps-immersive .ps-stage{display:block;position:relative}
+.ps-stage .ps-playfield{position:absolute;inset:0;overflow:hidden}
+.ps-immersive .ps-runfoot{position:absolute;inset-inline:0;bottom:0;z-index:3;border-top:0;padding:22px 8px max(6px,env(safe-area-inset-bottom));gap:5px;
+  background:linear-gradient(180deg,#2a143800 0%,#1b0e2847 62%,#1b0e2885 100%);pointer-events:none}
+.ps-immersive .ps-runfoot>*{pointer-events:auto}
+/* the cast chips shrink so the control deck stays slim and the runner stays visible above it */
+.ps-stage .ps-race-cast>div{padding:2px 5px 2px 5px;gap:5px;border-radius:12px}
+.ps-stage .ps-race-cast img,.ps-stage .ps-race-cast .ps-face-fallback{width:30px;height:30px;border-radius:9px;font-size:15px}
+.ps-stage .ps-race-cast b{font-size:11.5px}
+.ps-stage .ps-race-cast small{font-size:10.5px;opacity:.95}
+.ps-immersive .ps-runfoot .ps-race-cast>div,.ps-immersive .ps-controls button{box-shadow:0 5px 14px #180a2a80,0 3px 0 #1b0a2e94}
+.ps-app .ps-pause{border-radius:50%;min-width:42px;min-height:42px;font-size:17px;background:#3a2456eb;color:#fff2fb;border:2px solid #ffd9f0b0;box-shadow:0 3px 0 #1b0a2e94}
+.ps-stage .ps-view-toggle{min-width:48px;border-radius:14px;font-size:9.5px;min-height:42px}
+.ps-stage .ps-run-tools{width:min(100%,332px);gap:6px}
+.ps-app .ps-immersive .ps-controls{width:min(100%,332px);gap:8px}
+.ps-immersive .ps-controls button{min-height:47px;border-radius:16px;border:2px solid #ffd9f0b0;color:#fff5fb;font-size:23px;
+  background:linear-gradient(180deg,#6c3091c4,#3d1c5cc2);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);box-shadow:0 4px 0 #1d0c2e99,inset 0 2px 0 #ffffff2b}
+.ps-immersive .ps-controls button:nth-child(2){min-width:0;background:linear-gradient(180deg,#c341abdd,#7c1a7dda);border-color:#ffd0ecd4;color:#fff;box-shadow:0 4px 0 #55106a,inset 0 2px 0 #ffd0e880;font-size:25px}
+.ps-immersive .ps-controls button.ps-duck{background:linear-gradient(180deg,#54479fc4,#2f2468c2)}
+.ps-immersive .ps-controls button:active{transform:translateY(2px);box-shadow:0 1px 0 #12081f99}
+.ps-immersive .ps-controls button:disabled{opacity:.45}
